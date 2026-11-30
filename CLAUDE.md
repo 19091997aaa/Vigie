@@ -352,6 +352,23 @@ Conséquences (csp, hsts, nosniff, cadre, versions_visibles). Bouton « Faire le
 Résultats actifs = `autorisation = {"bilan": …, "signee": …}` : sans autorisation signée,
 les failles case C restent cachées. Jamais dans un diagnostic gratuit.
 
+**Rapport fusionné SpiderFoot + ZAP + Nmap (30/11/2026)** : demande d'Anass, combo
+« Rapport fusionné » (`combos.COMBOS`, id `rapport`, genre actif = propres cibles seulement)
+lance les 3 outils un par un puis **écrit tout seul** le rapport (`interface_combos.fusionner`
+→ `bilan.regrouper` + `bilan.faire_rapport`, sur les lancements de CE combo) ; la page de
+résultat montre le bilan fusionné et le lien vers le rapport. **ZAP sans fenêtre**
+(`vigie/zap.py`) : plan d'automatisation écrit par Vigie (spider 5 min + lecture passive +
+rapport traditional-json), **aucun scan actif**, dossier de réglages à part
+(`~/vigie-travail/zap-maison`) ; lancer_seul accepte un lecteur qui écrit dans un fichier
+(`preparer_arguments` / `lire_resultat`) ; ZAP répond 1-2 sur avertissement, le rapport fait
+foi. Recoupement entre outils : un logiciel a la même clé partout (`bilan.nom_logiciel` :
+« Apache httpd 2.4.58 » = « Apache/2.4.58 » = `apache`) ; version visible (Nmap sur porte
+web, bannière SpiderFoot, alertes ZAP 10036/10037) = une seule ligne `versions_visibles` ;
+certificat = une seule ligne `certificat` (la plus grave) ; genre `adresse` (IP vues par Nmap
+et SpiderFoot) ; pages tirées des alertes ZAP (cible seulement). Portes lues **vues
+d'Internet** (`bilan.PORTS_INTERNET` : 443 = le site, 3306 = grave) sauf adresse privée (VM).
+Un nouvel outil à fusionner = un lecteur dans `bilan.LECTEURS` qui réutilise ces clés.
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section

@@ -9,8 +9,8 @@ import secrets
 import threading
 import urllib.parse
 
-from . import avancement, bilan, combos, interface_outils, lancer_seul, manuel, mes_cibles, \
-    presence, rapport
+from . import avancement, bilan, combos, interface_bilan, interface_outils, lancer_seul, \
+    manuel, mes_cibles, presence, rapport
 
 LANCEMENTS = {}
 VERROU = threading.Lock()
@@ -111,7 +111,23 @@ accord écrit. Aucun outil offensif n'est jamais lancé par un combo.</p>
 </main></body></html>"""
 
 
-def lancer(corps, dossier_cibles=None, journal="journal", resultats=None):
+def fusionner(combo, cible, lances, rapports="rapports"):
+    """Pour un combo « rapport » : le bilan commun des lancements de CE combo (sans
+    doublons, recoupé, bilan.regrouper) et le rapport habituel écrit tout seul.
+    Renvoie (regroupé, nom du rapport ou "")."""
+    if not combo.get("rapport") or not lances:
+        return None, ""
+    cle = bilan.cle_cible(cible)
+    regroupe = bilan.regrouper(lances, cle)
+    try:
+        nom = bilan.faire_rapport(regroupe, cle, rapports)
+    except Exception:          # le bilan reste affiché même si l'écriture rate
+        nom = ""
+    return regroupe, nom
+
+
+def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
+           rapports="rapports"):
     """Vérifie puis lance un combo en arrière-plan. Renvoie l'identifiant de suivi.
     Lève combos.Refus (raison en français) si le combo ne peut pas partir."""
     c = _champs(corps)
@@ -139,6 +155,7 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None):
 
     def travail():
         sorties = []
+        lances = []            # au format des lancements gardés (bilan.enregistrer)
         for etape, prevu in zip(etapes, plan["etapes"]):
             if prevu["saute"]:
                 sorties.append({"outil": etape["outil"], "saute": True})
@@ -172,6 +189,10 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None):
                        "brut": brut.strip(), "commande": compte.get("commande", "")}
                 if bon and not compte.get("depasse"):
                     avancement.noter(journal, compte["outil"], compte.get("secondes"))
+                if bon:
+                    lances.append({"outil": compte.get("outil") or nom,
+                                   "cible": etape["cible"], "sortie": compte.get("sortie"),
+                                   "garde": "propre cible" if prevu["propre"] else "passif"})
                 sorties.append({"outil": nom, "reussi": bon, "lance_par_vigie": True,
                                 "sortie": compte.get("sortie") or ""})
             except Exception as erreur:   # un outil qui plante n'arrête pas le combo
@@ -183,10 +204,38 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None):
                 LANCEMENTS[ident]["suivi"] = None
         regroupe = combos.regrouper(combo, plan["cible"], sorties)
         with VERROU:
-            LANCEMENTS[ident].update(etat="fini", regroupe=regroupe)
+            LANCEMENTS[ident]["etat"] = "fusion" if combo.get("rapport") else "fini"
+            LANCEMENTS[ident]["regroupe"] = regroupe
+        fusion, nom_rapport = fusionner(combo, plan["cible"], lances, rapports)
+        with VERROU:
+            LANCEMENTS[ident].update(etat="fini", fusion=fusion, rapport=nom_rapport)
 
     threading.Thread(target=travail, daemon=True).start()
     return ident
+
+
+def _fusion(regroupe, nom_rapport, cible):
+    """Le bilan fusionné d'un combo « rapport » : phrases, trouvailles par genre (même
+    tableau que « Bilan d'une cible »), et le lien vers le rapport écrit."""
+    e = html.escape
+    morceaux = ["<h2>Rapport fusionné</h2><div class='reussi'>"
+                + "".join(f"<p>{e(p)}</p>" for p in regroupe["phrases"]) + "</div>"]
+    if nom_rapport:
+        morceaux.append(f"<p class='lien-rapport'><a href='/rapport/{e(nom_rapport, quote=True)}'>"
+                        "Ouvrir le rapport (technique + dirigeant)</a> · relis-le avant de "
+                        "l'envoyer.</p>")
+    else:
+        morceaux.append("<p class='av-petit'>Le rapport n'a pas pu être écrit : fais-le "
+                        "depuis « Bilan d'une cible ».</p>")
+    for genre in bilan.ORDRE_GENRES:
+        liste = regroupe["genres"].get(genre)
+        if liste:
+            morceaux.append(f"<h2>{e(bilan.GENRES[genre])} ({len(liste)})</h2>"
+                            + interface_bilan._tableau(liste))
+    q = urllib.parse.quote(bilan.cle_cible(cible))
+    morceaux.append(f"<p class='av-petit'>Tous les lancements sur cette cible (même "
+                    f"anciens) : <a href='/bilan?cible={q}'>Bilan d'une cible</a>.</p>")
+    return "".join(morceaux)
 
 
 def _ligne_etape(etape, suivi):
@@ -209,19 +258,27 @@ def page_resultat(ident):
         etat = dict(etat, etapes=[dict(x) for x in etat["etapes"]])
     e = html.escape
     combo = etat["combo"]
-    en_cours = etat["etat"] == "en_cours"
+    en_cours = etat["etat"] in ("en_cours", "fusion")
     rafraichir = "<meta http-equiv='refresh' content='3'>" if en_cours else ""
     faits = sum(1 for x in etat["etapes"] if x["etat"] in ("fait", "rate", "saute"))
     titre = (f"En cours : {faits} outil{'s' if faits > 1 else ''} sur "
              f"{len(etat['etapes'])} fini{'s' if faits > 1 else ''}" if en_cours
              else "Terminé")
     morceaux = []
+    if etat["etat"] == "fusion":
+        titre = "Tous les outils ont fini : Vigie fusionne leurs résultats"
     if en_cours:
         morceaux.append("<p>Les outils tournent l'un après l'autre. Cette page se met à "
                         "jour toute seule.</p>")
     morceaux.append("<ul class='etapes'>" + "".join(
         _ligne_etape(x, etat.get("suivi")) for x in etat["etapes"]) + "</ul>")
-    regroupe = etat.get("regroupe")
+    fusion = etat.get("fusion")
+    regroupe = None if fusion else etat.get("regroupe")
+    if fusion:
+        morceaux.append(_fusion(fusion, etat.get("rapport", ""), etat["cible"]))
+    elif combo.get("rapport") and not en_cours:
+        morceaux.append("<div class='refus'>Aucun outil n'a donné de résultat : rien à "
+                        "fusionner. Regarde plus bas ce qui s'est passé pour chacun.</div>")
     if regroupe:
         morceaux.append("<h2>Bilan commun</h2><div class='reussi'>"
                         + "".join(f"<p>{e(p)}</p>" for p in regroupe["bilan"]) + "</div>")
@@ -254,7 +311,7 @@ def page_resultat(ident):
     return f"""<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">{rafraichir}
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vigie - {e(combo['titre'])}</title><style>{rapport.CSS}{interface_outils.CSS}{CSS}</style></head><body><main>
+<title>Vigie - {e(combo['titre'])}</title><style>{rapport.CSS}{interface_outils.CSS}{CSS}{interface_bilan.CSS}</style></head><body><main>
 <div class="couv"><div class="enseigne">{rapport.LOGO}<div class="mot">Vigie<small>Sécurité</small></div></div>
 <h1>{e(combo['titre'])} sur {e(etat['cible'])}</h1><div class="meta"><span>{e(titre)}</span></div></div>
 <div class="corps">{''.join(morceaux)}

@@ -1719,13 +1719,15 @@ class TestInterfaceOutils(unittest.TestCase):
 
     def test_badges_catalogue_honnetes(self):
         # Un outil sans recette ne doit JAMAIS être marqué « lançable » : il est « à la
-        # main » (Aircrack-ng) ou « à ouvrir » s'il a sa propre interface (OWASP ZAP).
+        # main » (Aircrack-ng) ou « à ouvrir » s'il a sa propre interface (Burp). OWASP ZAP
+        # est lançable depuis le 30/11/2026 (sans fenêtre, zap.py).
         from vigie import interface_outils
         p = interface_outils.page()
         self.assertRegex(p, r"<li>Aircrack-ng<span class='marque m-main'>hors Vigie</span>")
         # Les noms sont cliquables depuis le 28/11/2026 (lien ou bouton autour du nom).
-        self.assertRegex(p, r"<li><[^>]*>OWASP ZAP</(a|button)>(</form>)?"
+        self.assertRegex(p, r"<li><[^>]*>Burp Suite Community</(a|button)>(</form>)?"
                             r"<span class='marque m-ouvrir'>à ouvrir</span>")
+        self.assertRegex(p, r"<summary [^>]*>OWASP ZAP</summary>")
         # Lançable : la case cible et le bouton s'ouvrent sous le nom (28/11/2026).
         self.assertRegex(p, r"<li><details class='sur-place'><summary [^>]*>Sherlock"
                             r"</summary>.*?</details><span class='marque m-pret'>lançable</span>")
@@ -4049,7 +4051,7 @@ class TestNomsCliquables(unittest.TestCase):
         self.assertTrue(sherlock)
         self.assertIn("name='nom' value='Sherlock'", sherlock.group(1))
         self.assertIn("name='cible' required", sherlock.group(1))
-        self.assertIn("href='/ouvrir?outil=OWASP%20ZAP'", page)          # pas installé
+        self.assertIn("href='/ouvrir?outil=Burp%20Suite%20Community'", page)  # pas installé
         self.assertIn("<li>Aircrack-ng<span", page)                       # à la main
         self.assertIn('id="lancer"', page)
         self.assertIn('get("outil")', page)                              # présélection

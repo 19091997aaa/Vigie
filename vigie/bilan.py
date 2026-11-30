@@ -22,6 +22,7 @@ cible) ; il est toujours relu par Anass avant envoi.
 """
 import datetime
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -114,6 +115,7 @@ GENRES = {
     "porte": "Portes ouvertes sur Internet",
     "imitation": "Domaines qui imitent le vôtre",
     "techno": "Technologies repérées",
+    "adresse": "Adresses IP de la cible",
     "sous-domaine": "Sous-domaines",
     "page": "Pages du site",
     "compte": "Comptes trouvés",
@@ -164,16 +166,108 @@ def _lignes_traduites(nom_traducteur, suffixe=".txt"):
     return lire
 
 
+# Une porte vue DEPUIS INTERNET ne se lit pas comme sur le Wi-Fi de la maison
+# (ports.PORTS) : 80/443 sont le site lui-même, une base de données ouverte est grave.
+PORTS_INTERNET = {
+    21: (IMPORTANT, "partage de fichiers à l'ancienne (FTP)",
+         "Les mots de passe y circulent en clair : à remplacer par SFTP."),
+    22: (INFO, "accès à distance du serveur (SSH)",
+         "Normal sur un serveur, à protéger par clé plutôt que par mot de passe."),
+    23: (CRITIQUE, "accès à distance sans chiffrement (Telnet)",
+         "Tout passe en clair, mot de passe compris : à fermer immédiatement."),
+    25: (OK, "réception des e-mails (SMTP)", "Normal pour un serveur de messagerie."),
+    53: (INFO, "annuaire DNS", "Normal pour un serveur DNS ; sinon, à fermer."),
+    80: (OK, "le site web (sans chiffrement)",
+         "Normal s'il renvoie vers la version chiffrée (https)."),
+    110: (IMPORTANT, "relève des e-mails sans chiffrement (POP3)",
+          "Les mots de passe de messagerie circulent en clair."),
+    143: (IMPORTANT, "relève des e-mails sans chiffrement (IMAP)",
+          "Les mots de passe de messagerie circulent en clair."),
+    443: (OK, "le site web chiffré (https)", "Normal."),
+    465: (OK, "envoi d'e-mails chiffré", "Normal pour un serveur de messagerie."),
+    587: (OK, "envoi d'e-mails", "Normal pour un serveur de messagerie."),
+    993: (OK, "relève des e-mails chiffrée (IMAP)", "Normal."),
+    995: (OK, "relève des e-mails chiffrée (POP3)", "Normal."),
+    1433: (CRITIQUE, "base de données (SQL Server) ouverte sur Internet",
+           "Une base de données ne doit jamais répondre à tout Internet."),
+    2082: (IMPORTANT, "administration de l'hébergement (cPanel)",
+           "La page d'administration est visible de tous : cible des essais de mots de "
+           "passe."),
+    2083: (IMPORTANT, "administration de l'hébergement (cPanel)",
+           "La page d'administration est visible de tous : cible des essais de mots de "
+           "passe."),
+    2086: (IMPORTANT, "administration du serveur (WHM)",
+           "La page d'administration est visible de tous."),
+    2087: (IMPORTANT, "administration du serveur (WHM)",
+           "La page d'administration est visible de tous."),
+    3306: (CRITIQUE, "base de données (MySQL) ouverte sur Internet",
+           "Une base de données ne doit jamais répondre à tout Internet."),
+    5432: (CRITIQUE, "base de données (PostgreSQL) ouverte sur Internet",
+           "Une base de données ne doit jamais répondre à tout Internet."),
+    6379: (CRITIQUE, "base de données (Redis) ouverte sur Internet",
+           "Souvent sans mot de passe : n'importe qui peut lire ou effacer."),
+    8080: (INFO, "deuxième site web ou page d'administration",
+           "À vérifier : souvent une page oubliée."),
+    8443: (INFO, "page d'administration chiffrée",
+           "À vérifier : elle ne doit pas être ouverte à tout Internet."),
+    27017: (CRITIQUE, "base de données (MongoDB) ouverte sur Internet",
+            "Souvent sans mot de passe : n'importe qui peut lire ou effacer."),
+}
+# Les portes où un logiciel web répond : sa version visible = « versions_visibles ».
+_PORTS_WEB = {80, 443, 8000, 8080, 8443, 8888}
+
+
+def _sur_internet(qui):
+    """True sauf pour une adresse privée (VM de labo, réseau de la maison)."""
+    try:
+        return not ipaddress.ip_address(qui).is_private
+    except ValueError:
+        return True
+
+
+def _porte(qui, port, cible, detail=""):
+    """La trouvaille « porte ouverte », lue comme vue d'Internet si la cible y est."""
+    table = ports.PORTS
+    if _sur_internet(qui) and _sur_internet(cible):
+        table = {**ports.PORTS, **PORTS_INTERNET}
+    niveau, quoi, pourquoi = table.get(port, ports.INCONNU)
+    detail = f" ({detail})" if detail else ""
+    return ("porte", f"{qui}:{port}", niveau,
+            f"{qui} : porte {port} ouverte, {quoi}{detail}. {pourquoi}")
+
+
+def nom_logiciel(texte):
+    """« Apache httpd 2.4.58 », « Apache/2.4.58 (Ubuntu) » -> « apache » : la même clé
+    de technologie quel que soit l'outil qui l'a vue (Nmap, SpiderFoot, ZAP, WhatWeb)."""
+    premier = re.split(r"[/\s(]", (texte or "").strip(), maxsplit=1)[0]
+    return premier.lower().strip(" ,;:")
+
+
+def _version_visible(texte):
+    return bool(re.search(r"\d+\.\d+", texte or ""))
+
+
+def _versions_visibles(logiciel):
+    return ("faille", "versions_visibles", INFO,
+            f"Le serveur affiche le nom et la version de son logiciel ({logiciel}) : un "
+            "attaquant sait quelles failles connues essayer.")
+
+
 def _nmap(sortie, cible):
     if "<nmaprun" not in (sortie or ""):
         return
     for appareil in _par_fichier(ports.lire_nmap, sortie, ".xml"):
         qui = appareil["nom"] or appareil["ip"]
+        if appareil["ip"]:
+            yield ("adresse", appareil["ip"], INFO,
+                   appareil["ip"] + (f" ({appareil['nom']})" if appareil["nom"] else ""))
         for p in appareil["ports"]:
-            niveau, quoi, pourquoi = ports.PORTS.get(p["port"], ports.INCONNU)
-            detail = f" ({p['produit']})" if p["produit"] else ""
-            yield ("porte", f"{qui}:{p['port']}", niveau,
-                   f"{qui} : porte {p['port']} ouverte, {quoi}{detail}. {pourquoi}")
+            yield _porte(qui, p["port"], cible, p["produit"])
+            if p["produit"]:
+                yield ("techno", nom_logiciel(p["produit"]), INFO,
+                       f"Logiciel sur la porte {p['port']} : {p['produit']}")
+                if p["port"] in _PORTS_WEB and _version_visible(p["produit"]):
+                    yield _versions_visibles(p["produit"])
 
 
 def _naabu(sortie, cible):
@@ -184,9 +278,7 @@ def _naabu(sortie, cible):
         if not isinstance(port, int):
             continue
         qui = enr.get("host") or enr.get("ip") or cible
-        niveau, quoi, pourquoi = ports.PORTS.get(port, ports.INCONNU)
-        yield ("porte", f"{qui}:{port}", niveau,
-               f"{qui} : porte {port} ouverte, {quoi}. {pourquoi}")
+        yield _porte(qui, port, cible)
 
 
 # Les événements SpiderFoot qui sont des problèmes, en français.
@@ -198,6 +290,9 @@ _SF_PROBLEMES = {
     "SSL_CERTIFICATE_MISMATCH": (IMPORTANT, "certificat",
                                  "Certificat qui ne correspond pas au nom du site"),
 }
+# Le certificat est une seule chose : un problème de certificat = une seule ligne (la
+# plus grave), quel que soit l'outil (SpiderFoot, tlsx…). Clé = celle des Conséquences.
+_UNE_SEULE_LIGNE = {"certificat"}
 
 
 def _spiderfoot(sortie, cible):
@@ -205,7 +300,11 @@ def _spiderfoot(sortie, cible):
         code, donnee = ev["code"], ev["data"]
         if code in _SF_PROBLEMES:
             niveau, cle, texte = _SF_PROBLEMES[code]
-            yield ("faille", f"{cle}:{donnee.lower()}", niveau, f"{texte} : {donnee}")
+            if cle not in _UNE_SEULE_LIGNE:
+                cle = f"{cle}:{donnee.lower()}"
+            yield ("faille", cle, niveau, f"{texte} : {donnee}")
+        elif code in ("IP_ADDRESS", "IPV6_ADDRESS"):
+            yield ("adresse", donnee.lower(), INFO, donnee.lower())
         elif code.startswith(("BLACKLISTED_", "MALICIOUS_")) and "AFFILIATE" not in code \
                 and "COHOST" not in code:
             yield ("faille", f"liste_noire:{donnee.lower()}", IMPORTANT,
@@ -215,11 +314,11 @@ def _spiderfoot(sortie, cible):
         elif code == "TCP_PORT_OPEN" and ":" in donnee:
             qui, port = donnee.rsplit(":", 1)
             if port.isdigit():
-                niveau, quoi, pourquoi = ports.PORTS.get(int(port), ports.INCONNU)
-                yield ("porte", f"{qui}:{port}", niveau,
-                       f"{qui} : porte {port} ouverte, {quoi}. {pourquoi}")
+                yield _porte(qui, int(port), cible)
         elif code == "WEBSERVER_BANNER":
-            yield ("techno", donnee.split("/")[0].lower(), INFO, f"Serveur web : {donnee}")
+            yield ("techno", nom_logiciel(donnee), INFO, f"Serveur web : {donnee}")
+            if _version_visible(donnee):
+                yield _versions_visibles(donnee)
 
 
 def _dnstwist(sortie, cible):
@@ -247,7 +346,7 @@ def _whatweb(sortie, cible):
         if nom.lower() in _PAS_TECHNO or nom.isdigit() or "." in nom or "/" in nom:
             continue
         if nom.lower() == "httpserver":
-            yield ("techno", valeur.split("/")[0].lower(), INFO, f"Serveur web : {valeur}")
+            yield ("techno", nom_logiciel(valeur), INFO, f"Serveur web : {valeur}")
         else:
             texte = f"{nom} {valeur}".strip() if re.match(r"^[\d.]+$", valeur) else nom
             yield ("techno", nom.lower(), INFO, texte)
@@ -266,15 +365,18 @@ LECTEURS = {
     "social analyzer": _pseudos,
 }
 # Ces outils listent des noms et des adresses : sous-domaines et pages en sont tirés.
-_SANS_ADRESSES = {"sherlock", "maigret", "social analyzer", "holehe", "dnstwist", "zap"}
+_SANS_ADRESSES = {"sherlock", "maigret", "social analyzer", "holehe", "dnstwist", "zap",
+                  "owasp zap"}
+# ZAP lancé par Vigie s'appelle « OWASP ZAP » (registre) ; importé à la main, « ZAP ».
+_NOMS_ZAP = {"zap", "owasp zap"}
 
 
 def trouvailles(lancement, cible):
     """Les trouvailles d'un lancement gardé (liste de tuples, doublons possibles)."""
     outil = (lancement.get("outil") or "").lower()
     sortie = lancement.get("sortie") or ""
-    if outil == "zap":
-        return list(lire_zap(sortie))
+    if outil in _NOMS_ZAP:
+        return list(lire_zap(sortie, cible))
     sortie_propre = lancer_seul.outils.sans_couleurs(sortie)
     resultat = []
     lecteur = LECTEURS.get(outil)
@@ -339,7 +441,8 @@ class ImportImpossible(ValueError):
 
 
 def _alertes_zap(texte):
-    """[(pluginid, nom, riskcode, [adresses])] d'un rapport ZAP JSON ou XML."""
+    """[(pluginid, nom, riskcode, [adresses], [preuves])] d'un rapport ZAP JSON ou XML.
+    La preuve (« evidence ») est le morceau de page lu par ZAP, ex. « Apache/2.4.58 »."""
     texte = (texte or "").strip()
     alertes = []
     if texte.startswith("{"):
@@ -350,18 +453,21 @@ def _alertes_zap(texte):
         sites = donnees.get("site") or []
         for site in sites if isinstance(sites, list) else [sites]:
             for a in site.get("alerts") or []:
-                adresses = [i.get("uri", "") for i in a.get("instances") or []]
+                instances = [i for i in a.get("instances") or [] if isinstance(i, dict)]
+                adresses = [i.get("uri", "") for i in instances]
+                preuves = [i.get("evidence", "") for i in instances if i.get("evidence")]
                 alertes.append((str(a.get("pluginid", "")), a.get("alert") or a.get("name")
-                                or "", str(a.get("riskcode", "1")), adresses))
+                                or "", str(a.get("riskcode", "1")), adresses, preuves))
     elif "<OWASPZAPReport" in texte[:500]:
         # Fichier enregistré par ZAP sur la machine d'Anass. ElementTree ne charge pas
         # les entités externes (Python 3.7.1+).
         racine = ET.fromstring(texte)  # nosemgrep
         for a in racine.iter("alertitem"):
             adresses = [u.text or "" for u in a.iter("uri")]
+            preuves = [p.text for p in a.iter("evidence") if p.text]
             alertes.append(((a.findtext("pluginid") or ""),
                             a.findtext("alert") or a.findtext("name") or "",
-                            a.findtext("riskcode") or "1", adresses))
+                            a.findtext("riskcode") or "1", adresses, preuves))
     else:
         raise ImportImpossible(
             "Ce n'est pas un rapport ZAP. Dans ZAP : menu « Rapport » → « Générer un "
@@ -370,14 +476,31 @@ def _alertes_zap(texte):
     return alertes
 
 
-def lire_zap(texte):
-    for pluginid, nom, risque, adresses in _alertes_zap(texte):
+# Alertes dont la preuve est le nom d'un logiciel (en-tête Server, X-Powered-By).
+_ZAP_LOGICIEL = {"10036", "10037"}
+
+
+def lire_zap(texte, cible=""):
+    """Les trouvailles d'un rapport ZAP : ses alertes en français, les logiciels qu'il a
+    vus dans les en-têtes, et les pages de la cible où il a relevé quelque chose."""
+    pages = set()
+    for pluginid, nom, risque, adresses, preuves in _alertes_zap(texte):
         cle, francais, _ = ZAP_FR.get(pluginid, ("", "", ""))
         niveau = _ZAP_NIVEAU.get(risque, INFO)
         ou = f" ({len(set(adresses))} page{'s' if len(set(adresses)) > 1 else ''})" \
             if adresses else ""
         texte_fr = francais or f"ZAP a relevé : {nom} (nom anglais de ZAP)"
         yield ("faille", cle or f"zap:{pluginid or nom.lower()}", niveau, texte_fr + ou)
+        if pluginid in _ZAP_LOGICIEL:
+            for preuve in sorted(set(preuves))[:3]:
+                preuve = preuve.split(":", 1)[-1].strip() if ":" in preuve[:20] else preuve
+                if nom_logiciel(preuve):
+                    yield ("techno", nom_logiciel(preuve), INFO, f"Logiciel annoncé : {preuve}")
+        pages.update(a for a in adresses if a.startswith(("http://", "https://")))
+    domaine = cle_cible(cible) if cible else ""
+    for url in sorted(pages):
+        if domaine and lancer_seul.hote(url).endswith(domaine):
+            yield ("page", url.split("#")[0], INFO, url.split("#")[0])
 
 
 def importer_zap(dossier, cible, texte):

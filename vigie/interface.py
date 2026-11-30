@@ -548,7 +548,8 @@ def fabrique(sortie, code):
                 taille = min(int(self.headers.get("Content-Length", "0") or 0), 4096)
                 corps = self.rfile.read(taille).decode("utf-8", "replace")
                 try:
-                    ident = interface_combos.lancer(corps, AUTORISATIONS, JOURNAL, RESULTATS)
+                    ident = interface_combos.lancer(corps, AUTORISATIONS, JOURNAL, RESULTATS,
+                                                   sortie)
                     self._envoyer(303, "", [("Location", f"/combo/resultat/{ident}")])
                 except interface_outils.lancer_seul.Refus as erreur:
                     self._envoyer(400, interface_combos.page(str(erreur)))
