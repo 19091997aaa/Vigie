@@ -91,12 +91,13 @@ liberer_apt
 attendre_apt
 $SUDO $APT update -y >/dev/null 2>&1 || true
 attendre_apt
-# Modules Perl : pour Nikto (dépôt officiel, recette Vigie : connexions chiffrées, rapports).
+# Modules Perl : pour Nikto ; Ruby + addressable : pour WhatWeb (dépôts officiels, recettes
+# Vigie).
 # build-essential + python3-dev : pour les outils Python qui se compilent (netifaces de
 # Responder, yara-python…) quand aucune version toute prête n'existe pour ce Python.
 $SUDO $APT install -y python3 python3-pip python3-venv python3-dev build-essential \
   pipx golang-go npm git curl unzip jq \
-  perl libnet-ssleay-perl libxml-writer-perl libjson-perl \
+  perl libnet-ssleay-perl libxml-writer-perl libjson-perl ruby ruby-addressable \
   || echo "  [!] apt a signalé un souci ; je vérifie quand même les outils de base"
 
 # Secours : si pipx n'est pas venu par apt (vieilles versions), on le pose via pip.
