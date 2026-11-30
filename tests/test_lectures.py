@@ -483,6 +483,37 @@ class UserScannerRelance(unittest.TestCase):
     def test_seuls_les_muets_sont_relances(self):
         self.assertEqual(lectures.user_scanner_muets(self.SORTIE), ["etsy", "hackerone", "x"])
 
+    def test_erreur_n_est_jamais_un_compte(self):
+        # Relu sur une vraie sortie de user-scanner 1.5.2 : aucun « Found », une erreur
+        # avec une adresse. Avant : « visible sur forum.flylitchi.com ».
+        sortie = ("  [!] Flylitchi [https://forum.flylitchi.com/u/x] (x): Error (timed out)\n"
+                  "  [✘] Gitlab [https://gitlab.com/x] (x): Not Found\n")
+        texte = lectures.resumer("user-scanner", sortie, "x")
+        self.assertNotIn("flylitchi.com", texte.lower().split("\n")[0])
+        self.assertIn("On ne voit le pseudo", texte)
+        self.assertEqual(lectures.comptes_trouves(sortie), {})
+
+    def test_saute_expres_pas_relance_et_compte_a_part(self):
+        sortie = ("  [✔] Github [https://github.com/x] (x): Found\n"
+                  "  [~] Ravelry (x): Skipped (Notifies the target by forgot password "
+                  "email or similar)\n"
+                  "  [!] Etsy (x): Error (403 Forbidden)\n"
+                  "  [!] Lent (x): Error (Module execution timed out after 25s)\n")
+        self.assertEqual(lectures.user_scanner_muets(sortie), ["etsy", "lent"])
+        texte = lectures.resumer("user-scanner", sortie, "x")
+        self.assertIn("1 site non testé exprès", texte)
+        self.assertIn("1 bloque les robots", texte)
+        self.assertIn("1 trop lent", texte)
+
+    def test_sherlock_bloque_n_est_pas_absent(self):
+        sortie = ("[+] GitHub: https://github.com/x\n[-] Reddit: Not Found!\n"
+                  "[-] Instagram: Blocked by bot detection\n[-] Foo: Error Connecting\n"
+                  "[-] Bar: Timeout Error\n")
+        d = lectures.presence_detail(sortie)
+        self.assertEqual(d["absents"], ["Reddit"])
+        self.assertEqual(d["muets"], {"Instagram": "bloque les robots",
+                                      "Foo": lectures.EN_PANNE, "Bar": "trop lent"})
+
     def test_le_second_passage_l_emporte(self):
         sortie = self.SORTIE + ("# 2e essai\n  [✘] Etsy [https://www.etsy.com/people/anass]"
                                 " (anass): Not Found\n  [✔] Hackerone [https://hackerone.com/"

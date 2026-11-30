@@ -528,7 +528,12 @@ Analyzer) ; la conclusion réunit les comptes de tous les outils sans doublon (`
 défaut il interroge ~200 sites à la fois, 5 s de patience, aucun 2e essai. Ligne : `-t 15 -C 20` ;
 puis `lancer_seul._relancer_user_scanner` relance UNE fois, seulement les sites muets
 (`lectures.user_scanner_muets`, `-m`, 20 s, 5 à la fois) ; la dernière réponse claire l'emporte.
-Les sites qui bloquent les robots resteront muets (normal) ; une ligne « Error » n'est jamais un compte.
+Les sites qui bloquent les robots resteront muets (normal) ; une ligne « Error » n'est jamais un compte
+(`lectures.comptes_trouves` : lignes « trouvé » seulement, repli sur les adresses pour un format
+inconnu). « Skipped » sans raison ou « notifies… » = **non testé exprès** (e-mail « mot de passe
+oublié » ; jamais `--allow-loud`), jamais relancé. Sherlock « Blocked by bot detection », « Error
+Connecting », « Timeout Error » = on ne sait pas. Muets classés par raison (`lectures.raison_muet` :
+bloque les robots / trop lent / en panne), `lectures.presence_detail`.
 
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue

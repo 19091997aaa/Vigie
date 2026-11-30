@@ -363,14 +363,11 @@ def conclure(combo, cible, sorties):
 def _comptes(sorties, lus):
     """[{"nom", "outils"}] : les sites où le pseudo est vu, un par site, tous outils."""
     import urllib.parse
-    from . import combos
     par_site = {}
     for s in sorties:
         if s["outil"] not in lus:
             continue
-        trouves, _, _ = lectures.presence(s.get("sortie") or "")
-        if not trouves:
-            trouves = combos.profils(s.get("sortie") or "")
+        trouves = lectures.comptes_trouves(s.get("sortie") or "")
         for nom, url in trouves.items():
             hote = (urllib.parse.urlsplit(url).hostname or "").lower() if url else ""
             hote = hote[4:] if hote.startswith("www.") else hote
@@ -401,9 +398,7 @@ def _desaccords(combo, liste, lectures_par_outil, pannes, lus, sorties):
             phrases.append(f"« {p['titre']} » n'est vu que par {p['outils'][0]} : à "
                            "confirmer à la relecture.")
     if combo.get("cible") in ("pseudo", "email"):
-        from . import combos
-        comptes = {s["outil"]: len(lectures.presence(s.get("sortie") or "")[0]
-                                   or combos.profils(s.get("sortie") or ""))
+        comptes = {s["outil"]: len(lectures.comptes_trouves(s.get("sortie") or ""))
                    for s in sorties if s.get("reussi") and s["outil"] in lus
                    and s["outil"].lower() != "theharvester"}
         if len(comptes) > 1 and len(set(comptes.values())) > 1:
