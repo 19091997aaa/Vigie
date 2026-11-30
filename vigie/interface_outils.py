@@ -20,6 +20,10 @@ SUIVIS = {}          # identifiant -> avancement.Suivi, le temps que l'outil tou
 VERROU = threading.Lock()
 
 CSS = """
+/* Les résumés et sorties vont à la ligne au lieu de déborder de la page (30/11/2026 :
+   le résumé de SpiderFoot était coupé sur la droite). */
+pre { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
+  max-width: 100%; box-sizing: border-box; }
 .familles { padding: 8px 40px 24px; }
 .fam { margin: 22px 0 0; }
 .fam h2 { margin: 0 0 10px; }
@@ -348,23 +352,40 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None):
         manuel._journal(journal, {"outil": nom, "cible": prepa["cible"],
                                   "autorisation": "propre cible (" + mes_cibles.ATTESTATION
                                   + ")", "resultat": "lancé", "depuis": "Lancer un outil"})
+    ident, _ = demarrer(nom, cible, prepa["cible"], propre, journal, resultats,
+                        "Lancer un outil")
+    return ident
+
+
+def demarrer(nom, cible, cible_vue, propre, journal="journal", resultats=None,
+             depuis="Lancer un outil", variante=None, titre=None, fin=None):
+    """Lance un outil en arrière-plan, avec SA page de suivi (/outil/resultat/<id>).
+
+    Les vérifications sont faites par l'appelant. Sert aussi au « Diagnostic approfondi »
+    (Combos) : SpiderFoot y tourne à part, sur sa propre page, sans bloquer les autres
+    outils. `fin(compte)` est appelé à la fin (compte = None si l'outil a planté).
+    Renvoie (identifiant, fil d'exécution).
+    """
     ident = secrets.token_urlsafe(9)
-    suivi = avancement.Suivi(habituel=avancement.habituel(journal, nom))
+    titre = titre or nom
+    suivi = avancement.Suivi(habituel=avancement.habituel(journal, titre))
     with VERROU:
         SUIVIS[ident] = suivi
-        LANCEMENTS[ident] = {"etat": "en_cours", "outil": nom,
-                             "cible": prepa["cible"] or "cet ordinateur",
+        LANCEMENTS[ident] = {"etat": "en_cours", "outil": titre,
+                             "cible": cible_vue or "cet ordinateur",
                              "resultat": "", "explication": [], "brut": "",
                              "reussi": False, "commande": ""}
 
     def travail():
+        compte = None
         try:
-            compte = lancer_seul.lancer(nom, cible, propre_ok=propre, suivi=suivi)
+            compte = lancer_seul.lancer(nom, cible, propre_ok=propre, suivi=suivi,
+                                        **({"variante": variante} if variante else {}))
             if compte.get("lance"):
                 # Gardé pour le « Bilan d'une cible » (bilan.py).
                 bilan.enregistrer(resultats, compte["outil"], compte.get("cible") or cible,
                                   compte.get("sortie"), compte.get("erreurs"),
-                                  "Lancer un outil", "propre cible" if propre else "passif",
+                                  depuis, "propre cible" if propre else "passif",
                                   compte.get("commande", ""), combos.reussi(compte))
             reussi = bool(compte.get("lance")) and not compte.get("code") \
                 and not compte.get("panne") and bool((compte.get("sortie") or "").strip())
@@ -376,21 +397,25 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None):
                     lancer_seul.raison_installation(compte["outil"]) or "aucune (pas encore "
                     "d'installation sur cette machine)")
             etat = {"etat": "fini" if compte.get("lance") else "erreur",
-                    "outil": compte["outil"], "reussi": reussi,
+                    "outil": titre if variante else compte["outil"], "reussi": reussi,
                     "partiel": bool(compte.get("depasse")),
                     "explication": compte.get("explication", []),
                     "resultat": compte.get("traduction") if reussi else "",
                     "brut": brut.strip(), "commande": compte.get("commande", "")}
             if reussi and not compte.get("depasse"):
                 # Durée habituelle : la prochaine fois, Vigie pourra estimer l'avancement.
-                avancement.noter(journal, compte["outil"], compte.get("secondes"))
+                avancement.noter(journal, titre if variante else compte["outil"],
+                                 compte.get("secondes"))
         except Exception as erreur:
             etat = {"etat": "erreur", "explication": [str(erreur)]}
         with VERROU:
             LANCEMENTS[ident].update(etat)
             SUIVIS.pop(ident, None)
-    threading.Thread(target=travail, daemon=True).start()
-    return ident
+        if fin is not None:
+            fin(compte)
+    fil = threading.Thread(target=travail, daemon=True)
+    fil.start()
+    return ident, fil
 
 
 def etat_avancement(ident):

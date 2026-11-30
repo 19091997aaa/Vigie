@@ -157,8 +157,8 @@ class TestCombo(unittest.TestCase):
         sorties = {"SpiderFoot": SPIDERFOOT, "OWASP ZAP": ZAP, "Nmap": NMAP}
         lances = []
 
-        def faux(nom, cible, propre_ok=False, suivi=None):
-            lances.append((nom, cible, propre_ok))
+        def faux(nom, cible, propre_ok=False, suivi=None, variante=None):
+            lances.append((nom, cible, propre_ok, variante))
             return {"lance": True, "code": 0, "sortie": sorties[nom], "outil": nom,
                     "explication": ["ok"], "traduction": "résumé", "commande": nom}
         with tempfile.TemporaryDirectory() as d, \
@@ -177,12 +177,56 @@ class TestCombo(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(rapports, nom, "rapport.html")))
             # Chaque lancement est aussi gardé pour « Bilan d'une cible ».
             self.assertEqual(len(bilan.lancements(resultats, "exemple.fr")), 3)
-        self.assertEqual([x[0] for x in lances], ["SpiderFoot", "OWASP ZAP", "Nmap"])
+        # ZAP puis Nmap l'un après l'autre ; SpiderFoot à part, en version rapide (10 min).
+        self.assertEqual([x[0] for x in lances if x[0] != "SpiderFoot"], ["OWASP ZAP", "Nmap"])
+        self.assertIn(("SpiderFoot", "exemple.fr", True, "rapide"), lances)
         self.assertTrue(all(x[2] for x in lances))
         self.assertIn("Rapport fusionné", page)
         self.assertIn(f"/rapport/{nom}", page)
-        self.assertIn("vu par SpiderFoot, OWASP ZAP, Nmap", page)
+        self.assertIn("vu par OWASP ZAP, Nmap, SpiderFoot", page)
         self.assertIn("recoupé", page)
+        self.assertIn("voir sa page à part", page)
+        self.assertIn("SpiderFoot rapide", page)
+
+    def test_deux_niveaux(self):
+        standard, approfondi = combos.PAR_ID["rapport"], combos.PAR_ID["approfondi"]
+        for combo in (standard, approfondi):
+            # SpiderFoot n'est plus dans la file : il tourne à part, borné dans le temps.
+            self.assertNotIn("SpiderFoot", [n for n, _ in combo["etapes"]])
+        self.assertEqual(standard["a_part"], [("SpiderFoot", "cible", "rapide")])
+        self.assertEqual(approfondi["a_part"], [("SpiderFoot", "cible", "approfondi")])
+        self.assertIn("plus long", approfondi["titre"])
+        from vigie import spiderfoot
+        self.assertEqual(spiderfoot.VARIANTES["rapide"]["delai"], 10 * 60)
+        self.assertEqual(spiderfoot.VARIANTES["approfondi"]["delai"], 20 * 60)
+        self.assertLess(set(spiderfoot.MODULES_RAPIDES), set(spiderfoot.MODULES))
+        ligne, delai = spiderfoot.variante("approfondi")
+        self.assertEqual(ligne[ligne.index("-m") + 1], ",".join(spiderfoot.MODULES))
+        self.assertEqual(delai, 20 * 60)
+
+    def test_spiderfoot_trop_long_laisse_de_cote(self):
+        """SpiderFoot planté ou pas fini : le rapport se fait quand même avec ZAP + Nmap."""
+        sorties = {"OWASP ZAP": ZAP, "Nmap": NMAP}
+
+        def faux(nom, cible, propre_ok=False, suivi=None, variante=None):
+            if nom == "SpiderFoot":
+                raise RuntimeError("planté")
+            return {"lance": True, "code": 0, "sortie": sorties[nom], "outil": nom,
+                    "explication": ["ok"], "traduction": "résumé", "commande": nom}
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(lancer_seul, "lancer", side_effect=faux), \
+                mock.patch.object(interface_combos.interface_outils, "verifier_propre_cible",
+                                  return_value=True):
+            ident = interface_combos.lancer("combo=rapport&cible=exemple.fr", None,
+                                            os.path.join(d, "journal"), os.path.join(d, "r"),
+                                            os.path.join(d, "rap"))
+            for _ in range(200):
+                if interface_combos.LANCEMENTS[ident]["etat"] == "fini":
+                    break
+                time.sleep(0.05)
+            self.assertTrue(interface_combos.LANCEMENTS[ident]["rapport"])
+            page = interface_combos.page_resultat(ident)
+        self.assertIn("Rapport fusionné", page)
 
     def test_rien_a_fusionner(self):
         combo = combos.PAR_ID["rapport"]

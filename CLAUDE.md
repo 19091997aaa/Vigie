@@ -374,6 +374,20 @@ est ignoré, une sortie qu'un lecteur ne comprend pas est sautée et nommée dan
 (« Sortie illisible »), et les pages `/bilan` affichent une erreur en français au lieu d'une
 page blanche (détail dans le terminal).
 
+**Deux niveaux de diagnostic, SpiderFoot à part (30/11/2026)** : demande d'Anass,
+SpiderFoot prenait 17 min et bloquait le combo. Deux versions (`spiderfoot.VARIANTES`) :
+**rapide** (11 sources les plus rapides : DNS, WHOIS, crt.sh, certificat, hébergeur,
+listes noires légères ; 10 min max ; par défaut dans « Lancer un outil » et les combos
+passifs) et **approfondie** (les 25 sources, 20 min max). Combos : « Diagnostic standard »
+(id `rapport`, ZAP + Nmap + SpiderFoot rapide) et « Diagnostic approfondi » (id
+`approfondi`, SpiderFoot complet, présenté comme plus long). SpiderFoot y est lancé **à
+part** (`a_part` dans `combos.COMBOS`, `interface_combos._demarrer_a_part` →
+`interface_outils.demarrer`) : en même temps que ZAP/Nmap, sur **sa propre page**
+(`/outil/resultat/<id>`, lien « voir sa page à part »), coupé au temps maximum avec le
+résultat partiel gardé ; s'il plante, le rapport se fait sans lui.
+`lancer_seul.lancer(variante=)` choisit la version. Le résumé SpiderFoot dit pour chaque
+trouvaille « ce que ça veut dire » (`spiderfoot.SENS`) ; les `<pre>` vont à la ligne.
+
 **Docker sur le grand disque (30/11/2026)** : l'image d'ARTEX remplissait le disque système
 de la VM (40 Go) jusqu'à 0 octet. `deplacer-docker.command` (double-clic ou `bash`, `--auto`
 sans question) range Docker sur le disque des outils (`/opt/vigie-outils/docker`, réglage
