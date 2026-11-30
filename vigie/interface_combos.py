@@ -65,6 +65,11 @@ def _carte(combo, etats):
         f"<li>{e(nom)}" + ("<span class='m-installe'>installé</span>" if etats.get(nom)
                           else "<span class='m-absent'>pas installé</span>") + "</li>"
         for nom, _ in combo["etapes"])
+    outils += "".join(
+        f"<li>{e(nom)} <i>(à part, en même temps, sur sa propre page)</i>"
+        + ("<span class='m-installe'>installé</span>" if etats.get(nom)
+           else "<span class='m-absent'>pas installé</span>") + "</li>"
+        for nom, *_ in combo.get("a_part", ()))
     exemple = {"domaine": "pavillon-noir.tech", "pseudo": "un pseudo",
                "email": "contact@exemple.fr"}[combo["cible"]]
     accord = ""
@@ -147,7 +152,8 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
     etapes = [{"outil": e["outil"], "cible": e["cible"],
                "etat": "saute" if e["saute"] else "attente", "raison": e["raison"],
                "explication": [], "resultat": "", "brut": "", "reussi": False,
-               "commande": "", "lance_par_vigie": False, "saute": e["saute"]}
+               "commande": "", "lance_par_vigie": False, "saute": e["saute"],
+               "a_part": e.get("a_part", False), "page": ""}
               for e in plan["etapes"]]
     with VERROU:
         LANCEMENTS[ident] = {"etat": "en_cours", "combo": combo, "cible": plan["cible"],
@@ -156,7 +162,11 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
     def travail():
         sorties = []
         lances = []            # au format des lancements gardés (bilan.enregistrer)
+        fils = [_demarrer_a_part(ident, etape, prevu, combo, journal, resultats)
+                for etape, prevu in zip(etapes, plan["etapes"]) if prevu.get("a_part")]
         for etape, prevu in zip(etapes, plan["etapes"]):
+            if prevu.get("a_part"):
+                continue
             if prevu["saute"]:
                 sorties.append({"outil": etape["outil"], "saute": True})
                 continue
@@ -202,6 +212,33 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
             with VERROU:
                 etape.update(maj)
                 LANCEMENTS[ident]["suivi"] = None
+        # Les outils lancés à part : on attend la fin de leur temps maximum (ils sont
+        # coupés à ce moment-là en gardant ce qu'ils ont trouvé), avec une marge.
+        for etape, (fil, delai) in zip([x for x in etapes if x["a_part"]], fils):
+            if fil is None:
+                continue
+            with VERROU:
+                if etape["etat"] == "en_cours":
+                    etape["attente"] = True
+            fil.join(delai + 180)
+            with VERROU:
+                compte = etape.pop("compte", None)
+                if fil.is_alive():
+                    etape.update(etat="rate", lance_par_vigie=True, explication=[
+                        f"{etape['outil']} n'a pas fini à temps : il est laissé de côté "
+                        "dans ce rapport. Son résultat arrivera sur sa propre page."])
+            if compte is None:
+                sorties.append({"outil": etape["outil"], "reussi": False,
+                                "lance_par_vigie": True, "sortie": ""})
+                continue
+            bon = etape["reussi"]
+            sorties.append({"outil": etape["outil"], "reussi": bon,
+                            "lance_par_vigie": True, "sortie": compte.get("sortie") or ""})
+            if bon:
+                lances.append({"outil": compte.get("outil") or etape["outil"],
+                               "cible": etape["cible"], "sortie": compte.get("sortie"),
+                               "garde": "propre cible" if etape.get("propre")
+                               else "passif"})
         regroupe = combos.regrouper(combo, plan["cible"], sorties)
         with VERROU:
             LANCEMENTS[ident]["etat"] = "fusion" if combo.get("rapport") else "fini"
@@ -212,6 +249,53 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
 
     threading.Thread(target=travail, daemon=True).start()
     return ident
+
+
+def _demarrer_a_part(ident, etape, prevu, combo, journal, resultats):
+    """Lance un outil « à part » (SpiderFoot) : en même temps que les autres, sur sa
+    propre page de suivi (/outil/resultat/<id>), coupé à son temps maximum.
+    Renvoie (fil d'exécution, temps maximum) ou (None, 0) s'il n'a pas pu partir."""
+    nom, variante = etape["outil"], prevu.get("variante")
+    lecteur = lancer_seul._lecteur(nom)
+    version = getattr(lecteur, "VARIANTES", {}).get(variante, {})
+    titre = version.get("titre", nom)
+    delai = version.get("delai") or lancer_seul.fiche_claire(nom).get("delai") \
+        or lancer_seul.DELAI
+    etape["propre"] = prevu["propre"]
+    if prevu["propre"]:
+        manuel._journal(journal, {
+            "outil": titre, "cible": etape["cible"], "resultat": "lancé",
+            "autorisation": "propre cible (" + mes_cibles.ATTESTATION + ")",
+            "depuis": "Combos : " + combo["titre"]})
+
+    def fin(compte):
+        with VERROU:
+            if compte is None:
+                etape.update(etat="rate", lance_par_vigie=True,
+                             explication=[f"{titre} a planté (voir sa page)."])
+                return
+            bon = combos.reussi(compte)
+            brut = compte.get("sortie") or ""
+            if compte.get("erreurs") and compte["erreurs"] not in brut:
+                brut += "\n" + compte["erreurs"]
+            etape.update(etat="fait" if bon else "rate", reussi=bon, lance_par_vigie=True,
+                         partiel=bool(compte.get("depasse")),
+                         explication=compte.get("explication", []),
+                         resultat=compte.get("traduction") if bon else "",
+                         brut=brut.strip(), commande=compte.get("commande", ""),
+                         compte=compte)
+
+    try:
+        page_id, fil = interface_outils.demarrer(
+            nom, etape["cible"], etape["cible"], prevu["propre"], journal, resultats,
+            "Combo : " + combo["titre"], variante=variante, titre=titre, fin=fin)
+    except Exception as erreur:            # n'empêche pas les autres outils
+        with VERROU:
+            etape.update(etat="rate", lance_par_vigie=True, explication=[str(erreur)])
+        return None, 0
+    with VERROU:
+        etape.update(etat="en_cours", page=page_id, titre=titre, delai=delai)
+    return fil, delai
 
 
 def _fusion(regroupe, nom_rapport, cible):
@@ -244,7 +328,21 @@ def _ligne_etape(etape, suivi):
     detail = {"attente": "En attente.", "fait": "Terminé.",
               "rate": "N'a pas donné de résultat (voir plus bas).",
               "saute": "Sauté : " + etape.get("raison", "")}.get(etape["etat"], "")
-    if etape["etat"] == "en_cours" and suivi is not None:
+    if etape.get("a_part"):
+        temps = lancer_seul.duree(etape.get("delai")) or "son temps maximum"
+        texte = (f"{_SYMBOLE[etape['etat']]} <b>{e(etape.get('titre') or etape['outil'])}"
+                 f"</b> sur {e(etape['cible'])} <i>(à part)</i>")
+        if etape["etat"] == "en_cours":
+            detail = (f"Tourne en même temps que les autres. Coupé au bout de {temps} s'il "
+                      "n'a pas fini, en gardant ce qu'il a trouvé.")
+            if etape.get("attente"):
+                detail = "Les autres outils ont fini : Vigie attend SpiderFoot. " + detail
+        elif etape["etat"] == "fait" and etape.get("partiel"):
+            detail = f"Coupé au bout de {temps} : ce qu'il avait trouvé est gardé."
+        if etape.get("page"):
+            texte += (f" · <a href='/outil/resultat/{e(etape['page'], quote=True)}' "
+                      "target='_blank'>voir sa page à part</a>")
+    elif etape["etat"] == "en_cours" and suivi is not None:
         av = suivi.etat()
         detail = f"En cours ({av['ecoule']}). {av['phrase']} {av['activite']}"
     return f"<li class='{etape['etat']}'>{texte}<small>{e(detail)}</small></li>"

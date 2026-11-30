@@ -50,7 +50,7 @@ MODES = ("cible", "service", "appli", "windows", "capture", "ressource", "compte
 
 def _f(role, cible="aucune", mode="cible", prealable="", ligne=None, delai=None):
     """delai : temps maximum en secondes, pour un outil plus long que les 5 minutes
-    habituelles (SpiderFoot interroge 25 sources) ; au-delà, Vigie l'arrête et garde
+    habituelles (SpiderFoot : 10 min) ; au-delà, Vigie l'arrête et garde
     ce qu'il a déjà trouvé."""
     return {"role": role, "cible": cible, "mode": mode, "prealable": prealable,
             "ligne": ligne, "delai": delai}
@@ -102,11 +102,13 @@ FICHES = {
     "arjun": _f("découvre les paramètres cachés qu'une page accepte (utile pour trouver "
                 "des entrées oubliées sur un endpoint)", "url",
                 ligne=["arjun", "-u", "{cible}", "--stable"]),
-    # SpiderFoot : 25 sources publiques choisies par Vigie (spiderfoot.py), sortie JSON
-    # traduite. Son interface web s'ouvre aussi depuis « Ouvrir un outil ».
-    "spiderfoot": _f("rassemble en un seul passage ce que 25 sources publiques savent d'un "
-                     "domaine : sous-domaines, adresses, hébergeur, faux domaines qui "
-                     "l'imitent, listes noires, certificat", "domaine",
+    # SpiderFoot : version RAPIDE ici (11 sources, 10 min max, spiderfoot.py) ; les 25
+    # sources (20 min max) passent par le « Diagnostic approfondi » des Combos. Sortie
+    # JSON traduite. Son interface web s'ouvre aussi depuis « Ouvrir un outil ».
+    "spiderfoot": _f("rassemble en un seul passage ce que les sources publiques les plus "
+                     "rapides savent d'un domaine (DNS, propriétaire, hébergeur, "
+                     "certificats, listes noires) ; coupé au bout de 10 minutes en gardant "
+                     "ce qui est trouvé", "domaine",
                      ligne=spiderfoot.ligne(), delai=spiderfoot.DELAI),
     # --- Scanners web (actifs/offensifs : seulement sur tes propres cibles) --
     # ZAP sans fenêtre : parcours du site + lecture passive, sans attaque (zap.py). Son

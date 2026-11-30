@@ -27,24 +27,42 @@ from . import fiches_outils, lancer_seul, registre
 # Une étape = (nom de l'outil dans le registre, cible à lui donner).
 # « cible » = la cible du combo telle quelle ; « domaine_email » = le domaine d'une adresse.
 COMBOS = [
-    {"id": "rapport", "titre": "Rapport fusionné : SpiderFoot + ZAP + Nmap",
+    # Deux niveaux de diagnostic (demande d'Anass, 30/11/2026) : SpiderFoot prenait
+    # 17 min à lui seul sur la VM et bloquait tout le combo. Désormais il tourne À PART
+    # (sa propre page, en même temps que ZAP et Nmap) et il est coupé au bout du temps
+    # maximum en gardant ce qu'il a trouvé : version rapide (10 min) dans le standard,
+    # version complète (20 min) dans l'approfondi.
+    {"id": "rapport", "titre": "Diagnostic standard : ZAP + Nmap + SpiderFoot rapide",
      "genre": "actif", "cible": "domaine", "rapport": True,
-     "but": "Trois regards sur la même cible : ce que les sources publiques en savent "
-            "(SpiderFoot), les défauts de réglage du site (ZAP, sans attaque) et les "
-            "portes ouvertes sur Internet (Nmap). Vigie FUSIONNE ensuite tout en un seul "
-            "rapport en français : une même chose vue par plusieurs outils n'apparaît "
-            "qu'une fois, avec « vu par ».",
-     "etapes": [("SpiderFoot", "cible"), ("OWASP ZAP", "cible"), ("Nmap", "cible")],
-     "note": "Compte 30 à 45 minutes en tout. Le rapport (technique + dirigeant) est "
-             "écrit tout seul à la fin ; relis-le avant de l'envoyer."},
+     "but": "Le diagnostic de tous les jours, rapide et fiable : les défauts de réglage "
+            "du site (ZAP, sans attaque), les portes ouvertes sur Internet (Nmap) et ce "
+            "que les sources publiques les plus rapides savent du domaine (SpiderFoot). "
+            "Vigie FUSIONNE ensuite tout en un seul rapport en français : une même chose "
+            "vue par plusieurs outils n'apparaît qu'une fois, avec « vu par ».",
+     "etapes": [("OWASP ZAP", "cible"), ("Nmap", "cible")],
+     "a_part": [("SpiderFoot", "cible", "rapide")],
+     "note": "Compte 15 à 20 minutes. SpiderFoot tourne à part, en même temps que les "
+             "autres, et il est coupé au bout de 10 minutes s'il n'a pas fini : ce qu'il a "
+             "déjà trouvé est gardé. Le rapport (technique + dirigeant) est écrit tout seul "
+             "à la fin ; relis-le avant de l'envoyer."},
+    {"id": "approfondi", "titre": "Diagnostic approfondi (plus long) : ZAP + Nmap + "
+                                  "SpiderFoot complet",
+     "genre": "actif", "cible": "domaine", "rapport": True,
+     "but": "En option, quand tu as le temps : le diagnostic standard, mais SpiderFoot "
+            "interroge ses 25 sources publiques au lieu de 11 (en plus : faux domaines "
+            "qui imitent le vrai, DNS passif, d'autres listes noires).",
+     "etapes": [("OWASP ZAP", "cible"), ("Nmap", "cible")],
+     "a_part": [("SpiderFoot", "cible", "approfondi")],
+     "note": "Plus long : compte 20 à 30 minutes. SpiderFoot est coupé au bout de 20 "
+             "minutes s'il n'a pas fini ; ce qu'il a déjà trouvé est gardé dans le rapport."},
     {"id": "domaine", "titre": "Vue d'ensemble d'un domaine", "genre": "passif",
      "cible": "domaine",
      "but": "Trouver tous les sous-domaines (les « adresses » rattachées au site) et les "
             "vérifier, puis la vue d'ensemble de SpiderFoot (DNS, certificats, listes "
-            "noires, domaines qui ressemblent, sous-domaines piratables).",
+            "noires, sous-domaines piratables).",
      "etapes": [("Subfinder", "cible"), ("dnsx", "cible"), ("SpiderFoot", "cible")],
      "note": "SpiderFoot ne part que sur tes propres cibles : sinon il est sauté et les "
-             "deux autres tournent quand même."},
+             "deux autres tournent quand même. Il est coupé au bout de 10 minutes."},
     {"id": "web", "titre": "Site web et technologies", "genre": "passif",
      "cible": "domaine",
      "but": "Voir si le site répond, avec quoi il est fait (CMS, serveur, extensions), et "
@@ -154,6 +172,17 @@ def preparer(ident, cible, accord=False, propre=None):
             if combo["genre"] == "actif":
                 raise Refus(str(erreur)) from None
             etape.update(saute=True, raison=str(erreur))
+        etapes.append(etape)
+    for nom, quoi, variante in combo.get("a_part", ()):
+        # Lancé à part (sa propre page), en même temps que les autres : mêmes garde-fous.
+        etape = {"outil": nom, "cible": _cible_etape(cible, quoi), "propre": False,
+                 "saute": False, "raison": "", "a_part": True, "variante": variante}
+        try:
+            etape["propre"] = propre(nom, etape["cible"])
+            etape["cible"] = lancer_seul.preparer(nom, etape["cible"],
+                                                  propre_ok=etape["propre"])["cible"]
+        except lancer_seul.Refus as erreur:
+            raise Refus(str(erreur)) from None
         etapes.append(etape)
     if all(e["saute"] for e in etapes):
         raise Refus("Aucun outil de ce combo ne peut partir : "
@@ -278,6 +307,7 @@ def resume_combos():
     noms = {o["nom"] for o in registre.charger()}
     sortie = []
     for combo in COMBOS:
-        manquants = [n for n, _ in combo["etapes"] if n not in noms]
+        manquants = [n for n, *_ in list(combo["etapes"]) + list(combo.get("a_part", ()))
+                     if n not in noms]
         sortie.append(dict(combo, manquants=manquants))
     return sortie

@@ -15,6 +15,8 @@ Restent 25 sources gratuites, sans clé, qui ne touchent la cible que comme un s
 visiteur (lire son certificat, résoudre ses noms) : noms et adresses, hébergeur, bureau
 d'enregistrement, faux domaines qui imitent le vrai, sous-domaines détournables, et
 présence sur les listes noires (spam, hameçonnage, logiciels malveillants).
+Deux versions (30/11/2026) : RAPIDE = 11 de ces sources, coupée à 10 min ; APPROFONDIE =
+les 25, coupée à 20 min (voir VARIANTES).
 
 Le scan reste aussi dans la base de SpiderFoot : son interface (onglet « Ouvrir un
 outil », SpiderFoot, puis « Scans ») le montre en entier, avec ses graphiques.
@@ -105,15 +107,43 @@ LIBELLES = {
 TYPES = tuple(LIBELLES)
 _CODE = {libelle: code for code, libelle in LIBELLES.items()}
 
-# Un scan sur un petit domaine prend quelques minutes ; au-delà, Vigie l'arrête et
-# garde ce qui a déjà été trouvé.
-DELAI = 20 * 60
+# --- Deux versions (demande d'Anass, 30/11/2026) ------------------------------------
+# Sur la VM, les 25 sources ont pris 17 minutes : trop pour un lancement « vite fait »,
+# et ça ralentissait tout le combo. Donc :
+#   - RAPIDE (par défaut, « Lancer un outil ») : les sources les plus rapides seulement
+#     (DNS, WHOIS, certificats publiés, quelques listes noires légères), 10 min au plus ;
+#   - APPROFONDIE (« Diagnostic approfondi ») : les 25 sources, 20 min au plus.
+# Dans les deux cas, au bout du temps Vigie coupe SpiderFoot et garde ce qu'il a déjà
+# trouvé (lancer_seul._executer + evenements(), qui lit une sortie tronquée).
+MODULES_RAPIDES = (
+    "sfp_dnsresolve", "sfp_dnsraw",            # DNS public
+    "sfp_crt",                                 # certificats publiés (crt.sh)
+    "sfp_whois", "sfp_hosting",                # qui a enregistré, qui héberge
+    "sfp_sslcert", "sfp_subdomain_takeover",   # certificat, sous-domaines détournables
+    "sfp_spamhaus", "sfp_quad9", "sfp_phishtank", "sfp_threatfox",   # listes noires
+)
+DELAI = 10 * 60
+DELAI_APPROFONDI = 20 * 60
+
+VARIANTES = {
+    "rapide": {"modules": MODULES_RAPIDES, "delai": DELAI,
+               "titre": "SpiderFoot rapide"},
+    "approfondi": {"modules": MODULES, "delai": DELAI_APPROFONDI,
+                   "titre": "SpiderFoot approfondi"},
+}
 
 
-def ligne():
+def ligne(variante="rapide"):
     """La ligne de lancement (pour fiches_outils) : {cible} = le domaine."""
-    return ["spiderfoot", "-s", "{cible}", "-m", ",".join(MODULES), "-o", "json",
+    return ["spiderfoot", "-s", "{cible}", "-m",
+            ",".join(VARIANTES[variante]["modules"]), "-o", "json",
             "-max-threads", "10", "-F", ",".join(TYPES)]
+
+
+def variante(nom):
+    """(ligne, délai) d'une version de SpiderFoot, pour lancer_seul.lancer(variante=)."""
+    v = VARIANTES[nom]
+    return ligne(nom), v["delai"]
 
 
 # --- Avant le scan : le résolveur DNS ------------------------------------------------
@@ -327,13 +357,64 @@ def _sous_domaines(noms, cible):
     return dessous
 
 
-def resumer(sortie, erreurs="", cible="", secondes=None, partiel=False):
+# Ce que chaque trouvaille veut dire pour un dirigeant (demande d'Anass, 30/11/2026 :
+# « ce que SpiderFoot a trouvé et ce que ça signifie concrètement »).
+SENS = {
+    "sous_domaines": "Chaque sous-domaine est une porte d'entrée de plus vers l'entreprise. "
+                     "Un nom oublié (ancien site, page de test) est souvent mal mis à jour : "
+                     "c'est là qu'un attaquant regarde en premier. Vérifiez que chacun sert "
+                     "encore et qu'il est à jour.",
+    "anciens_noms": "Ces noms existent encore dans le DNS mais plus aucune machine ne répond "
+                    "derrière. Sans danger en soi : c'est du ménage à faire, pour ne laisser "
+                    "aucune porte oubliée.",
+    "adresses": "Les adresses où se trouvent le site et les services sur Internet. C'est "
+                "normal et public ; elles servent à vérifier les portes ouvertes (Nmap).",
+    "hebergeur": "La société qui fait tourner le site. Normal et public. Bon à savoir : en "
+                 "cas de panne ou de piratage, c'est elle qu'il faut appeler.",
+    "bureau": "La société chez qui le nom de domaine est loué. Si ce compte est piraté ou si "
+              "le renouvellement est oublié, le site ET les e-mails s'arrêtent : protégez ce "
+              "compte (double vérification à la connexion) et mettez le renouvellement "
+              "automatique.",
+    "mx": "Les machines qui reçoivent vos e-mails (souvent Google, Microsoft ou "
+          "l'hébergeur). Normal.",
+    "ns": "Les serveurs qui disent au monde où trouver votre site et vos e-mails. Normal ; "
+          "mais qui en prend le contrôle peut tout détourner, donc leur accès doit être "
+          "bien protégé.",
+    "spf_present": "Bonne nouvelle : le domaine dit quels serveurs ont le droit d'envoyer "
+                   "ses e-mails. Ça complique les faux e-mails envoyés à votre nom.",
+    "spf_absent": "SpiderFoot n'a pas vu de règle qui dit qui peut envoyer vos e-mails. Si "
+                  "elle manque vraiment, n'importe qui peut plus facilement envoyer de faux "
+                  "e-mails à votre nom (le contrôle e-mail de Vigie le confirme).",
+    "ressemblants": "Des noms presque identiques au vôtre existent. Ils peuvent servir à de "
+                    "faux sites ou de faux e-mails pour tromper vos clients. S'ils sont à "
+                    "vous, rien à faire ; sinon, à surveiller.",
+    "voisins": "Votre site partage son serveur avec d'autres sites. C'est courant et pas "
+               "cher, mais si l'un d'eux est piraté ou mis sur liste noire, le vôtre peut "
+               "en subir les conséquences.",
+    "serveur_web": "Le site annonce le nom (et parfois la version) de son logiciel. Ça aide "
+                   "un attaquant à chercher les failles connues de cette version : mieux "
+                   "vaut le cacher.",
+    "ports": "Les portes du site sécurisé (HTTPS). Normal pour un site web.",
+    "emetteur": "L'organisme qui garantit que le site est bien le vôtre (le cadenas dans le "
+                "navigateur). Normal.",
+    "autres_domaines": "D'autres noms rattachés au même propriétaire ou au même serveur. "
+                       "Vérifiez qu'ils vous appartiennent bien.",
+}
+
+
+def _fait(faits, cle, texte):
+    """Une trouvaille et ce qu'elle veut dire."""
+    faits.append((texte, SENS[cle]))
+
+
+def resumer(sortie, erreurs="", cible="", secondes=None, partiel=False, variante="rapide"):
     """Le résumé en français d'un scan SpiderFoot : d'abord ce qui doit inquiéter, puis
     ce qui a été trouvé, puis ce qui n'a pas pu être vérifié."""
     tout = evenements(sortie)
     utiles = _utiles(tout, cible)
     lu = journal(erreurs)
-    lignes = [f"SpiderFoot : {len(MODULES)} sources publiques interrogées sur "
+    nombre = len(VARIANTES.get(variante, VARIANTES["rapide"])["modules"])
+    lignes = [f"SpiderFoot : {nombre} sources publiques interrogées sur "
               f"{cible or 'la cible'}" + (f" ({duree(secondes)})" if secondes else "")
               + (" : arrêté au bout du temps maximum, résultat incomplet" if partiel
                  else "") + "."]
@@ -387,58 +468,61 @@ def resumer(sortie, erreurs="", cible="", secondes=None, partiel=False):
     sous = _sous_domaines(noms, cible)
     if sous:
         courts = [n[: -len(cible) - 1] for n in sous]
-        faits.append(f"{_n(len(sous), 'sous-domaine')} visible(s) publiquement : "
+        _fait(faits, "sous_domaines", f"{_n(len(sous), 'sous-domaine')} visible{'s' if len(sous) > 1 else ''} "
+                     "publiquement : "
                      f"{_liste(courts)}")
     morts = _sous_domaines(_uniques(utiles, "INTERNET_NAME_UNRESOLVED"), cible)
     if morts:
-        faits.append(f"{_n(len(morts), 'ancien nom', 'anciens noms')} qui ne "
-                     f"répond(ent) plus : {_liste(morts, 5)}")
+        _fait(faits, "anciens_noms", f"{_n(len(morts), 'ancien nom', 'anciens noms')} qui ne "
+                     f"répond{'ent' if len(morts) > 1 else ''} plus : {_liste(morts, 5)}")
     adresses = _uniques(utiles, "IP_ADDRESS") + _uniques(utiles, "IPV6_ADDRESS")
     if adresses:
-        faits.append(f"{_n(len(adresses), 'adresse IP', 'adresses IP')} : "
+        _fait(faits, "adresses", f"{_n(len(adresses), 'adresse IP', 'adresses IP')} : "
                      f"{_liste(adresses, 5)}")
     hebergeurs = [h.split(": http")[0] for h in _uniques(utiles, "PROVIDER_HOSTING")]
     if hebergeurs:
-        faits.append(f"Hébergeur : {_liste(dict.fromkeys(hebergeurs), 3)}")
+        _fait(faits, "hebergeur", f"Hébergeur : {_liste(dict.fromkeys(hebergeurs), 3)}")
     bureaux = _uniques(utiles, "DOMAIN_REGISTRAR")
     if bureaux:
-        faits.append(f"Bureau d'enregistrement du domaine : {_liste(bureaux, 2)}")
+        _fait(faits, "bureau", f"Bureau d'enregistrement du domaine : {_liste(bureaux, 2)}")
     mx = _uniques(utiles, "PROVIDER_MAIL")
     if mx:
-        faits.append(f"Serveurs qui reçoivent les e-mails (MX) : {_liste(mx, 4)}")
+        _fait(faits, "mx", f"Serveurs qui reçoivent les e-mails (MX) : {_liste(mx, 4)}")
     ns = _uniques(utiles, "PROVIDER_DNS")
     if ns:
-        faits.append(f"Serveurs DNS du domaine : {_liste(ns, 4)}")
+        _fait(faits, "ns", f"Serveurs DNS du domaine : {_liste(ns, 4)}")
     if _uniques(utiles, "DNS_SPF"):
-        faits.append("Règle d'envoi des e-mails (SPF) : présente")
+        _fait(faits, "spf_present", "Règle d'envoi des e-mails (SPF) : présente")
     elif any(e["code"] == "DNS_TEXT" for e in utiles):
-        faits.append("Règle d'envoi des e-mails (SPF) : pas vue par SpiderFoot")
+        _fait(faits, "spf_absent", "Règle d'envoi des e-mails (SPF) : pas vue par SpiderFoot")
     ressemblants = _uniques(utiles, "SIMILARDOMAIN")
     if ressemblants:
-        faits.append(f"{_n(len(ressemblants), 'domaine')} qui ressemble(nt) au vôtre et "
-                     "existe(nt) (à surveiller : faux sites, hameçonnage) : "
+        _fait(faits, "ressemblants", f"{_n(len(ressemblants), 'domaine')} qui "
+                     + ("ressemblent au vôtre et existent" if len(ressemblants) > 1
+                        else "ressemble au vôtre et existe") + " (à surveiller : faux sites, hameçonnage) : "
                      f"{_liste(ressemblants, 6)}")
     voisins = _uniques(utiles, "CO_HOSTED_SITE")
     if voisins:
-        faits.append(f"{_n(len(voisins), 'autre site', 'autres sites')} sur le même "
+        _fait(faits, "voisins", f"{_n(len(voisins), 'autre site', 'autres sites')} sur le même "
                      "serveur (hébergement partagé)")
     serveurs_web = _uniques(utiles, "WEBSERVER_BANNER")
     if serveurs_web:
-        faits.append(f"Logiciel du serveur web : {_liste(serveurs_web, 3)}")
+        _fait(faits, "serveur_web", f"Logiciel du serveur web : {_liste(serveurs_web, 3)}")
     ports = _uniques(utiles, "TCP_PORT_OPEN")
     if ports:
-        faits.append(f"Ports HTTPS vus en lisant le certificat : {_liste(ports, 5)}")
+        _fait(faits, "ports", f"Ports HTTPS vus en lisant le certificat : {_liste(ports, 5)}")
     emetteurs = _uniques(utiles, "SSL_CERTIFICATE_ISSUER")
     if emetteurs:
-        faits.append(f"Certificat délivré par : {_liste(emetteurs, 2)}")
+        _fait(faits, "emetteur", f"Certificat délivré par : {_liste(emetteurs, 2)}")
     autres = [d for d in _uniques(utiles, "DOMAIN_NAME")
               if d.lower().strip(".") != (cible or "").lower()]
     if autres:
-        faits.append(f"Autres domaines liés : {_liste(autres, 5)}")
+        _fait(faits, "autres_domaines", f"Autres domaines liés : {_liste(autres, 5)}")
     lignes.append("")
     if faits:
-        lignes.append("Ce que SpiderFoot a trouvé :")
-        lignes += [f"  • {f}" for f in faits]
+        lignes.append("Ce que SpiderFoot a trouvé, et ce que ça veut dire :")
+        for texte, sens in faits:
+            lignes += ["", f"  • {texte}.", f"    → {sens}"]
     else:
         lignes.append("SpiderFoot n'a rien trouvé de public au-delà du nom lui-même.")
 

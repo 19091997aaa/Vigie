@@ -3714,7 +3714,9 @@ class TestSpiderFoot(unittest.TestCase):
         self.assertEqual(commande, "spiderfoot")
         self.assertTrue(verifiee)
         self.assertEqual(arguments[:2], ["-s", self.CIBLE])
-        self.assertEqual(arguments[arguments.index("-m") + 1], ",".join(spiderfoot.MODULES))
+        # Par défaut : la version RAPIDE (30/11/2026), coupée à 10 min.
+        self.assertEqual(arguments[arguments.index("-m") + 1],
+                         ",".join(spiderfoot.MODULES_RAPIDES))
         self.assertEqual(arguments[arguments.index("-o") + 1], "json")
         self.assertEqual(arguments[arguments.index("-F") + 1], ",".join(spiderfoot.TYPES))
         self.assertNotIn("-u", arguments)          # jamais « tous les modules d'un usage »

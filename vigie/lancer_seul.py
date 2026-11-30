@@ -266,7 +266,7 @@ def _lecteur(nom):
     return None
 
 
-def lancer(nom, cible, delai=None, propre_ok=False, suivi=None):
+def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None):
     """Lance UN outil PASSIF sur la cible et renvoie le compte rendu.
 
     Le compte rendu contient toujours une explication en français (« explication »,
@@ -275,6 +275,8 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None):
     sur cette cible : la raison est dite en français.
     `suivi` (avancement.Suivi, facultatif) reçoit la sortie au fil de l'eau, pour
     montrer l'avancement pendant que l'outil tourne.
+    `variante` (facultatif) : une autre version de l'outil que son lecteur connaît
+    (SpiderFoot « approfondi » : 25 sources, 20 min) ; mêmes garde-fous.
     """
     import shutil
     prepa = preparer(nom, cible, propre_ok=propre_ok)
@@ -283,6 +285,13 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None):
     delai = delai or fiche_claire(nom).get("delai") or DELAI
     remarques = list(prepa["remarques"])
     lecteur = _lecteur(vrai_nom)
+    if variante:
+        if not (lecteur and variante in getattr(lecteur, "VARIANTES", {})):
+            raise Refus(f"{vrai_nom} n'a pas de version « {variante} ».")
+        ligne_v, delai_v = lecteur.variante(variante)
+        commande = ligne_v[0]
+        arguments = [a.replace("{cible}", prepa["cible"]) for a in ligne_v[1:]]
+        delai = delai_v
     chemin = shutil.which(commande, path=outils.chemin_recherche())
     if lecteur and chemin:
         remarques += lecteur.avant_lancement(chemin)
@@ -307,7 +316,9 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None):
         compte["traduction"] = lecteur.resumer(compte.get("sortie", ""),
                                                compte.get("erreurs", ""), prepa["cible"],
                                                compte.get("secondes"),
-                                               partiel=bool(compte.get("depasse")))
+                                               partiel=bool(compte.get("depasse")),
+                                               **({"variante": variante} if variante
+                                                  else {}))
     else:
         compte["traduction"] = _traduire(nom, compte.get("sortie", ""))
     compte["explication"] = remarques + expliquer(vrai_nom, compte)
