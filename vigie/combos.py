@@ -55,6 +55,15 @@ COMBOS = [
      "a_part": [("SpiderFoot", "cible", "approfondi")],
      "note": "Plus long : compte 20 à 30 minutes. SpiderFoot est coupé au bout de 20 "
              "minutes s'il n'a pas fini ; ce qu'il a déjà trouvé est gardé dans le rapport."},
+    # Demande d'Anass (30/11/2026) : « votre e-mail est bien protégé parce qu'il y a ci et
+    # ça ». La protection de la messagerie d'un domaine : SPF/DMARC (checkdmarc) et les
+    # domaines sosies qui peuvent envoyer des e-mails (dnstwist). Passif, libre.
+    {"id": "messagerie", "titre": "Protection des e-mails d'un domaine", "genre": "passif",
+     "cible": "domaine",
+     "but": "Savoir si quelqu'un peut envoyer de faux e-mails au nom de l'entreprise : les "
+            "réglages anti-usurpation du domaine (SPF, DMARC) et les domaines sosies qui "
+            "peuvent envoyer des e-mails.",
+     "etapes": [("checkdmarc", "cible"), ("dnstwist", "cible")]},
     {"id": "domaine", "titre": "Vue d'ensemble d'un domaine", "genre": "passif",
      "cible": "domaine",
      "but": "Trouver tous les sous-domaines (les « adresses » rattachées au site) et les "

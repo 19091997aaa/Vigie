@@ -128,8 +128,12 @@ class TestInterface(unittest.TestCase):
                 time.sleep(0.05)
             page = interface_combos.page_resultat(ident)
         self.assertEqual(lances, ["Subfinder", "dnsx"])          # SpiderFoot sauté
-        self.assertIn("Bilan commun", page)
+        self.assertIn("Ce que les outils ont trouvé ensemble", page)
         self.assertIn("ftp.exemple.fr", page)
+        # La conclusion unique arrive AVANT le détail (demande d'Anass, 30/11/2026).
+        self.assertIn("La conclusion", page)
+        self.assertLess(page.index("La conclusion"), page.index("Le détail"))
+        self.assertIn("conclusion ", page)
         self.assertIn("Sauté", page)
 
 

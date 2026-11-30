@@ -10,7 +10,7 @@ import threading
 import urllib.parse
 
 from . import avancement, bilan, combos, interface_bilan, interface_outils, lancer_seul, \
-    manuel, mes_cibles, presence, rapport
+    manuel, mes_cibles, presence, rapport, verdict
 
 LANCEMENTS = {}
 VERROU = threading.Lock()
@@ -240,9 +240,14 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
                                "garde": "propre cible" if etape.get("propre")
                                else "passif"})
         regroupe = combos.regrouper(combo, plan["cible"], sorties)
+        try:
+            conclusion = verdict.conclure(combo, plan["cible"], sorties)
+        except Exception:      # la conclusion ne doit jamais casser la page du combo
+            conclusion = None
         with VERROU:
             LANCEMENTS[ident]["etat"] = "fusion" if combo.get("rapport") else "fini"
             LANCEMENTS[ident]["regroupe"] = regroupe
+            LANCEMENTS[ident]["conclusion"] = conclusion
         fusion, nom_rapport = fusionner(combo, plan["cible"], lances, rapports)
         with VERROU:
             LANCEMENTS[ident].update(etat="fini", fusion=fusion, rapport=nom_rapport)
@@ -367,7 +372,11 @@ def page_resultat(ident):
         titre = "Tous les outils ont fini : Vigie fusionne leurs résultats"
     if en_cours:
         morceaux.append("<p>Les outils tournent l'un après l'autre. Cette page se met à "
-                        "jour toute seule.</p>")
+                        "jour toute seule. La conclusion s'affichera ici à la fin.</p>")
+    elif etat.get("conclusion"):
+        # La réponse unique d'abord (demande d'Anass, 30/11/2026) ; le détail en dessous.
+        morceaux.append("<h2>La conclusion</h2>" + verdict.en_html(etat["conclusion"]))
+        morceaux.append("<h2>Le détail</h2>")
     morceaux.append("<ul class='etapes'>" + "".join(
         _ligne_etape(x, etat.get("suivi")) for x in etat["etapes"]) + "</ul>")
     fusion = etat.get("fusion")
@@ -378,7 +387,7 @@ def page_resultat(ident):
         morceaux.append("<div class='refus'>Aucun outil n'a donné de résultat : rien à "
                         "fusionner. Regarde plus bas ce qui s'est passé pour chacun.</div>")
     if regroupe:
-        morceaux.append("<h2>Bilan commun</h2><div class='reussi'>"
+        morceaux.append("<h2>Ce que les outils ont trouvé ensemble</h2><div class='reussi'>"
                         + "".join(f"<p>{e(p)}</p>" for p in regroupe["bilan"]) + "</div>")
         for bloc in regroupe["blocs"]:
             lignes = "".join(
@@ -410,7 +419,7 @@ def page_resultat(ident):
     return f"""<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">{rafraichir}
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vigie - {e(combo['titre'])}</title><style>{rapport.CSS}{interface_outils.CSS}{CSS}{interface_bilan.CSS}</style></head><body><main>
+<title>Vigie - {e(combo['titre'])}</title><style>{rapport.CSS}{interface_outils.CSS}{CSS}{interface_bilan.CSS}{verdict.CSS}</style></head><body><main>
 <div class="couv"><div class="enseigne">{rapport.LOGO}<div class="mot">Vigie<small>Sécurité</small></div></div>
 <h1>{e(combo['titre'])} sur {e(etat['cible'])}</h1><div class="meta"><span>{e(titre)}</span></div></div>
 <div class="corps">{''.join(morceaux)}
