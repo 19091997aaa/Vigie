@@ -226,6 +226,16 @@ def importer(dossier, corps):
                    f"{'s' if nombre > 1 else ''}.")
 
 
+def panne(erreur):
+    """Phrase française quand le bilan ou le rapport plante (au lieu d'une page blanche).
+    Le détail technique est écrit dans le terminal de Vigie."""
+    import traceback
+    traceback.print_exception(erreur)
+    return ("Vigie n'a pas réussi à faire ce bilan ou ce rapport (erreur interne : "
+            f"{type(erreur).__name__}). Le détail est écrit dans la fenêtre où Vigie "
+            "tourne : envoie-le à Claude pour qu'il corrige.")
+
+
 def faire_rapport(dossier, corps, sortie):
     """Écrit le rapport du bilan. Renvoie le nom du rapport (pour /rapport/<nom>)."""
     cible, garder = lire_requete(corps)

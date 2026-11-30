@@ -124,6 +124,31 @@ class TestRegrouper(unittest.TestCase):
             self.assertIn("propre cible", json.dumps(rapport["autorisation"]))
             self.assertTrue(os.path.exists(os.path.join(d, nom, "rapport-executif.html")))
 
+    def test_zap_sans_rapport_ne_vide_pas_le_rapport(self):
+        # Régression 30/11/2026 : un ancien « OWASP ZAP » gardé avec son texte d'écran
+        # (pas de rapport JSON) faisait planter le bilan et le rapport (page blanche).
+        liste = [{"outil": "OWASP ZAP", "sortie": "Found Java version 17\nZAP is now listening"},
+                 {"outil": "OWASP ZAP", "sortie": '{"site": ["abime", {"alerts": ["x"]}]}'},
+                 {"outil": "OWASP ZAP", "sortie": "{pas du json"},
+                 {"outil": "nmap", "sortie": NMAP, "garde": "propre cible"}]
+        r = bilan.regrouper(liste, "exemple.fr")
+        self.assertIn("porte", r["genres"])
+        with tempfile.TemporaryDirectory() as d:
+            nom = bilan.faire_rapport(r, "exemple.fr", d)
+            self.assertTrue(os.path.exists(os.path.join(d, nom, "rapport.html")))
+
+    def test_lecteur_qui_plante_est_saute(self):
+        ancien = bilan.LECTEURS["nuclei"]
+        bilan.LECTEURS["nuclei"] = lambda sortie, cible: 1 / 0
+        try:
+            r = bilan.regrouper([{"outil": "Nuclei", "sortie": "x"},
+                                 {"outil": "Subfinder", "sortie": "www.exemple.fr"}],
+                                "exemple.fr")
+        finally:
+            bilan.LECTEURS["nuclei"] = ancien
+        self.assertIn("sous-domaine", r["genres"])
+        self.assertTrue(any("illisible" in p and "Nuclei" in p for p in r["phrases"]))
+
 
 class TestInterface(unittest.TestCase):
     def test_pages_et_import(self):

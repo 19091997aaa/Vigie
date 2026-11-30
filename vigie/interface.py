@@ -416,8 +416,11 @@ def fabrique(sortie, code):
             if adresse.path == "/bilan":
                 cible, garder = interface_bilan.lire_requete(adresse.query)
                 if cible:
-                    self._envoyer(200, interface_bilan.page_cible(RESULTATS, cible, garder),
-                                  [("Cache-Control", "no-store")])
+                    try:
+                        contenu = interface_bilan.page_cible(RESULTATS, cible, garder)
+                    except Exception as erreur:  # noqa: BLE001 — jamais de page blanche
+                        contenu = interface_bilan.page(RESULTATS, interface_bilan.panne(erreur))
+                    self._envoyer(200, contenu, [("Cache-Control", "no-store")])
                 else:
                     self._envoyer(200, interface_bilan.page(RESULTATS))
                 return
@@ -543,6 +546,9 @@ def fabrique(sortie, code):
                         self._envoyer(303, "", [("Location", f"/rapport/{nom}")])
                 except (interface_bilan.bilan.ImportImpossible, ET_ERREURS) as erreur:
                     self._envoyer(400, interface_bilan.page(RESULTATS, str(erreur)))
+                except Exception as erreur:  # noqa: BLE001 — jamais de page blanche
+                    self._envoyer(500, interface_bilan.page(RESULTATS,
+                                                            interface_bilan.panne(erreur)))
                 return
             if self.path == "/combo/lancer":
                 taille = min(int(self.headers.get("Content-Length", "0") or 0), 4096)

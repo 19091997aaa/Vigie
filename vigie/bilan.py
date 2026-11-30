@@ -376,7 +376,12 @@ def trouvailles(lancement, cible):
     outil = (lancement.get("outil") or "").lower()
     sortie = lancement.get("sortie") or ""
     if outil in _NOMS_ZAP:
-        return list(lire_zap(sortie, cible))
+        # Un ZAP lancé sans rapport (ancien lancement « Lancer un outil », ZAP arrêté…)
+        # a gardé son texte d'écran : rien à lire, mais ça ne doit pas casser le bilan.
+        try:
+            return list(lire_zap(sortie, cible))
+        except (ImportImpossible, ET.ParseError):
+            return []
     sortie_propre = lancer_seul.outils.sans_couleurs(sortie)
     resultat = []
     lecteur = LECTEURS.get(outil)
@@ -452,7 +457,11 @@ def _alertes_zap(texte):
             raise ImportImpossible("Le fichier ressemble à du JSON mais il est abîmé.")
         sites = donnees.get("site") or []
         for site in sites if isinstance(sites, list) else [sites]:
+            if not isinstance(site, dict):
+                continue
             for a in site.get("alerts") or []:
+                if not isinstance(a, dict):
+                    continue
                 instances = [i for i in a.get("instances") or [] if isinstance(i, dict)]
                 adresses = [i.get("uri", "") for i in instances]
                 preuves = [i.get("evidence", "") for i in instances if i.get("evidence")]
@@ -525,11 +534,19 @@ def regrouper(liste, cible):
     """
     vus = {}                                    # (genre, cle) -> trouvaille regroupée
     outils_vus = []
+    illisibles = []
     for lancement in liste:
         outil = lancement.get("outil") or "?"
         if outil not in outils_vus:
             outils_vus.append(outil)
-        for genre, cle, niveau, texte in trouvailles(lancement, cible):
+        # Une sortie qu'un lecteur ne comprend pas ne doit jamais vider tout le bilan
+        # (ni le rapport) : on la saute et on le dit.
+        try:
+            lues = trouvailles(lancement, cible)
+        except Exception:  # noqa: BLE001
+            illisibles.append(outil)
+            continue
+        for genre, cle, niveau, texte in lues:
             t = vus.setdefault((genre, cle), {"genre": genre, "cle": cle, "niveau": niveau,
                                               "texte": texte, "outils": []})
             if outil not in t["outils"]:
@@ -565,6 +582,9 @@ def regrouper(liste, cible):
         phrases.append(f"{seuls} point{'s' if seuls > 1 else ''} à corriger vu"
                        f"{'s' if seuls > 1 else ''} par un seul outil : à confirmer à la "
                        "relecture.")
+    if illisibles:
+        phrases.append("Sortie illisible, laissée de côté : " + ", ".join(illisibles)
+                       + ". Relance cet outil si ses résultats comptent.")
     actifs = sorted({l.get("garde") for l in liste if l.get("garde") not in ("", "passif", None)})
     return {"genres": genres, "phrases": phrases, "actifs": actifs, "outils": outils_vus}
 

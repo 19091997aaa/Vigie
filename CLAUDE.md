@@ -368,6 +368,11 @@ certificat = une seule ligne `certificat` (la plus grave) ; genre `adresse` (IP 
 et SpiderFoot) ; pages tirées des alertes ZAP (cible seulement). Portes lues **vues
 d'Internet** (`bilan.PORTS_INTERNET` : 443 = le site, 3306 = grave) sauf adresse privée (VM).
 Un nouvel outil à fusionner = un lecteur dans `bilan.LECTEURS` qui réutilise ces clés.
+**Bilan jamais vide (30/11/2026)** : un vieux lancement « OWASP ZAP » sans rapport JSON (texte
+d'écran) faisait planter le bilan (page blanche) et le rapport. Désormais un ZAP sans rapport
+est ignoré, une sortie qu'un lecteur ne comprend pas est sautée et nommée dans le bilan
+(« Sortie illisible »), et les pages `/bilan` affichent une erreur en français au lieu d'une
+page blanche (détail dans le terminal).
 
 **Docker sur le grand disque (30/11/2026)** : l'image d'ARTEX remplissait le disque système
 de la VM (40 Go) jusqu'à 0 octet. `deplacer-docker.command` (double-clic ou `bash`, `--auto`
