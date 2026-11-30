@@ -442,6 +442,17 @@ version de Python/Node, plantage Go. Message inconnu = la **ligne clé** (`erreu
 est citée en français. Metagoofil « 0 document » = pas une preuve (Google freine). Numéro
 commençant par 0 sans 10 chiffres = refus clair avant lancement.
 
+**Plantages VM du 30/11/2026 (suite)** : **DNSRecon** d'Ubuntu (apt) plante avec Python 3.14
+(`FancyURLopener` retiré) → recette `recettes.RECETTES["dnsrecon"]` = dépôt officiel par pipx,
+`recettes.a_reparer()` le refait si `dnsrecon -h` plante, et `outils.DOSSIERS_D_ABORD`
+(`/opt/vigie-outils/bin`) passe avant le système dans la recherche des commandes.
+**Social Analyzer** : la ligne devinée `python3 -m social-analyzer` était impossible (tiret
+dans un nom de module) → ligne du diagnostic. **Pa11y / Lighthouse / Unlighthouse /
+gowitness / sitespeed.io** : `lancer_seul.environnement_outil` leur donne le Chrome de la
+machine (`PUPPETEER_EXECUTABLE_PATH`, `CHROME_PATH`) ; sans Chrome, refus clair avant
+lancement (Firefox ne convient pas). **WhatWeb** lancé seul reçoit le même correctif Ruby
+(`RUBYOPT`) que le diagnostic. (theHarvester, httpx et Subfinder : voir la PR #68.)
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section

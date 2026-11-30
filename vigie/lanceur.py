@@ -49,7 +49,9 @@ LANCEMENTS = {
                                                      "-web-server", "-follow-redirects",
                                                      "-u", "{cible}"],
                     "facettes": ["urls"]},
-    "whatweb":     {"commande": "whatweb", "arguments": ["--no-errors", "{cible}"],
+    "whatweb":     {"commande": "whatweb", "arguments": ["--color=never", "-a", "1",
+                                                         "--open-timeout", "20",
+                                                         "--read-timeout", "30", "{cible}"],
                     "facettes": ["urls"]},
 }
 

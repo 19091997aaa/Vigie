@@ -65,8 +65,12 @@ FICHES = {
                    "pseudo", ligne=["sherlock", "{cible}", "--print-all", "--no-color"]),
     "maigret": _f("cherche un pseudo sur des milliers de sites et rassemble ce qui est "
                   "public sur la personne", "pseudo"),
+    # « python3 -m social-analyzer » (deviné) ne marche pas : un nom de module ne peut pas
+    # contenir de tiret -> « No module named » (VM, 30/11/2026). Ligne du diagnostic.
     "social analyzer": _f("cherche un pseudo sur les réseaux sociaux et évalue si les "
-                          "profils trouvés sont bien la même personne", "pseudo"),
+                          "profils trouvés sont bien la même personne", "pseudo",
+                          ligne=["social-analyzer", "--username", "{cible}", "--mode", "fast",
+                                 "--filter", "good", "--method", "find", "--top", "100"]),
     "user-scanner": _f("vérifie sur quels sites un pseudo est déjà pris", "pseudo",
                        ligne=["user-scanner", "-u", "{cible}", "-v", "--all"]),
     "instaloader": _f("télécharge les photos et infos publiques d'un compte Instagram",
