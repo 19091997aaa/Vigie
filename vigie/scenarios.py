@@ -4,7 +4,13 @@ en français de patron. C'est l'arme de vente du diagnostic gratuit.
 Règle d'honnêteté : un scénario n'apparaît QUE si les constats qui le rendent possible
 sont réellement présents. Pas de peur inventée — chaque scénario est adossé à un vrai
 défaut trouvé. On décrit un risque réel ; on n'affirme jamais qu'une attaque est en cours.
+
+Les trois règles historiques ci-dessous gardent leur texte ; chacune est reliée à sa fiche de
+la base de connaissances (`fiche`, voir connaissances.py), qui apporte les premiers réflexes
+et les techniques MITRE ATT&CK. Les autres scénarios de la base s'ajoutent quand un constat
+critique ou important les rend possibles (jamais sur un simple « à savoir »).
 """
+from . import connaissances
 from .modeles import CRITIQUE, IMPORTANT, INFO, ORDRE
 
 
@@ -18,6 +24,7 @@ def _presence(constats, cle, niveau_min=INFO):
 REGLES = [
     {
         "id": "faux_fournisseur",
+        "fiche": "faux_rib",
         "titre": "Une fausse facture envoyée à vos clients en votre nom",
         "gravite": CRITIQUE,
         "declenche": lambda cs: _presence(cs, "dmarc", IMPORTANT)
@@ -31,6 +38,7 @@ REGLES = [
     },
     {
         "id": "hameconnage_salaries",
+        "fiche": "domaine_sosie",
         "titre": "Vos salariés piégés par un site qui imite le vôtre",
         "gravite": IMPORTANT,
         "declenche": lambda cs: _presence(cs, "domaines_imitateurs", INFO),
@@ -41,6 +49,7 @@ REGLES = [
     },
     {
         "id": "interception_echanges",
+        "fiche": "interception_connexion",
         "titre": "Ce que tapent vos visiteurs peut être lu",
         "gravite": IMPORTANT,
         # Une clé par problème depuis le 21/11/2026 (certificat, https, redirection) ;
@@ -54,12 +63,34 @@ REGLES = [
 ]
 
 
+# Gravité de la base (échelle de la table des failles) -> niveau de Vigie.
+NIVEAU_DE_GRAVITE = {"critique": CRITIQUE, "haute": IMPORTANT, "moyenne": IMPORTANT, "basse": INFO}
+MAXIMUM = 6   # au-delà, la section noie le dirigeant
+
+
+def _enrichi(scenario, fiche):
+    """Ajoute à un scénario les premiers réflexes et les techniques de sa fiche."""
+    scenario["id"] = fiche.get("id", "")
+    scenario["reflexes"] = list(fiche.get("premiers_reflexes") or [])
+    scenario["techniques"] = list(fiche.get("techniques") or [])
+    return scenario
+
+
 def scenarios_pour(constats_en_dict):
     """Renvoie les scénarios réellement possibles, du plus grave au moins grave.
     `constats_en_dict` est la liste des constats sous forme de dictionnaires (comme dans
     le rapport)."""
-    trouves = [
-        {"titre": regle["titre"], "gravite": regle["gravite"], "texte": regle["texte"]}
-        for regle in REGLES if regle["declenche"](constats_en_dict)
-    ]
-    return sorted(trouves, key=lambda s: ORDRE[s["gravite"]])
+    trouves, couverts = [], set()
+    for regle in REGLES:
+        if regle["declenche"](constats_en_dict):
+            scenario = {"titre": regle["titre"], "gravite": regle["gravite"], "texte": regle["texte"]}
+            trouves.append(_enrichi(scenario, connaissances.scenario(regle["fiche"])))
+            couverts.add(regle["fiche"])
+    for fiche in connaissances.pour_constats(constats_en_dict):
+        if fiche["id"] in couverts or fiche["gravite"] == "basse":
+            continue
+        couverts.add(fiche["id"])
+        scenario = {"titre": fiche["titre"], "gravite": NIVEAU_DE_GRAVITE[fiche["gravite"]],
+                    "texte": fiche["recit"]}
+        trouves.append(_enrichi(scenario, fiche))
+    return sorted(trouves, key=lambda s: ORDRE[s["gravite"]])[:MAXIMUM]
