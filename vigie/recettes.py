@@ -453,6 +453,28 @@ def depot_donnees(depot, nom):
     return recette
 
 
+def depot_perl(depot, script, commande, nom):
+    """Copie du dépôt GitHub exact d'un programme Perl + lanceur (Nikto). Les modules
+    Perl viennent d'apt (installeur Linux : libnet-ssleay-perl, libxml-writer-perl…)."""
+    def recette():
+        racine, commandes = dossiers()
+        dossier = os.path.join(racine, nom)
+        if os.path.isdir(os.path.join(dossier, ".git")):
+            reussi, message, _ = _lancer(["git", "-C", dossier, "pull", "--ff-only"])
+        else:
+            os.makedirs(racine, exist_ok=True)
+            reussi, message, _ = _lancer(["git", "clone", "--depth", "1", depot, dossier])
+        if not reussi:
+            return False, "git : " + message, []
+        programme = os.path.join(dossier, script)
+        if not os.path.exists(programme):
+            return False, f"{script} absent du dépôt", []
+        ecrire_lanceur(os.path.join(commandes, commande),
+                       [f'exec perl "{programme}" "$@"'])
+        return True, "", [commande]
+    return recette
+
+
 def pipx_spec(*specs):
     """pipx sur une adresse exacte (ex. un sous-dossier du dépôt : ROADtools)."""
     def recette():
@@ -959,6 +981,12 @@ RECETTES = {
     "dnsrecon": ("dépôt officiel (pipx), le paquet Ubuntu est trop ancien (recette Vigie)",
                  pipx_spec(("git+https://github.com/darkoperator/dnsrecon", "dnsrecon")),
                  TOUS),
+    # Le Nikto d'Ubuntu (apt) est la version 2.1.5 de 2012 : sans SNI, il échoue en
+    # silence sur les sites modernes (« 0 host(s) tested », 0 s ; VM, 30/11/2026).
+    # Dépôt officiel sullo/nikto (2.6), lancé par Perl.
+    "nikto": ("dépôt officiel (Perl), le paquet Ubuntu date de 2012 (recette Vigie)",
+              depot_perl("https://github.com/sullo/nikto", "program/nikto.pl", "nikto",
+                         "nikto"), ("linux",)),
     "dnstwist": ("pipx + module DNS (recette Vigie)", pipx_avec_module("dnstwist", "dnspython"),
                  TOUS),
     "eyewitness": ("dépôt GitHub + Python à part (recette Vigie)",
@@ -1227,14 +1255,14 @@ def pour(nom, systeme=None):
     return (libelle, recette) if systeme in systemes else None
 
 
-def plante_au_demarrage(commande, motif):
+def plante_au_demarrage(commande, motif, option="-h"):
     """Vrai si la commande installée s'arrête dès son aide (« -h ») avec ce message."""
     from . import outils
     chemin = outils.trouver(commande)
     if not chemin:
         return False
     try:
-        fini = subprocess.run([chemin, "-h"], capture_output=True, text=True, timeout=60,
+        fini = subprocess.run([chemin, option], capture_output=True, text=True, timeout=60,
                               stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return False
@@ -1252,6 +1280,9 @@ def a_reparer():
     # le lanceur écrit par la recette manque, la reprise les refait.
     if plante_au_demarrage("dnsrecon", r"FancyURLopener|has no attribute"):
         reparer.append("dnsrecon")
+    if sys.platform != "darwin" and plante_au_demarrage("nikto", r"Nikto main\s+2\.1\.",
+                                                       "-Version"):
+        reparer.append("nikto")
     _, commandes = dossiers()
     for nom, commande in LANCEURS_DE_RECETTE.items():
         if not (os.path.exists(os.path.join(commandes, commande)) or shutil.which(commande)):

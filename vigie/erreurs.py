@@ -50,6 +50,12 @@ MOTIFS = [
      "Google a bloqué la recherche automatique (trop de demandes venant de cet "
      "ordinateur). Attends une heure avant de relancer. En attendant, la même recherche "
      "se fait à la main dans Google : « site:ton-domaine.fr filetype:pdf »."),
+    (r"Required module not found|Can't locate \S+\.pm in @INC",
+     "Il manque à cet outil (écrit en Perl, comme Nikto) un morceau dont il a besoin. "
+     "Relance l'installeur de Vigie : il pose les modules Perl manquants."),
+    (r"invalid value \S+ for flag|flag provided but not defined",
+     "L'outil n'a pas compris un réglage de sa ligne de lancement : c'est à corriger dans "
+     "Vigie, pas ta cible. Montre le détail technique à Claude."),
     (r"has no attribute '?FancyURLopener|FancyURLopener",
      "Cet outil (souvent le dnsrecon d'Ubuntu) est trop ancien pour la version de Python "
      "de la machine : il utilise une fonction que Python 3.14 a retirée. Relance "

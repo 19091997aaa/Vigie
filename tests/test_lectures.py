@@ -332,3 +332,141 @@ class TestSubfinderHttpxHarvester(unittest.TestCase):
         sources = args[args.index("-b") + 1].split(",")
         self.assertGreater(len(sources), 1)
         self.assertNotIn("haveibeenpwned", sources)
+
+
+class KatanaNiktoNuclei(unittest.TestCase):
+    """Retours VM du 30/11/2026 : Katana (JSON brut), Nikto (« a bien tourné » en 0 s),
+    Nuclei (5 min sans rien écrire puis coupé). Sorties réelles relevées hors VM."""
+
+    NIKTO_DNS = ("- Nikto v2.6.1\n" + "-" * 75 + "\n"
+                 "+ [FAIL] ERROR: Cannot resolve hostname 'x.fr' because 'Name or service "
+                 "not known'.\n")
+    NIKTO_VIEUX = "- Nikto v2.1.5\n+ ERROR: Cannot resolve hostname 'x.fr'\n+ 0 host(s) tested\n"
+    NIKTO_OK = ("- Nikto v2.6.1\n+ Target IP:          1.2.3.4\n"
+                "+ Start Time:         2026-11-30 10:11:13 (GMT0)\n"
+                "+ Server: Apache/2.4.58\n"
+                "+ ERROR: Failed to check for updates: \n"
+                "+ [013587] /: Suggested security header missing: strict-transport-security. "
+                "See: https://developer.mozilla.org/x\n"
+                "+ [013587] /: Suggested security header missing: content-security-policy.\n"
+                "+ [007352] /: The X-Content-Type-Options header is not set. This could allow "
+                "the user agent to render the content. See: https://www.netsparker.com/web-"
+                "vulnerability-scanner/vulnerabilities/missing-content-type-header/\n"
+                "+ [001407] /?PageServices: The remote server may allow directory listings "
+                "through Web Publisher. See: https://nvd.nist.gov/vuln/detail/CVE-1999-0269\n"
+                "+ 8141 requests: 4 errors and 3 items reported on the remote host\n"
+                "+ 1 host(s) tested\n")
+
+    def test_nikto_qui_ne_joint_pas_le_site_est_une_panne(self):
+        for sortie in (self.NIKTO_DNS, self.NIKTO_VIEUX):
+            self.assertIn("ne trouve pas l'adresse", lectures.panne_silencieuse("Nikto", sortie))
+        self.assertIn("module Perl", lectures.panne_silencieuse(
+            "Nikto", "ERROR: Required module not found: XML::Writer"))
+        self.assertEqual(lectures.panne_silencieuse("Nikto", self.NIKTO_OK), "")
+
+    def test_lancer_ne_dit_plus_a_bien_tourne(self):
+        from unittest import mock
+        compte = {"lance": True, "code": 0, "sortie": self.NIKTO_DNS, "erreurs": "",
+                  "secondes": 0}
+        with mock.patch.object(lancer_seul, "_lancer_commande", return_value=compte), \
+                mock.patch.object(lancer_seul, "verifier_lancable"):
+            fini = lancer_seul.lancer("Nikto", "x.fr", propre_ok=True)
+        texte = " ".join(fini["explication"])
+        self.assertNotIn("a bien tourné", texte)
+        self.assertIn("s'est arrêté en erreur", texte)
+
+    def test_nikto_en_francais_sans_bruit(self):
+        l1, l2, puces, cles = lectures.LECTURES["nikto"](self.NIKTO_OK, "x.fr")
+        self.assertIn("protections absentes", l1)
+        texte = " ".join(puces)
+        self.assertNotIn("Failed to check", texte)       # message de Nikto, pas un constat
+        self.assertNotIn("requests", texte)
+        self.assertEqual(texte.count("X-Content-Type-Options"), 1)
+        self.assertIn("fausse alerte", texte)              # vieux test « may allow »
+        self.assertNotIn("Grave : Peut-être", texte)
+        self.assertIn("hsts", cles)
+        self.assertIn("csp", cles)
+
+    def test_katana_jsonl_lisible(self):
+        lignes = [
+            {"request": {"method": "GET", "endpoint": "https://x.fr"},
+             "response": {"status_code": 200}},
+            {"request": {"method": "GET", "endpoint": "https://x.fr/contact/"},
+             "response": {"status_code": 200, "forms": [
+                 {"method": "POST", "action": "https://x.fr/envoyer",
+                  "parameters": ["nom", "email"]}]}},
+            {"request": {"method": "GET", "endpoint": "https://x.fr/wp-login.php"},
+             "response": {"status_code": 200}},
+            {"request": {"method": "GET", "endpoint": "https://x.fr/app.js"},
+             "response": {"status_code": 200}},
+            {"request": {"method": "GET", "endpoint": "https://x.fr/vieux"},
+             "response": {"status_code": 404}},
+        ]
+        sortie = "\n".join(json.dumps(l) for l in lignes)
+        l1, l2, puces = lectures.LECTURES["katana"](sortie, "x.fr")
+        self.assertIn("3 pages trouvées", l1)
+        self.assertIn("1 fichier technique", l1)
+        self.assertIn("1 formulaire", l2)
+        self.assertIn("1 page de connexion", l2)
+        texte = " ".join(puces)
+        self.assertIn("Formulaire : /envoyer (champs : nom, email)", texte)
+        self.assertIn("Page de connexion : /wp-login.php", texte)
+        self.assertNotIn("timestamp", texte)
+
+    def test_katana_page_d_accueil_seule(self):
+        sortie = json.dumps({"timestamp": "2026-11-30T10:00:00Z",
+                             "request": {"method": "GET", "endpoint": "https://x.fr"}})
+        l1, l2, _ = lectures.LECTURES["katana"](sortie, "x.fr")
+        self.assertIn("que la page d'accueil", l1)
+        self.assertIn("pas une faille", l2)
+
+    def test_katana_ligne_sans_code_des_pages(self):
+        args = lancer_seul.ligne_lancement("Katana", "x.fr")[1]
+        for option in ("-or", "-ob", "-fx", "-jc"):
+            self.assertIn(option, args)
+        self.assertEqual(args[args.index("-kf") + 1], "all")   # une seule valeur acceptée
+        self.assertIn("ligne de lancement", lectures.panne_silencieuse(
+            "Katana", 'invalid value "robotstxt,sitemapxml" for flag -kf'))
+
+    def test_nuclei_dit_ou_il_en_est_et_a_le_temps(self):
+        from vigie import avancement
+        args = lancer_seul.ligne_lancement("Nuclei", "x.fr")[1]
+        self.assertIn("-stats", args)
+        self.assertIn("-sj", args)
+        self.assertGreaterEqual(lancer_seul.fiche_claire("Nuclei")["delai"], 30 * 60)
+        suivi = avancement.Suivi()
+        suivi.ajouter("erreurs", b'{"duration":"0:02:10","errors":"0","percent":"45",'
+                                 b'"requests":"900","total":"2000"}\n')
+        self.assertEqual(suivi.vrai_pourcent(), 45.0)
+
+    def test_nuclei_coupe_sans_rien_ecrire_explique(self):
+        phrases = lancer_seul.expliquer("Nuclei", {"depasse": True, "delai": 2400,
+                                                   "sortie": "",
+                                                   "erreurs": '{"percent":"62"}'})
+        texte = " ".join(phrases)
+        self.assertIn("62 %", texte)
+        self.assertIn("AUCUNE", texte)
+        self.assertIn("incomplet", texte)
+
+    def test_nikto_recette_depot_officiel(self):
+        import os, tempfile
+        from unittest import mock
+        from vigie import recettes
+        appels = []
+
+        def faux_lancer(commande, **_):
+            appels.append(commande)
+            if commande[:2] == ["git", "clone"]:
+                os.makedirs(os.path.join(commande[-1], "program"))
+                open(os.path.join(commande[-1], "program", "nikto.pl"), "w").close()
+            return True, "", ""
+        with tempfile.TemporaryDirectory() as dossier, \
+                mock.patch.object(recettes, "_lancer", side_effect=faux_lancer), \
+                mock.patch.object(recettes, "dossiers",
+                                  return_value=(dossier + "/o", dossier + "/bin")):
+            reussi, _, commandes = recettes.RECETTES["nikto"][1]()
+            lanceur = open(dossier + "/bin/nikto").read()
+        self.assertTrue(reussi)
+        self.assertEqual(commandes, ["nikto"])
+        self.assertIn("https://github.com/sullo/nikto", appels[0])
+        self.assertIn('exec perl "', lanceur)

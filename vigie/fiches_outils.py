@@ -132,12 +132,17 @@ FICHES = {
     # Nmap : ligne de manuel.OUTILS (1 000 portes, versions, sortie XML lue par ports.py).
     "nmap": _f("liste les portes ouvertes d'une machine sur Internet et les logiciels "
                "qui y répondent", delai=20 * 60, cible="inconnue"),
+    # Nikto s'arrête seul à 10 min (-maxtime 600s, manuel.OUTILS) : 12 min de marge.
     "nikto": _f("cherche sur un serveur web les fichiers dangereux et les logiciels "
-                "périmés", "url", ligne=["nikto", "-h", "{cible}"]),
+                "périmés", "url", ligne=["nikto", "-h", "{cible}"], delai=12 * 60),
+    # Nuclei teste des milliers de modèles à 20 requêtes/s : 15 à 30 min sur un site.
+    # Avant : coupé à 5 min, sans rien avoir écrit (VM, 30/11/2026).
+    "nuclei": _f("teste une cible contre des milliers de failles connues (modèles tout "
+                 "prêts)", cible="inconnue", delai=40 * 60),
     "wapiti": _f("teste un site à la recherche de failles web (formulaires, pages)",
                  "url", ligne=["wapiti", "-u", "{cible}"]),
     "katana": _f("parcourt un site pour lister toutes ses pages et points d'entrée",
-                 "url", ligne=["katana", "-u", "{cible}"]),
+                 "url", ligne=["katana", "-u", "{cible}"], delai=12 * 60),
     "dalfox": _f("cherche les failles d'injection de script (XSS) sur une page", "url",
                  ligne=["dalfox", "url", "{cible}"]),
     "xsstrike": _f("cherche les failles d'injection de script (XSS) sur une page, en "
