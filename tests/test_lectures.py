@@ -257,3 +257,42 @@ class MessagesAnglaisReconnus(unittest.TestCase):
         texte = lectures.resumer("Metagoofil", "[*] Results: 0 .pdf files found\n[+] Done!",
                                  "exemple.fr")
         self.assertIn("pas une preuve", texte)
+
+
+class TestSubfinderHttpxHarvester(unittest.TestCase):
+    """Retours d'Anass (30/11/2026) : « le résumé, c'est juste mon adresse »."""
+
+    def test_subfinder_seulement_www_est_bon_signe(self):
+        texte = lectures.resumer("Subfinder", "www.pavillon-noir.tech\n", "pavillon-noir.tech")
+        self.assertIn("sous-domaines", texte.splitlines()[0])
+        self.assertIn("bon signe", texte)
+        self.assertNotIn(lectures.TITRE_RISQUES, texte)
+
+    def test_subfinder_site_de_test_a_verifier(self):
+        texte = lectures.resumer("Subfinder", "www.x.fr\ndev.x.fr\nboutique.x.fr", "x.fr")
+        self.assertIn("À vérifier en priorité : dev.x.fr", texte)
+        self.assertIn(lectures.TITRE_RISQUES, texte)
+
+    def test_httpx_dit_a_quoi_il_sert(self):
+        sortie = json.dumps({"input": "pavillon-noir.tech", "url": "https://pavillon-noir.tech",
+                             "scheme": "https", "status_code": 200, "title": "Pavillon Noir",
+                             "webserver": "Apache/2.4.58", "tech": ["WordPress:6.5", "PHP"]})
+        texte = lectures.resumer("httpx", sortie, "pavillon-noir.tech")
+        self.assertIn("est en ligne et protégé", texte)
+        self.assertIn("httpx ouvre le site comme un visiteur", texte)
+        self.assertIn("WordPress 6.5", texte)
+        self.assertNotIn("{", texte)
+        self.assertIn("-json", lancer_seul.ligne_lancement("httpx", "x.fr")[1])
+        # ancienne sortie (adresse seule) : on explique quand même
+        self.assertIn("répond", lectures.resumer("httpx", "https://x.fr", "x.fr"))
+
+    def test_theharvester_dit_ce_qu_il_a_cherche(self):
+        sortie = ("[*] Target: x.fr\n[*] No IPs found.\n[*] Emails found: 2\n"
+                  "----\na@x.fr\nb@x.fr\n[*] Hosts found: 1\n---\nwww.x.fr:1.2.3.4\n")
+        texte = lectures.resumer("theHarvester", sortie, "x.fr")
+        self.assertIn("2 adresses e-mail, 1 sous-domaine", texte)
+        self.assertNotIn("a@x.fr", texte)
+        args = lancer_seul.ligne_lancement("theHarvester", "x.fr")[1]
+        sources = args[args.index("-b") + 1].split(",")
+        self.assertGreater(len(sources), 1)
+        self.assertNotIn("haveibeenpwned", sources)

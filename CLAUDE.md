@@ -426,6 +426,11 @@ dit où l'adresse a un compte (jamais l'adresse de secours, toujours `-NP`) ;
 sous chaque résultat, bloc **« Ce qui peut se passer »** tiré de `consequences.py` (ce qu'un
 attaquant peut faire, ce que ça coûte) ; **LinkChecker** : un lien cassé = un résultat, ligne
 vérifiée ; **ArchiveBox** : `archivebox init` avant le serveur (marque `index.sqlite3`).
+**Subfinder, httpx, theHarvester (30/11/2026)** : « le résumé, c'est juste mon adresse ».
+Subfinder dit ce qu'il cherche ; seulement www/mail = « aucune porte oubliée, bon signe » ;
+dev/admin/test… = « à vérifier en priorité ». httpx lancé en `-json` avec titre, serveur,
+logiciels (`technos.lire_sortie`) : en ligne / chiffré / versions visibles. theHarvester
+lancé seul avec les mêmes `adresses.SOURCES` (avec duckduckgo seul il finissait en 1 s).
 **Messages d'erreur, vérifiés en vrai (30/11/2026)** : SSLyze 7, Instaloader 4.16,
 PhoneInfoga 2.11 et Metagoofil relancés hors VM. `erreurs.expliquer` ignore les lignes
 d'avertissement (`…Warning:` : « _x509_store » faisait croire à un problème de certificat) ;
