@@ -1,0 +1,523 @@
+"""La conclusion d'un combo : UNE seule réponse, en français simple, pour tous ses outils.
+
+Demande d'Anass (30/11/2026) : « bilan commun, 2 outils sur 2 ont tourné… je m'en fous.
+Ce que je veux savoir, c'est : votre e-mail est bien protégé parce qu'il y a ci et ça.
+Tu prends le mélange des deux et tu m'en fais un seul bilan. »
+
+Chaque combo pose UNE question (QUESTIONS). Vigie relit la sortie de chacun de ses outils
+avec les lectures existantes (lectures.LECTURES : 2 lignes + clés de problème) et le
+lecteur du bilan (bilan.trouvailles : failles et portes avec leur gravité, comme le
+rapport fusionné), réunit tout sans doublon (« vu par ») et rend :
+
+- le verdict : une phrase qui répond à la question (Oui / Non / En partie), avec sa couleur ;
+- pourquoi : ce qui va bien et ce qui ne va pas, tiré de TOUS les outils ;
+- ce qui ne colle pas entre les outils (l'un voit un problème, l'autre non ; un outil en
+  panne) : dit simplement, et on garde le problème par prudence ;
+- ce qui peut se passer (consequences.py + base de connaissances, toujours « peut ») ;
+- 1 à 3 actions concrètes, la plus urgente d'abord.
+
+Rien n'est inventé : sans sortie lisible, le verdict dit « on ne peut pas conclure ».
+"""
+import re
+
+from . import bilan, consequences, connaissances, lectures
+from .modeles import CRITIQUE, IMPORTANT, INFO, ORDRE
+
+# La question de chaque combo, et la réponse selon le verdict.
+#   bon       : aucun problème
+#   attention : seulement des points « à savoir » / à surveiller
+#   mauvais   : au moins un point important
+#   urgent    : au moins un point grave
+QUESTIONS = {
+    "messagerie": ("Vos e-mails sont-ils protégés contre l'usurpation ?", {
+        "bon": "Oui : vos e-mails sont bien protégés.",
+        "attention": "Plutôt oui : vos e-mails sont protégés, avec un point à surveiller.",
+        "mauvais": "En partie seulement : vos e-mails sont mal protégés.",
+        "urgent": "Non : n'importe qui peut envoyer de faux e-mails à votre nom."}),
+    "email": ("Cette adresse e-mail est-elle exposée ?", {
+        "bon": "Non : cette adresse est discrète.",
+        "attention": "Oui, un peu : cette adresse laisse des traces en ligne.",
+        "mauvais": "Oui : cette adresse est très exposée.",
+        "urgent": "Oui : cette adresse est très exposée."}),
+    "pseudos": ("Ce pseudo est-il visible en ligne ?", {
+        "bon": "Non : ce pseudo n'apparaît sur aucun des sites vérifiés.",
+        "attention": "Oui : ce pseudo est visible en ligne.",
+        "mauvais": "Oui : ce pseudo est très visible en ligne.",
+        "urgent": "Oui : ce pseudo est très visible en ligne."}),
+    "domaine": ("Le domaine a-t-il des portes d'entrée oubliées ?", {
+        "bon": "Non : aucune porte d'entrée oubliée.",
+        "attention": "Pas de problème grave, mais des points à surveiller.",
+        "mauvais": "Oui : des adresses rattachées au domaine sont à vérifier.",
+        "urgent": "Oui : au moins une porte d'entrée est dangereuse."}),
+    "web": ("Le site est-il en bon état ?", {
+        "bon": "Oui : le site est en bon état.",
+        "attention": "Plutôt oui, avec des points à surveiller.",
+        "mauvais": "Pas tout à fait : le site a des points à corriger.",
+        "urgent": "Non : le site a un problème grave."}),
+    "exposition": ("Quelqu'un imite-t-il votre nom en ligne ?", {
+        "bon": "Non : personne ne semble imiter votre nom pour l'instant.",
+        "attention": "Des noms ressemblants existent : à surveiller.",
+        "mauvais": "Oui : des imitations de votre nom peuvent servir à tromper vos clients.",
+        "urgent": "Oui : des imitations de votre nom sont prêtes à servir."}),
+    "failles": ("Le site a-t-il des failles connues ?", {
+        "bon": "Non : aucune faille connue trouvée.",
+        "attention": "Pas de faille grave, seulement des points à savoir.",
+        "mauvais": "Oui : des points importants sont à corriger.",
+        "urgent": "Oui : au moins une faille grave, à corriger en priorité."}),
+    "endpoints": ("Le site laisse-t-il voir des pages ou réglages sensibles ?", {
+        "bon": "Non : rien de sensible n'est visible.",
+        "attention": "Rien de grave, mais des pages à garder en tête.",
+        "mauvais": "Oui : des pages sensibles sont visibles.",
+        "urgent": "Oui : des pages sensibles sont visibles et dangereuses."}),
+    "rapport": ("Votre site et votre domaine sont-ils bien protégés ?", {
+        "bon": "Oui : rien d'important à corriger.",
+        "attention": "Plutôt oui : seulement des points à surveiller.",
+        "mauvais": "En partie : des points importants sont à corriger.",
+        "urgent": "Non : au moins un problème grave, à corriger en priorité."}),
+}
+QUESTIONS["approfondi"] = QUESTIONS["rapport"]
+_QUESTION_PAR_DEFAUT = ("Que disent les outils, tous ensemble ?", QUESTIONS["web"][1])
+
+# Gravité des clés que rendent les lectures (lectures.py). Même échelle que le rapport.
+GRAVITE = {
+    "spf": CRITIQUE, "dmarc": CRITIQUE, "https": CRITIQUE,
+    "domaines_imitateurs": INFO, "sous_domaines": IMPORTANT,
+    "versions_visibles": INFO, "protocoles_anciens": IMPORTANT, "hsts": IMPORTANT,
+    "csp": INFO, "nosniff": INFO, "cadre": INFO, "gps": IMPORTANT,
+    "comptes_pseudo": INFO, "comptes_mail": INFO, "adresses_publiques": INFO,
+    "instagram": INFO, "certificat": IMPORTANT,
+}
+# Une même clé peut être plus grave selon la situation (le titre que donne la lecture).
+_GRAVITE_TITRE = [
+    (re.compile(r"p=none|surveillance", re.I), "dmarc", IMPORTANT),
+    (re.compile(r"recevoir du courrier", re.I), "domaines_imitateurs", IMPORTANT),
+]
+
+# Le nom d'un problème quand la lecture ne donne qu'une clé.
+TITRES = {
+    "spf": "SPF absent : rien ne dit quels serveurs ont le droit d'envoyer vos e-mails",
+    "dmarc": "DMARC absent : rien ne dit aux messageries de refuser les faux e-mails",
+    "https": "Le site n'est pas chiffré (pas de https)",
+    "domaines_imitateurs": "Des domaines qui ressemblent au vôtre sont enregistrés",
+    "sous_domaines": "Des adresses rattachées au domaine sont à vérifier",
+    "versions_visibles": "Le site montre la version exacte de ses logiciels",
+    "protocoles_anciens": "Le site accepte de vieilles versions du chiffrement",
+    "hsts": "Le site ne force pas la connexion chiffrée (HSTS)",
+    "csp": "Protection contre les scripts piégés absente (CSP)",
+    "nosniff": "Protection contre les fichiers déguisés absente (nosniff)",
+    "cadre": "Le site peut être affiché dans une page piégée",
+    "gps": "Des fichiers publics contiennent un lieu GPS",
+    "comptes_pseudo": "Le pseudo a des comptes visibles en ligne",
+    "comptes_mail": "L'adresse a servi à créer des comptes en ligne",
+    "adresses_publiques": "Des adresses e-mail de la société sont publiques",
+    "instagram": "Le compte Instagram est public",
+    "certificat": "Problème de certificat",
+}
+
+# 1 à 3 actions concrètes : ce que le dirigeant (ou son prestataire) fait, en une phrase.
+ACTIONS = {
+    "spf": "Demander à la personne qui gère le nom de domaine d'ajouter un enregistrement "
+           "SPF qui liste vos serveurs d'envoi et finit par « -all ».",
+    "dmarc": "Publier une règle DMARC, puis la passer en « reject » une fois les rapports "
+             "vérifiés (quelques semaines) : les faux e-mails seront refusés.",
+    "domaines_imitateurs": "Surveiller les domaines ressemblants (ceux qui ont un serveur "
+                           "mail d'abord) et réserver les 2 ou 3 plus proches du vôtre.",
+    "https": "Activer le certificat gratuit (Let's Encrypt) chez l'hébergeur et rediriger "
+             "tout le site vers https.",
+    "sous_domaines": "Faire la liste des sous-domaines utilisés, fermer ceux d'essai ou "
+                     "d'administration et supprimer ceux qui ne servent plus.",
+    "versions_visibles": "Demander à l'hébergeur de cacher la version du serveur et des "
+                         "logiciels, et garder les mises à jour automatiques.",
+    "protocoles_anciens": "Demander à l'hébergeur de couper TLS 1.0 et 1.1 (garder 1.2 et 1.3).",
+    "hsts": "Ajouter l'en-tête HSTS (une ligne dans la configuration du site ou une "
+            "extension de sécurité WordPress).",
+    "csp": "Ajouter les en-têtes de protection (CSP, nosniff, X-Frame-Options) via "
+           "l'hébergeur ou une extension de sécurité.",
+    "nosniff": "Ajouter les en-têtes de protection (CSP, nosniff, X-Frame-Options) via "
+               "l'hébergeur ou une extension de sécurité.",
+    "cadre": "Ajouter les en-têtes de protection (CSP, nosniff, X-Frame-Options) via "
+             "l'hébergeur ou une extension de sécurité.",
+    "gps": "Retirer les informations cachées des photos et documents avant de les publier.",
+    "comptes_pseudo": "Fermer les comptes qui ne servent plus et ne pas réutiliser le même "
+                      "mot de passe d'un site à l'autre.",
+    "comptes_mail": "Activer la double authentification sur ces comptes et ne jamais "
+                    "réutiliser le même mot de passe.",
+    "adresses_publiques": "Prévenir les personnes dont l'adresse est publique : ce sont "
+                          "elles que visent les faux e-mails. Préférer une adresse "
+                          "générique (contact@) sur le site.",
+    "certificat": "Faire renouveler le certificat du site, en renouvellement automatique.",
+    "liste_noire": "Demander le retrait de la liste noire et vérifier qu'aucun envoi suspect "
+                   "ne part de vos serveurs.",
+}
+RIEN_A_FAIRE = "Rien à corriger. Relancer ce combo dans 3 mois pour vérifier que ça tient."
+
+# Les outils qui vérifient une clé : s'ils l'ont lue sans la signaler, ils contredisent
+# l'outil qui la signale (« l'un voit un problème, l'autre non »).
+COUVRE = {
+    "httpx": {"https", "versions_visibles"},
+    "whatweb": {"versions_visibles"},
+    "owasp zap": {"hsts", "csp", "nosniff", "cadre", "versions_visibles"},
+    "zap": {"hsts", "csp", "nosniff", "cadre", "versions_visibles"},
+    "nikto": {"hsts", "csp", "nosniff", "cadre", "versions_visibles"},
+    "subfinder": {"sous_domaines"}, "owasp amass": {"sous_domaines"},
+}
+
+# Un même problème dit avec d'autres mots par un autre outil (Nikto, ZAP, SpiderFoot) :
+# reconnu par son texte, pour ne faire qu'UNE ligne avec la clé des lectures.
+_CLE_PAR_TEXTE = [
+    (re.compile(r"\bhsts\b|strict-transport", re.I), "hsts"),
+    (re.compile(r"\bcsp\b|content-security-policy", re.I), "csp"),
+    (re.compile(r"x-content-type|nosniff", re.I), "nosniff"),
+    (re.compile(r"x-frame-options|clickjacking|page piégée", re.I), "cadre"),
+    (re.compile(r"se présente|version (exacte|visible)|affiche le nom et la version", re.I),
+     "versions_visibles"),
+    (re.compile(r"certificat", re.I), "certificat"),
+]
+# Un point que l'outil lui-même donne pour douteux reste « à surveiller », pas important.
+_DOUTEUX = re.compile(r"fausse alerte|à vérifier|peut-être", re.I)
+
+MAX_ACTIONS = 3
+MAX_RISQUES = 3
+MAX_PROBLEMES = 8
+
+_COULEUR = {"bon": "bon", "attention": "attention", "mauvais": "mauvais",
+            "urgent": "urgent", "inconnu": "inconnu"}
+
+
+def _cle_base(cle):
+    return (cle or "").split(":", 1)[0]
+
+
+def _gravite(cle, titre):
+    for motif, cle_motif, niveau in _GRAVITE_TITRE:
+        if cle == cle_motif and motif.search(titre or ""):
+            return niveau
+    return GRAVITE.get(cle, IMPORTANT)
+
+
+def _bons_points(puces):
+    """Les puces d'une lecture qui disent qu'une protection est EN PLACE."""
+    return [p for p in puces or []
+            if re.search(r"\b(présent|activé|en place)\b", p, re.I)
+            and not re.search(r"\b(absent|non activé|manque|passent|none|surveille)", p, re.I)]
+
+
+def _lire(nom, sortie, cible):
+    """(l1, l2, puces, clés) d'une lecture, ou None si Vigie ne sait pas la lire."""
+    lecture = lectures.LECTURES.get((nom or "").strip().lower())
+    if not lecture or not lectures._lignes(sortie):
+        return None
+    try:
+        resultat = lecture(sortie, (cible or "").strip().lower())
+    except Exception:          # une lecture qui plante ne casse pas la conclusion
+        return None
+    if not resultat:
+        return None
+    l1, l2, puces, cles = (list(resultat) + [[], []])[:4]
+    return l1, l2, puces or [], cles or []
+
+
+def _cible_outil(nom, cible):
+    """La cible telle que l'outil l'a reçue (le domaine d'une adresse pour theHarvester)."""
+    if "@" in cible and nom.lower() == "theharvester":
+        return cible.split("@", 1)[1]
+    return cible
+
+
+def conclure(combo, cible, sorties):
+    """La conclusion unique d'un combo.
+
+    `sorties` : [{"outil", "reussi", "sortie", "saute", "lance_par_vigie"}] (comme
+    combos.regrouper). Renvoie {"question", "verdict", "niveau", "bien": [...],
+    "problemes": [{"titre", "niveau", "outils", "cle"}], "desaccords": [...],
+    "risques": [...], "actions": [...], "fiabilite"}.
+    """
+    question, reponses = QUESTIONS.get(combo.get("id"), _QUESTION_PAR_DEFAUT)
+    faits = [s for s in sorties if s.get("lance_par_vigie")]
+    lus, pannes, vides = [], [], []
+    bien, problemes = [], {}               # problemes : clé -> dict
+
+    def ajouter(cle, titre, niveau, outil):
+        base = _cle_base(cle)
+        # Une même chose vue par plusieurs outils = une seule ligne, la plus grave.
+        p = problemes.setdefault(cle, {"cle": cle, "base": base, "titre": titre,
+                                       "niveau": niveau, "outils": []})
+        if outil not in p["outils"]:
+            p["outils"].append(outil)
+        if ORDRE[niveau] < ORDRE[p["niveau"]]:
+            p["niveau"] = niveau
+            if base not in TITRES:
+                p["titre"] = titre
+
+    lectures_par_outil = {}
+    for s in faits:
+        nom = s["outil"]
+        if not s.get("reussi"):
+            pannes.append(nom)
+            continue
+        sortie = s.get("sortie") or ""
+        cible_outil = _cible_outil(nom, cible)
+        lu = _lire(nom, sortie, cible_outil)
+        # Le lecteur du bilan (failles, portes, avec leur gravité) : comme le rapport
+        # fusionné. Seules les failles et les portes non « normales » sont des problèmes.
+        try:
+            trouves = bilan.trouvailles({"outil": nom, "sortie": sortie},
+                                        bilan.cle_cible(cible_outil))
+        except Exception:
+            trouves = []
+        graves = [(cle, niveau, texte) for genre, cle, niveau, texte in trouves
+                  if genre in ("faille", "porte") and niveau in (CRITIQUE, IMPORTANT, INFO)
+                  and not (genre == "porte" and niveau == INFO)]
+        # Un outil que seul le lecteur du bilan sait lire (ZAP, SpiderFoot, Nmap…) et qui
+        # n'a rien relevé : c'est une bonne nouvelle, pas une sortie illisible.
+        lisible = nom.lower() in bilan.LECTEURS or (
+            nom.lower() in bilan._NOMS_ZAP and ('"site"' in sortie or "<OWASPZAPReport" in sortie))
+        if lu is None and not graves and lisible and lectures._lignes(sortie):
+            lus.append(nom)
+            lectures_par_outil[nom.lower()] = None
+            bien.append(f"{nom} n'a relevé aucun problème.")
+            continue
+        if lu is None and not graves:
+            if not lectures._lignes(sortie):
+                vides.append(nom)
+                phrase = lectures.rien(nom)
+                if phrase:
+                    bien.append(f"{phrase} ({nom})")
+            continue
+        lus.append(nom)
+        lectures_par_outil[nom.lower()] = lu
+        for cle, niveau, texte in graves:
+            for motif, cle_connue in _CLE_PAR_TEXTE:
+                if motif.search(texte):
+                    cle, texte = cle_connue, TITRES[cle_connue]
+                    break
+            if _DOUTEUX.search(texte) and niveau != CRITIQUE:
+                niveau = INFO
+            ajouter(cle, texte, niveau, nom)
+        if lu is None:
+            continue
+        l1, _, puces, cles = lu
+        if not cles and not graves:
+            bien.append(f"{l1} ({nom})")
+        else:
+            for b in _bons_points(puces):
+                bien.append(f"{b} ({nom})")
+        for cle in cles:
+            cle, titre = cle if isinstance(cle, tuple) else (cle, "")
+            niveau = _gravite(cle, titre)
+            ajouter(cle, TITRES.get(cle) if cle in TITRES and not titre else titre or l1,
+                    niveau, nom)
+        # Les lectures sans clés mais avec des niveaux (Nmap, Nuclei : « dont 1 grave »)
+        # sont couvertes par le lecteur du bilan ci-dessus.
+
+    # Pseudo : les comptes de TOUS les outils, réunis sans doublon (« GitHub » de Sherlock
+    # = « Github » de user-scanner = github.com de Maigret), en une seule phrase.
+    if combo.get("cible") == "pseudo" and "comptes_pseudo" in problemes:
+        sites = _comptes(sorties, lus)
+        if sites:
+            noms = [s["nom"] for s in sites]
+            recoupes = sum(1 for s in sites if len(s["outils"]) > 1)
+            problemes["comptes_pseudo"]["titre"] = (
+                f"Le pseudo est visible sur {len(sites)} site{'s' if len(sites) > 1 else ''}"
+                f" (sans doublon) : {', '.join(noms[:12])}" + (" …" if len(noms) > 12 else "")
+                + (f". {recoupes} vu{'s' if recoupes > 1 else ''} par plusieurs outils"
+                   if recoupes and len(lus) > 1 else ""))
+    liste = sorted(problemes.values(), key=lambda p: (ORDRE[p["niveau"]], -len(p["outils"]),
+                                                       p["titre"]))
+    if not lus and not vides:
+        niveau = "inconnu"
+        verdict = ("On ne peut pas conclure : aucun outil n'a donné de résultat lisible. "
+                   "Regarde plus bas ce qui s'est passé pour chacun.")
+    else:
+        pire = min((ORDRE[p["niveau"]] for p in liste), default=ORDRE.get("OK", 3))
+        niveau = ("urgent" if pire == ORDRE[CRITIQUE] else
+                  "mauvais" if pire == ORDRE[IMPORTANT] else
+                  "attention" if liste else "bon")
+        verdict = reponses[niveau]
+
+    desaccords = _desaccords(combo, liste, lectures_par_outil, pannes, lus, sorties)
+    risques = _risques(liste)
+    actions = _actions(liste) if niveau != "inconnu" else []
+    if niveau == "bon":
+        actions = [RIEN_A_FAIRE]
+    total = len(faits)
+    if niveau == "inconnu":
+        fiabilite = ""
+    elif len(lus) + len(vides) == total and total > 1:
+        fiabilite = f"Conclusion tirée des {total} outils du combo, recoupés entre eux."
+    elif len(lus) + len(vides) == 1:
+        fiabilite = ("Conclusion tirée d'un seul outil : à confirmer en relançant le combo."
+                     if total > 1 else "Conclusion tirée du seul outil de ce combo.")
+    else:
+        fiabilite = (f"Conclusion tirée de {len(lus) + len(vides)} outils sur {total} "
+                     "(les autres n'ont rien donné de lisible).")
+    return {"question": question, "verdict": verdict, "niveau": niveau,
+            "bien": list(dict.fromkeys(bien))[:6],
+            "problemes": [{k: p[k] for k in ("cle", "titre", "niveau", "outils")}
+                          for p in liste[:MAX_PROBLEMES]],
+            "reste": max(0, len(liste) - MAX_PROBLEMES),
+            "desaccords": desaccords, "risques": risques, "actions": actions,
+            "fiabilite": fiabilite}
+
+
+def _comptes(sorties, lus):
+    """[{"nom", "outils"}] : les sites où le pseudo est vu, un par site, tous outils."""
+    import urllib.parse
+    par_site = {}
+    for s in sorties:
+        if s["outil"] not in lus:
+            continue
+        trouves = lectures.comptes_trouves(s.get("sortie") or "")
+        for nom, url in trouves.items():
+            hote = (urllib.parse.urlsplit(url).hostname or "").lower() if url else ""
+            hote = hote[4:] if hote.startswith("www.") else hote
+            cle = (hote.split(".")[-2] if hote.count(".") >= 1 else "") or \
+                re.sub(r"[^a-z0-9]", "", nom.lower().split(" ")[0].split(".")[0])
+            joli = nom if "." not in nom else nom.split(".")[0].capitalize()
+            site = par_site.setdefault(cle, {"nom": joli, "outils": []})
+            if s["outil"] not in site["outils"]:
+                site["outils"].append(s["outil"])
+    return sorted(par_site.values(), key=lambda x: (-len(x["outils"]), x["nom"].lower()))
+
+
+def _desaccords(combo, liste, lectures_par_outil, pannes, lus, sorties):
+    """Ce qui ne colle pas entre les outils, dit simplement."""
+    phrases = []
+    for p in liste:
+        muets = [nom for nom in lectures_par_outil
+                 if p["base"] in COUVRE.get(nom, ())
+                 and nom not in (o.lower() for o in p["outils"])]
+        if muets and p["niveau"] in (CRITIQUE, IMPORTANT):
+            noms = [s["outil"] for s in sorties if s["outil"].lower() in muets]
+            phrases.append(
+                f"{' et '.join(p['outils'])} signale{'nt' if len(p['outils']) > 1 else ''} "
+                f"« {p['titre']} », mais {', '.join(noms)} ne le voi"
+                f"{'ent' if len(noms) > 1 else 't'} pas. Vigie garde le problème par "
+                "prudence : à vérifier à la main.")
+        elif len(lus) > 1 and len(p["outils"]) == 1 and p["niveau"] == CRITIQUE:
+            phrases.append(f"« {p['titre']} » n'est vu que par {p['outils'][0]} : à "
+                           "confirmer à la relecture.")
+    if combo.get("cible") in ("pseudo", "email"):
+        comptes = {s["outil"]: len(lectures.comptes_trouves(s.get("sortie") or ""))
+                   for s in sorties if s.get("reussi") and s["outil"] in lus
+                   and s["outil"].lower() != "theharvester"}
+        if len(comptes) > 1 and len(set(comptes.values())) > 1:
+            detail = ", ".join(f"{nom} en voit {n}" for nom, n in comptes.items())
+            phrases.append(f"Les outils ne trouvent pas le même nombre de comptes ({detail}) : "
+                           "c'est normal, chacun vérifie sa propre liste de sites. Vigie "
+                           "les additionne sans doublon.")
+    if pannes:
+        phrases.append(f"{', '.join(pannes)} n'{'ont' if len(pannes) > 1 else 'a'} rien "
+                       "donné : la conclusion repose sur les autres outils.")
+    return phrases
+
+
+def _risques(liste):
+    """Ce qui peut se passer, à partir des problèmes importants d'abord."""
+    importants = [p for p in liste if p["niveau"] in (CRITIQUE, IMPORTANT)] or liste
+    cles = [(p["base"], p["titre"]) for p in importants[:3]]
+    phrases = lectures.ce_qui_peut_se_passer(cles)
+    # Les problèmes sans fiche dans consequences.py (ports Nmap, failles Nuclei, alertes
+    # ZAP) : le scénario de la base de connaissances, reconnu par le titre.
+    if not phrases:
+        for p in importants[:3]:
+            for s in connaissances.scenarios_du_constat(
+                    {"cle": p["base"], "titre": p["titre"], "niveau": p["niveau"]})[:1]:
+                phrase = f"Scénario possible : {s['titre']}. {s['resume']}"
+                if phrase not in phrases:
+                    phrases.append(phrase)
+    return phrases[:MAX_RISQUES]
+
+
+def _actions(liste):
+    """1 à 3 actions concrètes, la plus urgente d'abord, sans doublon."""
+    actions = []
+    for p in liste:
+        action = ACTIONS.get(p["base"])
+        if p["base"] == "dmarc" and re.search(r"p=none|surveillance", p["titre"], re.I):
+            action = ("Passer la règle DMARC de « none » à « quarantine » puis « reject » "
+                      "(une ligne à changer dans le DNS) : les faux e-mails seront refusés.")
+        if not action:
+            fiche = consequences.pour({"cle": p["base"], "titre": p["titre"],
+                                       "niveau": p["niveau"]})
+            scenarios = fiche.get("scenarios") or []
+            prevention = scenarios[0].get("prevention") if scenarios else None
+            titre = p["titre"].rstrip(". ")
+            action = prevention[0] if prevention else (
+                f"Vérifier ce point en ouvrant l'adresse : {titre}." if _DOUTEUX.search(titre)
+                else f"Faire corriger ce point par la personne qui gère le site : {titre}.")
+        if action not in actions:
+            actions.append(action)
+        if len(actions) >= MAX_ACTIONS:
+            break
+    return actions
+
+
+# --- Affichage -----------------------------------------------------------------------
+
+CSS = """
+.conclusion { border-radius:14px; padding:18px 20px; margin:8px 0 22px; border:2px solid; }
+.conclusion.bon { background:#eef8f2; border-color:#2e7d4f; }
+.conclusion.attention { background:#fff8e8; border-color:#c98a00; }
+.conclusion.mauvais { background:#fff1e8; border-color:#c2571a; }
+.conclusion.urgent { background:#fdeeed; border-color:#a3241b; }
+.conclusion.inconnu { background:#f4f5f7; border-color:#8a94a3; }
+.conclusion .question { font-size:13px; font-weight:800; letter-spacing:.04em;
+  text-transform:uppercase; color:#5c6676; margin:0; }
+.conclusion .verdict { font-size:22px; font-weight:800; color:#13294b; margin:6px 0 12px;
+  line-height:1.3; }
+.conclusion h3 { font-size:15px; margin:14px 0 4px; color:#13294b; }
+.conclusion ul { margin:4px 0 4px 2px; padding:0; list-style:none; }
+.conclusion li { margin:5px 0; line-height:1.45; padding-left:24px; position:relative; }
+.conclusion li::before { position:absolute; left:2px; font-weight:800; }
+.conclusion .ok li::before { content:"✓"; color:#2e7d4f; }
+.conclusion .ko li::before { content:"✗"; color:#a3241b; }
+.conclusion .ko li.info::before { content:"•"; color:#c98a00; }
+.conclusion .ecart li::before { content:"≠"; color:#5c6676; }
+.conclusion .risque li::before { content:"!"; color:#a3241b; }
+.conclusion ol.faire { margin:4px 0 4px 20px; padding:0; }
+.conclusion ol.faire li { padding-left:2px; }
+.conclusion ol.faire li::before { content:none; }
+.conclusion .qui { color:#5c6676; font-size:12.5px; }
+.conclusion .fiabilite { font-size:13px; color:#5c6676; margin:12px 0 0; }
+"""
+
+_MOT_NIVEAU = {CRITIQUE: "Grave", IMPORTANT: "Important", INFO: "À surveiller"}
+
+
+def en_html(c):
+    """La conclusion en HTML, prête à mettre en tête de la page du combo."""
+    import html
+    e = html.escape
+    morceaux = [f"<div class='conclusion {_COULEUR[c['niveau']]}'>",
+                f"<p class='question'>{e(c['question'])}</p>",
+                f"<p class='verdict'>{e(c['verdict'])}</p>"]
+    if c["bien"] or c["problemes"]:
+        morceaux.append("<h3>Pourquoi</h3>")
+    if c["bien"]:
+        morceaux.append("<ul class='ok'>" + "".join(f"<li>{e(b)}</li>" for b in c["bien"])
+                        + "</ul>")
+    if c["problemes"]:
+        lignes = []
+        for p in c["problemes"]:
+            classe = " class='info'" if p["niveau"] == INFO else ""
+            lignes.append(f"<li{classe}><b>{_MOT_NIVEAU.get(p['niveau'], '')}</b> : "
+                          f"{e(p['titre'])} <span class='qui'>(vu par "
+                          f"{e(', '.join(p['outils']))})</span></li>")
+        if c.get("reste"):
+            lignes.append(f"<li class='info'>… et {c['reste']} autres points (détail "
+                          "plus bas).</li>")
+        morceaux.append("<ul class='ko'>" + "".join(lignes) + "</ul>")
+    if c["desaccords"]:
+        morceaux.append("<h3>Ce qui ne colle pas entre les outils</h3><ul class='ecart'>"
+                        + "".join(f"<li>{e(d)}</li>" for d in c["desaccords"]) + "</ul>")
+    if c["risques"]:
+        morceaux.append(f"<h3>{e(lectures.TITRE_RISQUES)}</h3><ul class='risque'>"
+                        + "".join(f"<li>{e(r)}</li>" for r in c["risques"]) + "</ul>")
+    if c["actions"]:
+        titre = "Quoi faire" if len(c["actions"]) > 1 or c["niveau"] != "bon" else "Et ensuite"
+        morceaux.append(f"<h3>{titre}</h3><ol class='faire'>"
+                        + "".join(f"<li>{e(a)}</li>" for a in c["actions"]) + "</ol>")
+    if c["fiabilite"]:
+        morceaux.append(f"<p class='fiabilite'>{e(c['fiabilite'])}</p>")
+    return "".join(morceaux) + "</div>"

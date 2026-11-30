@@ -864,53 +864,164 @@ CONNUS = ("Facebook", "Instagram", "LinkedIn", "X", "Twitter", "TikTok", "YouTub
           "GitHub", "Reddit", "Pinterest", "Snapchat", "Twitch", "Telegram", "Discord",
           "Spotify", "Medium", "Tumblr", "Vimeo", "SoundCloud", "Steam")
 _PROFIL = re.compile(r"^\[\+\]\s*([^:]{1,60}):\s*(https?://\S+)")
-_ABSENT_SHERLOCK = re.compile(r"^\[-\]\s*([^:]{1,60}):\s*(?:Not Found|Illegal|Blocked)",
-                              re.I)
-# user-scanner : « [✔] GitHub [https://…] (pseudo): Found » / « [✘] … : Not Found ».
+# Sherlock « [-] Site: Not Found! » = pas de compte. Les autres « [-] » (« Blocked by bot
+# detection », « Error Connecting », « Timeout Error »…) = on ne sait pas.
+_ABSENT_SHERLOCK = re.compile(r"^\[-\]\s*([^:]{1,60}):\s*(?:Not Found|Illegal)", re.I)
+_MUET_SHERLOCK = re.compile(r"^\[-\]\s*([^:]{1,60}):\s*(.+)$")
+# user-scanner : « [✔] GitHub [https://…] (pseudo): Found » / « [✘] … : Not Found »,
+# « [!] … : Error (raison) », « [~] … : Skipped (raison) ».
 _USER_SCANNER = re.compile(r"^\[(✔|✘|!|~)\]\s+(.+?)(?:\s+\[(https?://[^\]]+)\])?\s+"
                            r"(?:\([^)]*\))?:\s*(Found|Not Found|Registered|Not Registered|"
-                           r"Error|Skipped)")
+                           r"Error|Skipped)(?:\s*\((.*)\))?")
+# Un site « Skipped » sans autre raison = sauté EXPRÈS par user-scanner : le tester
+# enverrait un e-mail « mot de passe oublié » à la personne (Vigie ne met jamais
+# --allow-loud). Ce n'est pas une panne : jamais relancé, compté à part.
+_EXPRES = re.compile(r"notif|forgot|password|e-?mail", re.I)
+# Pourquoi un site n'a pas répondu, d'après la raison écrite par l'outil.
+RAISONS_MUET = (
+    ("bloque les robots", re.compile(r"bot|captcha|cloudflare|403|429|forbidden|blocked|"
+                                     r"rate.?limit|too many", re.I)),
+    ("trop lent", re.compile(r"time.?out|timed out|délai", re.I)),
+)
+EN_PANNE = "en panne ou injoignable"
 
 
-def presence(sortie):
-    """({site: adresse} où le pseudo est, [sites où il n'est pas], nb sans réponse)."""
-    trouves, absents, muets = {}, [], 0
+def raison_muet(texte):
+    for nom, motif in RAISONS_MUET:
+        if motif.search(texte or ""):
+            return nom
+    return EN_PANNE
+
+
+def presence_detail(sortie):
+    """Où l'on voit le pseudo, où il n'est pas, les sites muets (avec leur raison) et
+    ceux sautés exprès. Renvoie {"trouves": {site: url}, "absents": [...],
+    "muets": {site: raison}, "expres": [...]}.
+
+    Une même sortie peut contenir deux passages de user-scanner (Vigie relance une fois
+    les sites qui n'ont pas répondu, lancer_seul._relancer_user_scanner) : la DERNIÈRE
+    réponse claire d'un site l'emporte sur une erreur du premier passage.
+    Seule une ligne « trouvé » donne un compte : jamais l'adresse d'une ligne d'erreur."""
+    trouves, absents, muets, expres = {}, [], {}, []
     for ligne in _lignes(sortie):
         m = _PROFIL.match(ligne)
         if m:
-            trouves.setdefault(m.group(1).strip(), m.group(2).rstrip(".,;"))
+            site = m.group(1).strip()
+            trouves.setdefault(site, m.group(2).rstrip(".,;"))
+            muets.pop(site, None)
             continue
         m = _ABSENT_SHERLOCK.match(ligne)
         if m:
             absents.append(m.group(1).strip())
+            muets.pop(m.group(1).strip(), None)
+            continue
+        m = _MUET_SHERLOCK.match(ligne)
+        if m:
+            site = m.group(1).strip()
+            if site not in trouves and site not in absents:
+                muets[site] = raison_muet(m.group(2))
             continue
         m = _USER_SCANNER.match(ligne)
         if m:
-            signe, site, url, etat = m.groups()
+            signe, site, url, etat, pourquoi = m.groups()
+            site = site.strip()
             if etat in ("Found", "Registered"):
-                trouves.setdefault(site.strip(), url or "")
+                trouves.setdefault(site, url or "")
+                muets.pop(site, None)
             elif etat in ("Not Found", "Not Registered"):
-                absents.append(site.strip())
+                absents.append(site)
+                muets.pop(site, None)
+            elif site in trouves or site in absents:
+                continue
+            elif etat == "Skipped" and (not pourquoi or _EXPRES.search(pourquoi)):
+                if site not in expres:
+                    expres.append(site)
             else:
-                muets += 1
-    return trouves, absents, muets
+                muets[site] = raison_muet(pourquoi)
+    return {"trouves": trouves, "absents": absents, "muets": muets,
+            "expres": [s for s in expres if s not in trouves and s not in absents]}
+
+
+def presence(sortie):
+    """({site: adresse} où le pseudo est, [sites où il n'est pas], nb sans réponse)."""
+    d = presence_detail(sortie)
+    return d["trouves"], d["absents"], len(d["muets"])
+
+
+def user_scanner_muets(sortie):
+    """Les modules user-scanner à relancer : les sites en erreur ou trop lents, jamais
+    ceux qui ont répondu ni ceux sautés exprès. Module = nom du site en minuscules,
+    « . » -> « _ »."""
+    modules = []
+    for site in presence_detail(sortie)["muets"]:
+        module = "x" if site.lower().startswith("x (") else site.lower().replace(".", "_")
+        if re.match(r"^[a-z0-9_]+$", module) and module not in modules:
+            modules.append(module)
+    return modules
+
+
+def pas_de_reponse(muets, expres):
+    """Les puces « on ne sait pas », classées par raison, et les sites sautés exprès."""
+    puces = []
+    par_raison = {}
+    for raison in muets.values():
+        par_raison[raison] = par_raison.get(raison, 0) + 1
+    if par_raison:
+        detail = ", ".join(f"{n} {r}" for r, n in sorted(par_raison.items(),
+                                                          key=lambda x: -x[1]))
+        total = sum(par_raison.values())
+        puces.append(f"{_pluriel(total, 'site')} n'{'ont' if total > 1 else 'a'} pas "
+                     f"répondu ({detail}) : on ne sait pas. Les sites qui bloquent les "
+                     "robots resteront muets ; dans le combo, les autres outils en "
+                     "vérifient une partie.")
+    if expres:
+        puces.append(f"{_pluriel(len(expres), 'site')} non testé{'s' if len(expres) > 1 else ''}"
+                     " exprès : les vérifier enverrait un e-mail « mot de passe oublié » "
+                     "à la personne.")
+    return puces
+
+
+def _ressemble_user_scanner(sortie):
+    return any(_USER_SCANNER.match(l) or _MUET_SHERLOCK.match(l) for l in _lignes(sortie))
+
+
+def comptes_trouves(sortie):
+    """{site: adresse} des comptes VRAIMENT trouvés (lignes « trouvé » seulement ; repli
+    sur les adresses de la sortie uniquement pour un format inconnu)."""
+    from . import combos
+    d = presence_detail(sortie)
+    if d["trouves"] or d["absents"] or d["muets"] or d["expres"] \
+            or _ressemble_user_scanner(sortie):
+        return d["trouves"]
+    return combos.profils(sortie)
 
 
 def _profils(sortie, cible):
     """Sherlock, Maigret, user-scanner : où l'on voit ce pseudo, et où on ne le voit pas
     (Anass, 30/11/2026 : « ton nom est là, ton nom est là… », simple et agréable)."""
     from . import combos
-    trouves, absents, muets = presence(sortie)
-    if not trouves:
+    d = presence_detail(sortie)
+    trouves, absents, muets = d["trouves"], d["absents"], d["muets"]
+    # Repli sur les adresses de la sortie SEULEMENT pour un outil au format inconnu :
+    # jamais pour Sherlock / user-scanner, dont les lignes d'erreur portent aussi une
+    # adresse (« [!] Flylitchi [https://…] : Error » n'est pas un compte).
+    if not trouves and not absents and not muets and not d["expres"] \
+            and not _ressemble_user_scanner(sortie):
         trouves = combos.profils(sortie)
     if not trouves and not absents:
+        if muets:
+            return (f"Aucun des {_pluriel(len(muets), 'site')} interrogés n'a répondu "
+                    f"pour le pseudo « {cible} » : on ne sait pas.",
+                    "Ce n'est pas une bonne nouvelle, c'est une absence de réponse : "
+                    "relance plus tard ou depuis une autre connexion.",
+                    pas_de_reponse(muets, d["expres"]), [])
         return None
     noms = sorted(trouves, key=str.lower)
     if not noms:
         return (f"On ne voit le pseudo « {cible} » sur aucun des "
                 f"{_pluriel(len(absents), 'site vérifié', 'sites vérifiés')}.",
                 "Personne ne peut retrouver de compte public à ce nom : c'est discret.",
-                [], [])
+                pas_de_reponse(muets, d["expres"]), [])
     apercu = ", ".join(noms[:6]) + (" …" if len(noms) > 6 else "")
     connus_absents = [c for c in CONNUS if c.lower() in {a.lower() for a in absents}
                       and c.lower() not in {n.lower() for n in noms}]
@@ -924,9 +1035,7 @@ def _profils(sortie, cible):
               "peut appartenir à quelqu'un d'autre, ouvre chaque lien pour vérifier.")
     puces = [f"Ton pseudo est là : {n}" + (f" ({trouves[n]})" if trouves[n] else "")
              for n in noms]
-    if muets:
-        puces.append(f"{_pluriel(muets, 'site')} n'{'ont' if muets > 1 else 'a'} pas "
-                     "répondu (bloqué ou en panne) : on ne sait pas.")
+    puces += pas_de_reponse(muets, d["expres"])
     return (f"Ton pseudo « {cible} » est visible sur {_pluriel(len(noms), 'site')} : {apercu}.",
             l2, puces, ["comptes_pseudo"])
 

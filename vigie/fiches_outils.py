@@ -72,7 +72,8 @@ FICHES = {
                           ligne=["social-analyzer", "--username", "{cible}", "--mode", "fast",
                                  "--filter", "good", "--method", "find", "--top", "100"]),
     "user-scanner": _f("vérifie sur quels sites un pseudo est déjà pris", "pseudo",
-                       ligne=["user-scanner", "-u", "{cible}", "-v", "--all"]),
+                       ligne=["user-scanner", "-u", "{cible}", "-v", "--all",
+                             "-t", "15", "-C", "20"]),
     "instaloader": _f("télécharge les photos et infos publiques d'un compte Instagram",
                       "pseudo", ligne=["instaloader", "{cible}"]),
     # -NP : jamais de demande de « mot de passe oublié » (elle préviendrait la personne).

@@ -509,6 +509,32 @@ Interrogeable : `connaissances.pour(constat)`, `pour_constats(liste)`, `scenario
 `technique(id)`, `chercher(mot)`, `par_faille(Fxx)`. Mention MITRE obligatoire dans tout rapport
 qui cite une technique (`connaissances.attribution()`, faite par `rapport.py`).
 
+**Une seule conclusion par combo (30/11/2026)** : demande d'Anass (« bilan commun, 2 outils
+sur 2… je m'en fous ; je veux : votre e-mail est bien protégé parce qu'il y a ci et ça »).
+`vigie/verdict.py` : chaque combo pose UNE question (`verdict.QUESTIONS`, un test vérifie que
+chaque combo en a une) ; `verdict.conclure` relit chaque outil (lectures.LECTURES + lecteur du
+bilan), réunit sans doublon (un même problème dit autrement par Nikto/ZAP = une ligne,
+`_CLE_PAR_TEXTE`), et rend : verdict (Oui / En partie / Non, couleur), pourquoi (✓ ce qui va
+bien, ✗ ce qui manque, « vu par »), ce qui ne colle pas entre les outils (l'un voit, l'autre non
+→ gardé par prudence ; outil en panne ; nombres de comptes différents), ce qui peut se passer
+(consequences + base de connaissances), 1 à 3 actions (`ACTIONS`, sinon prévention du scénario).
+Rien de lisible = « on ne peut pas conclure ». Affiché en tête de la page du combo
+(« La conclusion »), le détail dessous. Nouveau combo **« Protection des e-mails d'un domaine »**
+(id `messagerie`, checkdmarc + dnstwist, passif). Un nouveau combo = sa question dans
+`QUESTIONS` ; une nouvelle clé de lecture = sa gravité (`GRAVITE`), son titre et son action.
+Combo « Comptes d'un pseudo » : **user-scanner ajouté** (Sherlock, Maigret, user-scanner, Social
+Analyzer) ; la conclusion réunit les comptes de tous les outils sans doublon (`verdict._comptes` :
+« GitHub » = « Github » = github.com). **user-scanner « 170 sites n'ont pas répondu »** : par
+défaut il interroge ~200 sites à la fois, 5 s de patience, aucun 2e essai. Ligne : `-t 15 -C 20` ;
+puis `lancer_seul._relancer_user_scanner` relance UNE fois, seulement les sites muets
+(`lectures.user_scanner_muets`, `-m`, 20 s, 5 à la fois) ; la dernière réponse claire l'emporte.
+Les sites qui bloquent les robots resteront muets (normal) ; une ligne « Error » n'est jamais un compte
+(`lectures.comptes_trouves` : lignes « trouvé » seulement, repli sur les adresses pour un format
+inconnu). « Skipped » sans raison ou « notifies… » = **non testé exprès** (e-mail « mot de passe
+oublié » ; jamais `--allow-loud`), jamais relancé. Sherlock « Blocked by bot detection », « Error
+Connecting », « Timeout Error » = on ne sait pas. Muets classés par raison (`lectures.raison_muet` :
+bloque les robots / trop lent / en panne), `lectures.presence_detail`.
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section

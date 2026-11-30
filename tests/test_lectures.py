@@ -472,6 +472,76 @@ class KatanaNiktoNuclei(unittest.TestCase):
         self.assertIn('exec perl "', lanceur)
 
 
+class UserScannerRelance(unittest.TestCase):
+    """Anass, 30/11/2026 : « 170 sites n'ont pas répondu » avec user-scanner."""
+    SORTIE = ("  [✔] Github [https://github.com/anass] (anass): Found\n"
+              "  [!] Etsy [https://www.etsy.com/people/anass] (anass): Error (timed out)\n"
+              "  [~] Hackerone (anass): Skipped (Connection timed out)\n"
+              "  [!] X (Twitter) (anass): Error (403)\n"
+              "  [✘] Gitlab [https://gitlab.com/anass] (anass): Not Found\n")
+
+    def test_seuls_les_muets_sont_relances(self):
+        self.assertEqual(lectures.user_scanner_muets(self.SORTIE), ["etsy", "hackerone", "x"])
+
+    def test_erreur_n_est_jamais_un_compte(self):
+        # Relu sur une vraie sortie de user-scanner 1.5.2 : aucun « Found », une erreur
+        # avec une adresse. Avant : « visible sur forum.flylitchi.com ».
+        sortie = ("  [!] Flylitchi [https://forum.flylitchi.com/u/x] (x): Error (timed out)\n"
+                  "  [✘] Gitlab [https://gitlab.com/x] (x): Not Found\n")
+        texte = lectures.resumer("user-scanner", sortie, "x")
+        self.assertNotIn("flylitchi.com", texte.lower().split("\n")[0])
+        self.assertIn("On ne voit le pseudo", texte)
+        self.assertEqual(lectures.comptes_trouves(sortie), {})
+
+    def test_saute_expres_pas_relance_et_compte_a_part(self):
+        sortie = ("  [✔] Github [https://github.com/x] (x): Found\n"
+                  "  [~] Ravelry (x): Skipped (Notifies the target by forgot password "
+                  "email or similar)\n"
+                  "  [!] Etsy (x): Error (403 Forbidden)\n"
+                  "  [!] Lent (x): Error (Module execution timed out after 25s)\n")
+        self.assertEqual(lectures.user_scanner_muets(sortie), ["etsy", "lent"])
+        texte = lectures.resumer("user-scanner", sortie, "x")
+        self.assertIn("1 site non testé exprès", texte)
+        self.assertIn("1 bloque les robots", texte)
+        self.assertIn("1 trop lent", texte)
+
+    def test_sherlock_bloque_n_est_pas_absent(self):
+        sortie = ("[+] GitHub: https://github.com/x\n[-] Reddit: Not Found!\n"
+                  "[-] Instagram: Blocked by bot detection\n[-] Foo: Error Connecting\n"
+                  "[-] Bar: Timeout Error\n")
+        d = lectures.presence_detail(sortie)
+        self.assertEqual(d["absents"], ["Reddit"])
+        self.assertEqual(d["muets"], {"Instagram": "bloque les robots",
+                                      "Foo": lectures.EN_PANNE, "Bar": "trop lent"})
+
+    def test_le_second_passage_l_emporte(self):
+        sortie = self.SORTIE + ("# 2e essai\n  [✘] Etsy [https://www.etsy.com/people/anass]"
+                                " (anass): Not Found\n  [✔] Hackerone [https://hackerone.com/"
+                                "anass] (anass): Found\n")
+        trouves, absents, muets = lectures.presence(sortie)
+        self.assertIn("Hackerone", trouves)
+        self.assertIn("Etsy", absents)
+        self.assertEqual(muets, 1)                          # seul X reste sans réponse
+
+    def test_lancer_relance_une_fois_plus_doucement(self):
+        from unittest import mock
+        appels = []
+
+        def faux(commande, arguments, delai, **options):
+            appels.append(arguments)
+            return {"lance": True, "code": 0, "sortie": self.SORTIE if len(appels) == 1
+                    else "  [✘] Etsy (anass): Not Found\n", "erreurs": ""}
+        with mock.patch.object(lancer_seul, "_lancer_commande", side_effect=faux), \
+                mock.patch.object(lancer_seul.shutil if hasattr(lancer_seul, "shutil")
+                                  else __import__("shutil"), "which", return_value="/x"):
+            compte = lancer_seul.lancer("user-scanner", "anass")
+        self.assertEqual(len(appels), 2)
+        self.assertIn("-t", appels[0])
+        self.assertEqual(appels[1][appels[1].index("-m") + 1], "etsy,hackerone,x")
+        self.assertIn("2e essai", compte["sortie"])
+
+
+
 class WhatWebUbuntuCasse(unittest.TestCase):
     """VM, 30/11/2026 : « /usr/bin/whatweb:257:in 'require_relative': cannot load such
     file -- /usr/bin/lib/messages (LoadError) » (paquet Ubuntu sans son dossier lib/)."""

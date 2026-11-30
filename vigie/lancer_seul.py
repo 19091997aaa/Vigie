@@ -301,6 +301,9 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None):
         compte = _lancer_commande(commande, arguments, delai, suivi=suivi, **options)
     else:
         compte = _lancer_commande(commande, arguments, delai, **options)
+    if vrai_nom.lower() == "user-scanner" and compte.get("lance") \
+            and not compte.get("depasse"):
+        _relancer_user_scanner(commande, prepa["cible"], compte, delai, options)
     compte["outil"] = vrai_nom
     compte["cible"] = prepa["cible"]
     compte["verifiee"] = verifiee
@@ -335,6 +338,24 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None):
                 compte["panne"] = raison
     compte["explication"] = remarques + expliquer(vrai_nom, compte)
     return compte
+
+
+def _relancer_user_scanner(commande, cible, compte, delai, options):
+    """user-scanner interroge ~200 sites en même temps avec 5 s de patience et aucun
+    2e essai : sur la VM, ~170 sites finissaient « pas répondu » (Anass, 30/11/2026).
+    La ligne lui donne déjà 15 s et 20 sites à la fois ; ici, Vigie relance UNE fois,
+    plus doucement (20 s, 5 à la fois), seulement les sites qui n'ont pas répondu, et
+    ajoute ce 2e passage à la sortie (la dernière réponse claire l'emporte)."""
+    from . import lectures
+    modules = lectures.user_scanner_muets(compte.get("sortie", ""))
+    if not modules:
+        return
+    arguments = ["-u", cible, "-m", ",".join(modules), "-v", "--all", "-t", "20", "-C", "5"]
+    second = _lancer_commande(commande, arguments, min(delai, 600), **options)
+    if second.get("sortie"):
+        compte["sortie"] = (compte.get("sortie") or "") + \
+            "\n# 2e essai des sites qui n'avaient pas répondu\n" + second["sortie"]
+        compte["relance"] = len(modules)
 
 
 def duree(secondes):
