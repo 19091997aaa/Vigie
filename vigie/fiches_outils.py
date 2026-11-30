@@ -615,6 +615,12 @@ def adapter_cible(nom, cible, fiche_outil):
             if re.fullmatch(r"0\d{9}", chiffres) or re.fullmatch(r"0?[67]\d{8}", chiffres):
                 return "+33" + chiffres[-9:], ("Numéro français : Vigie l'a écrit au "
                                                "format international (+33…).")
+            if chiffres.startswith("0"):
+                # « 07 12 34 56 7 » : un chiffre en trop ou en moins. PhoneInfoga
+                # répondrait « invalid country code » : on le dit avant, en français.
+                refus(f"Un numéro français a 10 chiffres (06 12 34 56 78) ; celui-ci en a "
+                      f"{len(chiffres)}. Pour un numéro étranger, tape-le avec « + » et "
+                      "l'indicatif du pays (+32…, +41…).")
             if not chiffres.startswith("+"):
                 # PhoneInfoga ne comprend que le format international (Anass, 30/11/2026 :
                 # « 07… » -> commande invalide).

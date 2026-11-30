@@ -42,6 +42,14 @@ MOTIFS = [
      "SpiderFoot n'a pas pu démarrer : au début de chaque scan, il télécharge la liste "
      "officielle des extensions de domaines (.fr, .com…) sur publicsuffix.org, et ça n'a "
      "pas marché. Vérifie qu'Internet marche sur cet ordinateur, puis relance."),
+    (r"'URLError' object has no attribute 'code'",
+     "Metagoofil n'a pas réussi à joindre Google (Internet coupé, ou réseau qui bloque "
+     "Google) et a planté au lieu de le dire. Vérifie qu'une recherche Google s'ouvre "
+     "dans le navigateur, puis relance."),
+    (r"Google is blocking you|HTTP Error 429|google\.com/sorry",
+     "Google a bloqué la recherche automatique (trop de demandes venant de cet "
+     "ordinateur). Attends une heure avant de relancer. En attendant, la même recherche "
+     "se fait à la main dans Google : « site:ton-domaine.fr filetype:pdf »."),
     # --- Réseau -----------------------------------------------------------
     (r"temporary failure in name resolution|could not resolve host|name or service not "
      r"known|nodename nor servname|getaddrinfo failed|no such host|NXDOMAIN|"
@@ -57,13 +65,13 @@ MOTIFS = [
     (r"timed? ?out|ETIMEDOUT|deadline exceeded",
      "La cible a mis trop de temps à répondre. Elle est peut-être lente, protégée, ou "
      "Internet est lent. On peut réessayer plus tard."),
-    (r"certificate verify failed|SSL: CERTIFICATE|x509|self[- ]signed certificate",
+    (r"certificate verify failed|SSL: CERTIFICATE|x509: certificate|self[- ]signed certificate|certificate (?:has )?expired|CERTIFICATE_VERIFY_FAILED",
      "Le certificat de sécurité (le cadenas HTTPS) n'a pas pu être vérifié : il est "
      "expiré, mal posé, ou un appareil du réseau intercepte la connexion."),
     (r"\b429\b|too many requests|rate[- ]?limit",
      "Le site interrogé a dit « trop de demandes » : il limite le nombre de questions. "
      "Il faut attendre un peu avant de relancer."),
-    (r"\b(401|403)\b|unauthori[sz]ed|forbidden|access denied",
+    (r"(?:HTTP|status|code|error|response)\D{0,15}\b(?:401|403)\b|\b(?:401|403) (?:Unauthori[sz]ed|Forbidden)|unauthori[sz]ed|forbidden|access denied",
      "Accès refusé par le site ou le service interrogé : il faut un compte, une clé, ou "
      "il bloque les robots."),
     (r"api[ _-]?key|apikey|api token|no token|missing (?:key|token)|credentials? "
@@ -79,13 +87,16 @@ MOTIFS = [
      "Permission refusée : l'outil n'a pas le droit de lire ou d'écrire à cet endroit."),
     (r"given phone number is not valid|invalid country code|not a number",
      "Le numéro n'est pas compris : tape-le au format international, avec l'indicatif "
-     "du pays (par exemple +33612345678)."),
+     "du pays (par exemple +33612345678), ou un numéro français complet à 10 chiffres "
+     "(06 12 34 56 78) : Vigie le convertit tout seul."),
     (r"Profile \S+ does not exist",
      "Aucun compte Instagram ne porte ce nom : vérifie l'orthographe du pseudo."),
     (r"user_agents\.txt",
      "Metagoofil cherche sa liste de navigateurs (user_agents.txt) hors de son dossier : "
      "Vigie lui en donne un désormais, relance-le."),
-    (r"no such file or directory|file not found|cannot open|does not exist",
+    (r"no such file or directory|file not found|FileNotFoundError|cannot open "
+     r"(?:file|directory|the file|['\"/])|\b(?:file|directory|folder|path)\b[^\n]{0,80}"
+     r"(?:does not exist|doesn't exist)",
      "L'outil cherche un fichier ou un dossier qui n'existe pas (sa configuration, ses "
      "règles, ou le fichier donné)."),
     (r"no space left on device",
@@ -99,7 +110,9 @@ MOTIFS = [
     (r"command not found|not found in \$?PATH|executable file not found",
      "L'outil essaie d'utiliser un autre programme qui n'est pas installé sur "
      "l'ordinateur."),
-    (r"chrome|chromium|puppeteer|browser.*(not found|launch)",
+    (r"No Chrome installations found|CHROME_PATH|(?:chrome|chromium)[^\n]{0,60}"
+     r"(?:not found|no such|could not|unable|failed to launch|cannot find)|"
+     r"puppeteer[^\n]{0,60}(?:not found|failed)|browser[^\n]{0,30}(?:not found|launch)",
      "L'outil a besoin du navigateur Google Chrome (ou Chromium) pour fonctionner, et "
      "ne l'a pas trouvé."),
     # --- Mauvaise utilisation ------------------------------------------------
@@ -116,6 +129,40 @@ MOTIFS = [
      "L'outil est trop ancien pour la version de Ruby de la machine : il appelle une "
      "fonction que Ruby a retirée (cas de WhatWeb installé par apt sous Ubuntu). Vigie "
      "le relance avec un correctif ; sinon, installer la version du dépôt GitHub."),
+    (r"wrong version number|handshake (?:failure|failed)|SSLError|SSLEOFError|"
+     r"EOF occurred in violation|tlsv1 alert|ssl3_read_bytes",
+     "La connexion chiffrée (HTTPS) avec le site a échoué pendant la mise en route. Le "
+     "site parle peut-être un vieux chiffrement, ou un pare-feu coupe la connexion."),
+    (r"connection reset|reset by peer|RemoteDisconnected|Connection aborted|"
+     r"ECONNRESET|broken pipe",
+     "Le site a coupé la connexion en plein milieu : protection contre les robots, ou "
+     "serveur surchargé. On peut réessayer plus tard."),
+    (r"captcha|bot detection|cloudflare|are you a robot|unusual traffic",
+     "Le site interrogé a reconnu un robot et a bloqué la demande (page anti-robots). "
+     "Ce n'est pas une panne de Vigie : il faut réessayer plus tard, ou vérifier à la main."),
+    (r"ProxyError|proxy error|Unable to connect to proxy|Tunnel connection failed",
+     "La connexion passe par un relais (proxy) qui a refusé ou qui ne répond pas. "
+     "Vérifie les réglages réseau de la machine."),
+    (r"HTTP Error 5\d\d|\b5\d\d (?:Internal Server Error|Bad Gateway|Service "
+     r"Unavailable|Gateway Time-?out)",
+     "Le site ou le service interrogé est en panne de son côté (erreur 500). Rien à "
+     "corriger chez toi : réessaie plus tard."),
+    (r"HTTP Error 404|\b404 Not Found",
+     "L'adresse demandée n'existe pas sur le site (erreur 404). Vérifie l'adresse tapée."),
+    (r"JSONDecodeError|Expecting value: line|Unexpected token .* in JSON|invalid JSON",
+     "L'outil a reçu une réponse qu'il n'a pas su lire (le site ou le service a renvoyé "
+     "autre chose que prévu, souvent une page de blocage ou d'erreur)."),
+    (r"SyntaxError|requires? (?:python|node(?:\.js)?) ?(?:>=? ?)?\d|unsupported "
+     r"(?:python|node)|engine \"node\" is incompatible",
+     "L'outil ne fonctionne pas avec la version de Python ou de Node installée sur "
+     "l'ordinateur (trop récente ou trop ancienne). Relance l'installeur de Vigie."),
+    (r"^panic:|goroutine \d+ \[|Segmentation fault|core dumped|SIGSEGV",
+     "L'outil a planté net (erreur interne du programme). Ce n'est pas ta cible : "
+     "réessaie une fois ; si ça recommence, montre le détail technique à Claude."),
+    (r"not a valid (?:domain|url|host|target|hostname|ip|email|username)|invalid "
+     r"(?:url|domain|host|hostname|target|input|ip address|email|username)",
+     "L'outil refuse la cible qu'on lui a donnée : elle n'a pas le format qu'il attend. "
+     "Vérifie son type (nom de domaine, adresse de site, pseudo, e-mail, numéro…)."),
     (r"Traceback \(most recent call last\)|^\s*from \S+:\d+:in [`']<main>'",
      "L'outil a planté pendant son travail (erreur interne du programme)."),
 ]
@@ -214,9 +261,37 @@ def _chercher(texte, motifs, maximum):
     return trouve
 
 
+# Lignes d'avertissement (Python « …Warning: », Node « (node:123) Warning ») : elles
+# ne disent rien de la panne et trompaient la lecture (SSLyze : « _x509_store » dans un
+# avertissement de la bibliothèque cryptography, lu comme un problème de certificat).
+_AVERTISSEMENT = re.compile(r"^.*(?:\w*Warning:|\(node:\d+\) \w*Warning).*$\n?(?:^\s+\S.*$\n?)?",
+                            re.M)
+
+
+def sans_avertissements(texte):
+    """Le texte sans les lignes d'avertissement (et la ligne de code qui les suit)."""
+    return _AVERTISSEMENT.sub("", texte or "")
+
+
 def expliquer(sortie, maximum=3):
     """Les explications en français des erreurs reconnues dans la sortie (peut être vide)."""
-    return _chercher(sortie, MOTIFS, maximum)
+    return _chercher(sans_avertissements(sortie), MOTIFS, maximum)
+
+
+def message_cle(sortie):
+    """La ligne où l'outil dit ce qui ne va pas (« Error: … », fin de trace Python…),
+    ou "" : pour la montrer, entre guillemets, quand Vigie ne connaît pas le message."""
+    from . import outils
+    texte = sans_avertissements(sortie)
+    cause = outils.ligne_erreur(texte)
+    if cause:
+        return cause[:200]
+    lignes = [l.strip() for l in texte.splitlines() if l.strip()]
+    for ligne in reversed(lignes):
+        if re.search(r"\b(?:error|erreur|fatal|failed|invalid|unable|cannot|can't|not "
+                     r"found|denied|refused|exception)\b", ligne, re.I):
+            return ligne[:200]
+    return lignes[-1][:200] if lignes else ""
 
 
 def expliquer_installation(raison, maximum=4):

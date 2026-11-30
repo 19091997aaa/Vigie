@@ -152,3 +152,63 @@ class TestRetoursDu30(unittest.TestCase):
         fiche = fiches_outils.fiche("phoneinfoga")
         for tape in ("07 12 34 56 78", "0033712345678", "712345678"):
             self.assertEqual(fiches_outils.adapter_cible("P", tape, fiche)[0], "+33712345678")
+
+
+class MessagesAnglaisReconnus(unittest.TestCase):
+    """Sorties réelles relevées le 30/11/2026 (SSLyze 7, Instaloader 4.16, PhoneInfoga
+    2.11, Metagoofil opsdisk) : chaque message doit être expliqué en français, et le
+    BON message (pas un faux « fichier introuvable » ou « certificat »)."""
+
+    def test_avertissement_sslyze_pas_un_probleme_de_certificat(self):
+        from vigie import erreurs
+        texte = ("trust_store.py:60: CryptographyDeprecationWarning: Parsed a serial "
+                 "number which wasn't positive\n"
+                 "  self._x509_store = Store(load_pem_x509_certificates(x))\n")
+        self.assertEqual(erreurs.expliquer(texte), [])
+
+    def test_instagram_introuvable_pas_un_fichier(self):
+        from vigie import erreurs
+        trouve = erreurs.expliquer("Profile pavillonnoir does not exist.")
+        self.assertEqual(len(trouve), 1)
+        self.assertIn("Instagram", trouve[0])
+
+    def test_metagoofil_sans_google(self):
+        from vigie import erreurs
+        texte = ("[-] EXCEPTION: <urlopen error Tunnel connection failed>\nTraceback "
+                 "(most recent call last):\nAttributeError: 'URLError' object has no "
+                 "attribute 'code'")
+        self.assertIn("Google", erreurs.expliquer(texte)[0])
+
+    def test_phoneinfoga_indicatif(self):
+        from vigie import erreurs
+        self.assertIn("+33", erreurs.expliquer("invalid country code")[0])
+
+    def test_numero_francais_incomplet_refuse_en_francais(self):
+        from vigie import fiches_outils
+        with self.assertRaises(fiches_outils.CibleInadaptee) as refus:
+            fiches_outils.adapter_cible("PhoneInfoga", "07 12 34 56 7",
+                                        {"cible": "telephone"})
+        self.assertIn("10 chiffres", str(refus.exception))
+
+    def test_message_inconnu_cite_la_ligne_cle(self):
+        from vigie import lancer_seul
+        phrases = lancer_seul.expliquer("Outil", {
+            "lance": True, "code": 3, "verifiee": True,
+            "sortie": "début\nError: quelque chose de bizarre\nfin"})
+        self.assertTrue(any("« Error: quelque chose de bizarre »" in p for p in phrases))
+
+    def test_motifs_generaux(self):
+        from vigie import erreurs
+        for texte in ("ssl.SSLError: [SSL: WRONG_VERSION_NUMBER] wrong version number",
+                      "ConnectionResetError: Connection reset by peer",
+                      "urllib.error.HTTPError: HTTP Error 503: Service Unavailable",
+                      "json.decoder.JSONDecodeError: Expecting value: line 1 column 1",
+                      "panic: runtime error: index out of range\ngoroutine 1 [running]:"):
+            self.assertTrue(erreurs.expliquer(texte), texte)
+        self.assertEqual(erreurs.expliquer("File \"x.py\", line 403, in f"), [])
+
+    def test_metagoofil_zero_document_honnete(self):
+        from vigie import lectures
+        texte = lectures.resumer("Metagoofil", "[*] Results: 0 .pdf files found\n[+] Done!",
+                                 "exemple.fr")
+        self.assertIn("pas une preuve", texte)

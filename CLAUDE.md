@@ -419,6 +419,16 @@ sortie que `lectures.comprend()` sait lire = un résultat, pas une panne (SSLyze
 quand le site n'est pas conforme aux recommandations Mozilla ; Instaloader 1 quand le
 compte n'existe pas). Metagoofil reçoit `-u` (sinon il cherche `user_agents.txt` dans le
 dossier courant). PhoneInfoga : ligne vérifiée, numéro toujours mis en +33… (07…, 0033…).
+**Messages d'erreur, vérifiés en vrai (30/11/2026)** : SSLyze 7, Instaloader 4.16,
+PhoneInfoga 2.11 et Metagoofil relancés hors VM. `erreurs.expliquer` ignore les lignes
+d'avertissement (`…Warning:` : « _x509_store » faisait croire à un problème de certificat) ;
+« does not exist » ne vaut « fichier introuvable » que s'il parle d'un fichier/dossier (plus
+« Profile X does not exist ») ; 401/403, x509, chrome resserrés. Nouveaux motifs : Metagoofil
+sans Google (`'URLError' object has no attribute 'code'`, il plante au lieu de le dire),
+Google 429, HTTPS raté, connexion coupée, anti-robots, proxy, erreur 500/404, JSON illisible,
+version de Python/Node, plantage Go. Message inconnu = la **ligne clé** (`erreurs.message_cle`)
+est citée en français. Metagoofil « 0 document » = pas une preuve (Google freine). Numéro
+commençant par 0 sans 10 chiffres = refus clair avant lancement.
 
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
