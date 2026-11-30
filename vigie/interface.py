@@ -148,7 +148,7 @@ PAGE = """<!DOCTYPE html>
 <input name="societe" autocomplete="off"></label>
 <fieldset class="formule"><legend>Quel diagnostic&nbsp;?</legend>
 <label class="choix"><input type="radio" name="formule" value="complet" checked>
-<span><b>Complet</b> — les 42 outils du diagnostic gratuit, plusieurs en même temps.
+<span><b>Complet</b> — les 41 outils du diagnostic gratuit, plusieurs en même temps.
 <span class="aide">Compter 30 minutes à 1 heure.</span></span></label>
 <label class="choix"><input type="radio" name="formule" value="rapide">
 <span><b>Rapide</b> — les contrôles essentiels.

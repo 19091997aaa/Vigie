@@ -7,7 +7,7 @@ doit savoir, pour chaque outil :
   - quel genre de cible il attend (domaine, adresse de site, pseudo, e-mail,
     téléphone, fichier, dossier… ou aucune) ;
   - s'il se lance vraiment « sur une cible » ou si c'est autre chose : un service qui
-    tourne en permanence (AdGuard Home), un logiciel à fenêtres (Ghidra), un outil
+    tourne en permanence (Pi-hole), un logiciel à fenêtres (Ghidra), un outil
     Windows, une capture réseau, un jeu de règles, un outil qui demande un compte…
   - éventuellement la bonne ligne de lancement, quand celle devinée du catalogue
     est fausse.
@@ -158,7 +158,8 @@ FICHES = {
     # --- OSINT : fichiers -----------------------------------------------------
     "exiftool": _f("lit les informations cachées d'une photo ou d'un document (auteur, "
                    "lieu GPS, logiciel…)", "fichier"),
-    "exiv2": _f("lit les informations cachées d'une photo", "fichier"),
+    "exiv2": _f("lit les informations cachées d'une photo (date, appareil, parfois le "
+                "lieu GPS où elle a été prise)", "fichier"),
     # --- OSINT : à préparer ou à ouvrir à la main ---------------------------
     "archivebox": _f("garde une copie d'archive d'une page web", "url", "a_la_main",
                      "il faut d'abord créer un dossier d'archives (commande « archivebox "
@@ -310,14 +311,188 @@ FICHES = {
 }
 
 
+# ---------------------------------------------------------------------------
+# « À quoi ça sert », en une phrase, pour les outils qui n'ont pas de fiche complète
+# ci-dessus (Anass, 30/11/2026 : « quand je clique sur l'outil, savoir expressément à
+# quoi il sert, pour tous les outils »). Seul le rôle est donné : la cible reste
+# « inconnue », rien ne change pour le lancement. Un test vérifie que chaque outil du
+# catalogue a un rôle (fiche ou ici).
+ROLES = {
+    # OSINT
+    "recon-ng": "rassemble des informations publiques sur une cible avec des modules, "
+                "comme un tableau de bord d'enquête en ligne de commande",
+    "robin": "cherche des informations sur le dark web avec une IA (écarté du diagnostic : "
+             "dark web)",
+    "openosint": "regroupe plusieurs recherches OSINT (pseudos, e-mails…) dans un seul outil",
+    "gitleaks": "cherche des mots de passe et clés secrètes oubliés dans du code (dépôt Git)",
+    "trufflehog": "cherche des mots de passe et clés secrètes oubliés dans du code, et "
+                  "vérifie s'ils marchent encore",
+    "betterleaks": "cherche des mots de passe et clés secrètes oubliés dans du code",
+    "uncover": "interroge les moteurs qui recensent les machines d'Internet (Shodan, "
+               "Censys…) pour voir ce qu'ils savent d'une cible",
+    "cloud_enum": "cherche les espaces de stockage en ligne (Amazon, Microsoft, Google) "
+                  "au nom d'une société, qui seraient ouverts à tous",
+    "xingrin": "fait le tour d'un domaine (sous-domaines, sites, failles) depuis une "
+               "plateforme web",
+    "arl-next": "fait le tour d'un domaine (sous-domaines, sites, portes) depuis une "
+                "plateforme web",
+    # Reconnaissance réseau
+    "masscan": "liste très vite les portes ouvertes d'un grand nombre de machines",
+    "rustscan": "liste très vite les portes ouvertes d'une machine, puis passe la main à "
+                "Nmap",
+    "bettercap": "s'intercale sur un réseau pour observer ou modifier le trafic (attaque, "
+                 "labo seulement)",
+    "reconftw": "enchaîne automatiquement des dizaines d'outils de reconnaissance sur un "
+                "domaine",
+    "osmedeus": "enchaîne automatiquement des outils de reconnaissance et de recherche de "
+                "failles",
+    "zmap": "balaye une porte sur un très grand nombre d'adresses Internet",
+    "naabu": "liste les portes ouvertes d'une machine (quels services elle expose)",
+    "autorecon": "enchaîne automatiquement les outils de découverte sur une machine "
+                 "(portes, services, pages)",
+    "owasp nettacker": "enchaîne des tests de reconnaissance et de failles sur une cible",
+    "angry ip scanner": "liste les appareils allumés sur un réseau, avec une fenêtre",
+    "nmap-vulners": "ajoute à Nmap la liste des failles connues des logiciels trouvés",
+    "arp-scan": "liste les appareils branchés sur le réseau local (box, PC, imprimantes…)",
+    "nerva": "reconnaît quel logiciel répond derrière une porte ouverte",
+    # Failles et configuration
+    "trivy": "cherche les failles connues dans des conteneurs, des programmes et leur "
+             "configuration",
+    "nuclei": "teste une cible contre des milliers de failles connues (modèles tout prêts)",
+    "peass-ng (winpeas/linpeas)": "cherche, sur un ordinateur déjà accessible, comment "
+                                  "devenir administrateur (labo seulement)",
+    "prowler": "vérifie les réglages de sécurité d'un compte Amazon, Microsoft ou Google "
+               "Cloud",
+    "nuclei templates": "la bibliothèque de modèles de failles connues utilisée par Nuclei",
+    "grype": "cherche les failles connues dans les composants d'un logiciel ou d'un "
+             "conteneur",
+    "kubescape": "vérifie la sécurité d'un cluster Kubernetes (serveurs de conteneurs)",
+    "syft": "dresse la liste de tous les composants d'un logiciel (sa « nomenclature »)",
+    "checkov": "relit les fichiers d'infrastructure (Terraform, Docker…) pour y trouver "
+               "des réglages dangereux",
+    "kube-bench": "vérifie qu'un cluster Kubernetes suit les règles de sécurité "
+                  "officielles (CIS)",
+    "scoutsuite": "fait l'audit de sécurité d'un compte cloud (Amazon, Microsoft, Google)",
+    "owasp dependency-check": "cherche les failles connues dans les bibliothèques "
+                              "utilisées par un projet",
+    "openvas (greenbone community)": "scanne un réseau à la recherche de failles connues "
+                                     "(gros scanner complet, avec interface web)",
+    "privesccheck": "cherche, sur un PC Windows, comment devenir administrateur (audit)",
+    "linux-smart-enumeration": "cherche, sur un ordinateur Linux, comment devenir "
+                               "administrateur (audit)",
+    "compliance-as-code": "vérifie qu'un serveur respecte un référentiel de sécurité",
+    "complianceascode": "vérifie qu'un serveur respecte un référentiel de sécurité",
+    "scubagear": "vérifie les réglages de sécurité de Microsoft 365 d'une entreprise",
+    "roadtools": "explore un annuaire Microsoft (Azure AD / Entra ID) pour en faire l'audit",
+    "microburst": "teste la sécurité d'un compte Microsoft Azure",
+    "microsoft365dsc": "exporte et compare les réglages Microsoft 365 d'une entreprise",
+    "openscap": "vérifie qu'un serveur Linux respecte un référentiel de sécurité",
+    "aadinternals": "explore et teste un annuaire Microsoft (Azure AD / Entra ID)",
+    "monkey365": "fait l'audit de sécurité de Microsoft 365 et Azure d'une entreprise",
+    "maester": "teste en continu les réglages de sécurité de Microsoft 365",
+    "azurehound": "dessine les chemins d'attaque dans un annuaire Microsoft Azure",
+    "psrule for azure": "vérifie que les fichiers de déploiement Azure suivent les bonnes "
+                        "pratiques",
+    # Pentest web
+    "mitmproxy": "s'intercale entre le navigateur et un site pour voir et modifier les "
+                 "échanges",
+    "metasploit framework": "exploite des failles connues pour prendre la main sur une "
+                            "machine (labo seulement)",
+    "ffuf": "essaie très vite des milliers d'adresses sur un site pour trouver des pages "
+            "cachées",
+    "gobuster": "cherche les dossiers, fichiers et sous-domaines cachés d'un site",
+    "feroxbuster": "cherche les dossiers et fichiers cachés d'un site, en profondeur",
+    "jwt_tool": "teste les jetons de connexion (JWT) d'une application web",
+    "wfuzz": "essaie des milliers de valeurs sur un site pour trouver ce qui réagit",
+    "commix": "teste si une page permet de faire exécuter des commandes au serveur",
+    "interactsh": "détecte si un serveur testé « appelle » vers l'extérieur (failles "
+                  "invisibles autrement)",
+    "retire.js": "repère les bibliothèques JavaScript périmées et leurs failles connues",
+    "exploit-db (searchsploit)": "cherche dans la base publique des failles connues et "
+                                 "de leurs exploits",
+    "burp suite community": "s'intercale entre le navigateur et un site pour l'analyser "
+                            "et le tester à la main",
+    "ssrfmap": "teste si un serveur peut être forcé à appeler d'autres adresses (SSRF)",
+    "sslscan": "liste les versions de chiffrement et le certificat acceptés par un site",
+    # Active Directory
+    "impacket": "boîte à outils pour parler aux réseaux Windows (attaque, labo seulement)",
+    "responder": "piège les PC Windows d'un réseau pour capturer leurs identifiants "
+                 "(labo seulement)",
+    "netexec": "teste des identifiants sur tout un réseau Windows (labo seulement)",
+    "certipy": "cherche les failles de l'autorité de certificats Windows (AD CS)",
+    "bloodhound": "dessine les chemins pour devenir administrateur dans un réseau Windows "
+                  "(Active Directory)",
+    "kerbrute": "devine les comptes d'un réseau Windows (labo seulement)",
+    "adalanche": "montre qui peut prendre le contrôle de quoi dans un Active Directory",
+    "smbmap": "liste les dossiers partagés d'un réseau Windows et leurs droits",
+    "mitm6": "détourne le trafic d'un réseau Windows via IPv6 (attaque, labo seulement)",
+    "enum4linux-ng": "liste ce qu'un serveur Windows révèle (comptes, partages, règles)",
+    "locksmith": "repère les réglages dangereux de l'autorité de certificats Windows",
+    "ldapdomaindump": "exporte l'annuaire d'un réseau Windows en pages lisibles",
+    "dpat": "fait le bilan de la solidité des mots de passe d'un réseau Windows",
+    "group3r": "cherche les réglages dangereux dans les stratégies de groupe Windows",
+    # Mots de passe
+    "seclists": "grande collection de listes de mots (mots de passe courants, noms de "
+                "pages…) pour les autres outils",
+    "hashcat": "retrouve des mots de passe à partir de leur empreinte (test de solidité)",
+    "john the ripper": "retrouve des mots de passe à partir de leur empreinte (test de "
+                       "solidité)",
+    "thc-hydra": "essaie des mots de passe en série sur un service en ligne (labo "
+                 "seulement)",
+    "cupp": "fabrique une liste de mots de passe probables à partir d'infos sur une "
+            "personne",
+    "patator": "essaie des mots de passe en série sur de nombreux services (labo "
+               "seulement)",
+    "name-that-hash": "reconnaît de quel type est une empreinte de mot de passe",
+    "medusa": "essaie des mots de passe en série sur un service (labo seulement)",
+    # Sans fil
+    "airgeddon": "menu tout-en-un pour tester la sécurité d'un réseau Wi-Fi (labo)",
+    "aircrack-ng": "teste la solidité de la clé d'un réseau Wi-Fi",
+    "hcxtools": "prépare les captures Wi-Fi pour tester la solidité de la clé",
+    "hcxdumptool": "capture ce qu'il faut pour tester la clé d'un réseau Wi-Fi",
+    "reaver (fork t6x)": "teste la faille du bouton WPS d'une box Wi-Fi",
+    "wifite2": "enchaîne automatiquement les tests d'un réseau Wi-Fi",
+    "wifit3": "enchaîne automatiquement les tests d'un réseau Wi-Fi",
+    # Défense
+    "vaultwarden": "coffre-fort de mots de passe à héberger soi-même (compatible "
+                   "Bitwarden)",
+    "keepassxc": "coffre-fort de mots de passe sur l'ordinateur",
+    "atomic red team": "rejoue de petites attaques connues pour vérifier que les "
+                       "défenses les détectent",
+    "mitre caldera": "simule une attaque complète pour entraîner et tester la défense",
+    "infection monkey": "simule un virus qui se propage dans le réseau, pour tester sa "
+                        "résistance",
+    "stratus red team": "rejoue des attaques connues sur un compte cloud pour tester la "
+                        "détection",
+    # IA
+    "promptfoo": "teste si une IA (chatbot) peut être piégée ou faire fuir des données",
+    "pentestgpt": "conseiller IA : on lui colle les résultats des outils, il dit quoi "
+                  "tester ensuite",
+    "hackingbuddygpt": "IA qui mène elle-même des tests d'intrusion (labo seulement)",
+    "nebula": "assistant IA qui aide à mener un test d'intrusion en ligne de commande",
+    "strix": "IA qui teste toute seule une application web (labo ou cible autorisée)",
+    "shannon": "IA qui teste toute seule une application web et prouve les failles",
+    "pentagi": "équipe d'IA qui mène toute seule un test d'intrusion complet",
+    "artex": "attaquant IA autonome (très dangereux, labo seulement)",
+    "decepticon": "IA qui mène elle-même des tests d'intrusion (labo seulement)",
+    "redamon": "IA qui enchaîne reconnaissance et attaque toute seule (labo seulement)",
+    "pentestagent": "IA qui mène elle-même un test d'intrusion",
+    "mcp-scan": "vérifie si les extensions (MCP) d'un assistant IA sont piégées",
+    "pentest-ai": "assistant IA pour mener un test d'intrusion",
+    "burp ai agent": "ajoute une IA à Burp Suite pour l'aider à tester un site",
+    "xalgorix": "IA qui mène elle-même des tests d'intrusion",
+    "dorkagent": "IA qui cherche sur Google des pages sensibles oubliées en ligne",
+}
+
+
 def fiche(nom, registre_fiche=None):
     """La fiche en clair d'un outil. Pour un outil sans fiche écrite, une fiche prudente
     déduite du catalogue (rôle = sa catégorie, cible inconnue)."""
     cle = (nom or "").strip().lower()
     if cle in FICHES:
         return dict(FICHES[cle])
-    role = ""
-    if registre_fiche:
+    role = ROLES.get(cle, "")
+    if not role and registre_fiche:
         role = (registre_fiche.get("categorie") or "").lower()
     return _f(role or "outil du catalogue", "inconnue")
 

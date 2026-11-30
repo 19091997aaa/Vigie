@@ -67,6 +67,11 @@ ORDRE = ["diag", "audit", "secu", "gate"]
 # Outils payants ou à compte/jeton payant : connus de Vigie mais NON installés ni lancés.
 PAYANTS = {"uncover", "robin", "snyk", "pentagi"}
 
+# Outils retirés de Vigie : ni listés, ni lancés, ni ouverts, ni installés.
+# AdGuard Home (Anass, 30/11/2026) : filtre DNS permanent pour un réseau, il n'a pas sa
+# place dans un outil de diagnostic et d'audit (et « Ouvrir » tombait en erreur).
+RETIRES = {"adguard home"}
+
 
 def _est_payant(outil):
     nom = (outil.get("nom") or "").strip().lower()
@@ -85,6 +90,8 @@ def charger(chemin=_DOCS):
     registre = []
     for o in outils:
         if o.get("statut") == "introuvable":
+            continue
+        if (o.get("nom") or "").strip().lower() in RETIRES:
             continue
         famille = MAP.get(o.get("facette", ""), "audit")   # défaut prudent : autorisation
         payant = _est_payant(o)

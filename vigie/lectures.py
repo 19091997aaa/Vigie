@@ -1,0 +1,937 @@
+"""La lecture simple, en français, du résultat d'un outil lancé seul.
+
+Demande d'Anass (30/11/2026) : « checkdmarc me sort des lignes de code », « dnstwist me
+dit DNS-A, DNS-AAAA, DNS-MX » : il faut savoir en DEUX LIGNES ce qu'il y a ou pas, et
+ce que ça veut dire. La sortie brute reste dans « Détail technique », en dessous.
+
+Forme d'une lecture (texte) :
+    1re ligne : ce que l'outil a trouvé (ou pas), en clair.
+    2e ligne  : ce que ça veut dire pour l'entreprise.
+    puis, au besoin, quelques puces « • … » (au plus 8) : les éléments principaux.
+
+Une lecture ne recopie jamais une ligne brute de l'outil. Un outil sans lecture écrite
+ici dit qu'il a écrit N lignes, à voir dans le détail technique (jamais du code à
+l'écran). Règles reprises du diagnostic : ExifTool, Exiv2 et theHarvester COMPTENT les
+noms et adresses, ils ne les listent jamais.
+
+Brancher un nouvel outil : écrire une fonction `_mon_outil(sortie, cible)` qui renvoie
+(ligne 1, ligne 2, [puces]) et l'ajouter à LECTURES ; et une phrase dans RIEN pour
+le cas où il ne trouve rien.
+"""
+import json
+import re
+import tempfile
+import os
+
+from .modeles import CRITIQUE, IMPORTANT, INFO, OK
+
+MAX_PUCES = 8
+_ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def _propre(texte):
+    return _ANSI.sub("", texte or "")
+
+
+def _lignes(texte):
+    return [l.strip() for l in _propre(texte).splitlines() if l.strip()]
+
+
+def _pluriel(n, mot, pluriel=None):
+    return f"{n} {mot if n == 1 else (pluriel or mot + 's')}"
+
+
+def _jsonl(texte):
+    for ligne in _propre(texte).splitlines():
+        ligne = ligne.strip()
+        if ligne.startswith("{"):
+            try:
+                yield json.loads(ligne)
+            except ValueError:
+                continue
+
+
+def _json(texte):
+    """Le premier objet ou tableau JSON de la sortie (certains outils écrivent avant)."""
+    texte = _propre(texte).strip()
+    debuts = sorted(i for i in (texte.find("{"), texte.find("[")) if i >= 0)
+    for i in debuts:
+        try:
+            return json.loads(texte[i:])
+        except ValueError:
+            try:
+                return json.JSONDecoder().raw_decode(texte[i:])[0]
+            except ValueError:
+                continue
+    return None
+
+
+def _par_fichier(traducteur, texte, suffixe=".txt"):
+    """Les traducteurs d'audit_actif et ports lisent un fichier : on leur en donne un."""
+    with tempfile.NamedTemporaryFile("w", suffix=suffixe, delete=False,
+                                     encoding="utf-8") as tmp:
+        tmp.write(texte or "")
+    try:
+        return traducteur(tmp.name)
+    except Exception:
+        return []
+    finally:
+        os.unlink(tmp.name)
+
+
+def _graves(lignes):
+    """lignes [(niveau, texte)] -> (nb critiques, nb importants, nb autres)."""
+    c = sum(1 for n, _ in lignes if n == CRITIQUE)
+    i = sum(1 for n, _ in lignes if n == IMPORTANT)
+    return c, i, len(lignes) - c - i
+
+
+_MARQUE = {CRITIQUE: "Grave", IMPORTANT: "Important", INFO: "À savoir", OK: "Correct"}
+
+
+def _puces_niveaux(lignes):
+    return [f"{_MARQUE.get(n, 'À savoir')} : {t}" for n, t in lignes if n != OK]
+
+
+def _verdict_niveaux(lignes, quoi):
+    """Les 2 lignes d'une liste de constats traduits (audit_actif, ports)."""
+    graves, importants, autres = _graves(lignes)
+    problemes = [l for l in lignes if l[0] != OK]
+    if not problemes:
+        return (f"Aucun problème relevé ({quoi}).",
+                "C'est bon signe pour ce point ; le détail est dans « Détail technique ».")
+    l1 = f"{_pluriel(len(problemes), 'point relevé', 'points relevés')} ({quoi})"
+    if graves or importants:
+        l1 += f", dont {graves} grave{'s' if graves > 1 else ''} et " \
+              f"{importants} important{'s' if importants > 1 else ''}"
+    l1 += "."
+    if graves:
+        l2 = "Il y a au moins un problème grave : à corriger en priorité."
+    elif importants:
+        l2 = "Rien de grave, mais des points importants à corriger."
+    else:
+        l2 = "Rien de grave : ce sont des informations utiles, pas des failles."
+    return l1, l2, _puces_niveaux(problemes)
+
+
+# ---------------------------------------------------------------------------
+# E-mails et DNS
+_SPF_FIN = {"fail": "refus strict (-all)", "softfail": "refus souple (~all)",
+            "neutral": "aucune consigne (?all)", "pass": "tout le monde accepté (+all)"}
+
+
+def _checkdmarc(sortie, cible):
+    donnees = _json(sortie)
+    if isinstance(donnees, list):
+        donnees = donnees[0] if donnees else None
+    if not isinstance(donnees, dict):
+        return None
+    domaine = donnees.get("domain") or cible
+    spf = donnees.get("spf") or {}
+    dmarc = donnees.get("dmarc") or {}
+    spf_ok = bool(spf.get("record")) and spf.get("valid", True) and not spf.get("error")
+    politique = ""
+    if dmarc.get("record") and not dmarc.get("error"):
+        tags = dmarc.get("tags") or {}
+        p = tags.get("p")
+        politique = (p.get("value") if isinstance(p, dict) else p) or ""
+    puces = []
+    if spf_ok:
+        fin = ((spf.get("parsed") or {}).get("all") or "")
+        puces.append("SPF (liste des serveurs qui ont le droit d'envoyer vos e-mails) : "
+                     "présent" + (f", {_SPF_FIN.get(fin, fin)}" if fin else "") + ".")
+    else:
+        puces.append("SPF (liste des serveurs qui ont le droit d'envoyer vos e-mails) : "
+                     "absent ou invalide.")
+    if politique:
+        sens = {"none": "« none » = on surveille seulement, les faux e-mails passent",
+                "quarantine": "« quarantine » = les faux e-mails vont en indésirables",
+                "reject": "« reject » = les faux e-mails sont refusés"}.get(
+                    politique.lower(), politique)
+        puces.append(f"DMARC (la consigne donnée aux messageries) : présent, {sens}.")
+    else:
+        puces.append("DMARC (la consigne donnée aux messageries) : absent.")
+    mx = (donnees.get("mx") or {}).get("hosts") or []
+    if mx:
+        puces.append(f"Serveurs qui reçoivent vos e-mails : {len(mx)}.")
+    if "dnssec" in donnees:
+        puces.append("DNSSEC (signature de l'annuaire DNS) : "
+                     + ("activé." if donnees.get("dnssec") else "non activé."))
+    alertes = len(spf.get("warnings") or []) + len(dmarc.get("warnings") or [])
+    if alertes:
+        puces.append(f"{_pluriel(alertes, 'remarque technique', 'remarques techniques')}"
+                     " de l'outil (voir le détail technique).")
+    if politique.lower() == "reject" and spf_ok:
+        return (f"Les e-mails de {domaine} sont bien protégés contre l'usurpation (SPF et "
+                "DMARC en place, faux e-mails refusés).",
+                "Rien à faire sur ce point.", puces)
+    if politique.lower() == "quarantine" and spf_ok:
+        return (f"Les e-mails de {domaine} sont protégés en partie : les faux e-mails "
+                "finissent en indésirables, mais ne sont pas refusés.",
+                "Passer DMARC en « reject » fermerait complètement la porte.", puces)
+    manque = []
+    if not spf_ok:
+        manque.append("SPF")
+    if not politique:
+        manque.append("DMARC")
+    trou = (" et ".join(manque) + (" manquent" if len(manque) > 1 else " manque")) \
+        if manque else "DMARC est en mode « surveillance seulement »"
+    return (f"N'importe qui peut envoyer de faux e-mails au nom de {domaine} : {trou}.",
+            "Un escroc peut se faire passer pour l'entreprise (fausse facture, faux RIB) : "
+            "à corriger dans les réglages DNS.", puces)
+
+
+_FUZZERS = {
+    "addition": "lettre ajoutée", "bitsquatting": "lettre voisine (erreur de mémoire)",
+    "cyrillic": "lettres d'un autre alphabet qui se ressemblent",
+    "homoglyph": "lettres qui se ressemblent (l/1, o/0…)", "hyphenation": "tiret ajouté",
+    "insertion": "faute de frappe", "omission": "lettre oubliée",
+    "repetition": "lettre doublée", "replacement": "lettre remplacée",
+    "subdomain": "point ajouté", "transposition": "lettres inversées",
+    "vowel-swap": "voyelle changée", "dictionary": "mot ajouté",
+    "tld-swap": "même nom, autre extension", "various": "variante",
+    "plural": "pluriel", "addition-tld": "autre extension",
+}
+
+
+def _vrai(valeurs):
+    """dnstwist note « !ServFail » ou « !NXDOMAIN » quand il n'y a pas de vraie réponse."""
+    return [v for v in (valeurs or []) if isinstance(v, str) and v and not v.startswith("!")]
+
+
+def _dnstwist(sortie, cible):
+    donnees = _json(sortie)
+    if not isinstance(donnees, list):
+        return None
+    imitations = [d for d in donnees if isinstance(d, dict)
+                  and d.get("fuzzer") != "*original"
+                  and (d.get("domain") or d.get("domain-name") or "").lower() != cible]
+    if not imitations:
+        return (f"Aucun domaine ressemblant à {cible} n'est enregistré.",
+                "Personne ne semble imiter votre nom de domaine pour l'instant.", [])
+    site = [d for d in imitations if _vrai(d.get("dns_a")) or _vrai(d.get("dns_aaaa"))]
+    mail = [d for d in imitations if _vrai(d.get("dns_mx"))]
+    l1 = (f"{_pluriel(len(imitations), 'domaine')} qui {'ressemblent' if len(imitations) > 1 else 'ressemble'} "
+          f"à {cible} {'sont déjà enregistrés' if len(imitations) > 1 else 'est déjà enregistré'} "
+          f"par quelqu'un : {len(site)} avec un site actif, {len(mail)} qui "
+          f"{'peuvent' if len(mail) > 1 else 'peut'} envoyer ou recevoir des e-mails.")
+    if mail:
+        l2 = ("Ceux qui ont un serveur mail sont les plus à surveiller : ils peuvent "
+              "servir à envoyer de faux e-mails (hameçonnage) qui ont l'air de venir de vous.")
+    elif site:
+        l2 = ("Ils ont un site mais pas de serveur mail : à surveiller (faux site possible), "
+              "pas de faux e-mails possibles pour l'instant.")
+    else:
+        l2 = ("Ils sont réservés mais ne servent à rien pour l'instant (ni site, ni e-mail) : "
+              "simple veille à garder.")
+
+    def poids(d):
+        return (bool(_vrai(d.get("dns_mx"))), bool(_vrai(d.get("dns_a")) or
+                                                    _vrai(d.get("dns_aaaa"))))
+    puces = []
+    for d in sorted(imitations, key=poids, reverse=True):
+        nom = (d.get("domain") or d.get("domain-name") or "").lower()
+        quoi = []
+        if _vrai(d.get("dns_a")) or _vrai(d.get("dns_aaaa")):
+            quoi.append("site actif")
+        if _vrai(d.get("dns_mx")):
+            quoi.append("e-mails possibles")
+        if not quoi:
+            quoi.append("réservé, sans site ni e-mail")
+        comment = _FUZZERS.get((d.get("fuzzer") or "").lower())
+        puces.append(f"{nom} : {', '.join(quoi)}" + (f" ({comment})" if comment else ""))
+    return l1, l2, puces
+
+
+_TYPES_DNS = {"A": "adresse du site (IPv4)", "AAAA": "adresse du site (IPv6)",
+              "MX": "serveur qui reçoit les e-mails", "NS": "serveur d'annuaire (DNS)",
+              "TXT": "note publique (SPF, vérifications…)", "SOA": "fiche d'identité du domaine",
+              "CNAME": "renvoi vers un autre nom", "SRV": "service annoncé",
+              "PTR": "nom inverse d'une adresse", "CAA": "qui a le droit de faire le certificat"}
+
+
+def _compter_types(trouves):
+    puces = []
+    for t in ("A", "AAAA", "MX", "NS", "TXT", "CNAME", "SRV", "CAA", "SOA", "PTR"):
+        if trouves.get(t):
+            puces.append(f"{_TYPES_DNS[t]} : {trouves[t]}")
+    return puces
+
+
+def _dnsrecon(sortie, cible):
+    trouves = {}
+    for ligne in _lignes(sortie):
+        m = re.match(r"^\[\*\]\s+(A|AAAA|MX|NS|TXT|SOA|CNAME|SRV|PTR|CAA)\s", ligne)
+        if m:
+            trouves[m.group(1)] = trouves.get(m.group(1), 0) + 1
+    if not trouves:
+        return None
+    sans_dnssec = "dnssec is not configured" in _propre(sortie).lower()
+    l1 = (f"L'annuaire public (DNS) de {cible} a été lu : "
+          f"{_pluriel(sum(trouves.values()), 'réglage')} trouvé{'s' if sum(trouves.values()) > 1 else ''}.")
+    l2 = ("Ce sont des informations publiques normales (adresse du site, serveurs mail…). "
+          + ("DNSSEC n'est pas activé : l'annuaire n'est pas signé." if sans_dnssec
+             else "Rien d'anormal à signaler ici."))
+    return l1, l2, _compter_types(trouves)
+
+
+def _dnsx(sortie, cible):
+    trouves, noms = {}, set()
+    for ligne in _lignes(sortie):
+        m = re.match(r"^(\S+)\s+\[([A-Z]+)\]", ligne)
+        if m:
+            noms.add(m.group(1).lower())
+            trouves[m.group(2)] = trouves.get(m.group(2), 0) + 1
+        elif re.match(r"^[a-z0-9.-]+\.[a-z]{2,}$", ligne, re.I):
+            noms.add(ligne.lower())
+    if not noms:
+        return None
+    l1 = f"{_pluriel(len(noms), 'nom')} de {cible} {'répondent' if len(noms) > 1 else 'répond'} vraiment sur Internet."
+    l2 = "Ce sont les adresses publiques de l'entreprise : chacune doit être connue et entretenue."
+    return l1, l2, _compter_types(trouves) or sorted(noms)[:MAX_PUCES]
+
+
+# ---------------------------------------------------------------------------
+# Sous-domaines, pages, adresses
+_NOM = re.compile(r"(?<![\w.-])((?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})"
+                  r"(?![\w-])", re.I)
+
+
+def _sous_domaines_de(sortie, cible):
+    noms = set()
+    for nom in _NOM.findall(_propre(sortie)):
+        nom = nom.lower().strip(".")
+        if nom.endswith("." + cible) and nom != cible:
+            noms.add(nom)
+    return sorted(noms)
+
+
+def _sous_domaines(sortie, cible):
+    noms = _sous_domaines_de(sortie, cible)
+    if not noms:
+        return None
+    return (f"{_pluriel(len(noms), 'sous-domaine public', 'sous-domaines publics')} "
+            f"trouvé{'s' if len(noms) > 1 else ''} pour {cible} (des adresses comme "
+            f"« {noms[0]} »).",
+            "Chacun est une porte d'entrée possible : vérifier qu'aucun n'est oublié, "
+            "abandonné ou mal protégé.", noms)
+
+
+_INTERESSANT = (("admin", "page d'administration"), ("login", "page de connexion"),
+                ("wp-admin", "administration WordPress"), (".bak", "sauvegarde oubliée"),
+                (".sql", "copie de base de données"), (".zip", "archive"),
+                (".env", "fichier de réglages"), (".pdf", "document PDF"),
+                (".doc", "document Word"), (".xls", "tableur Excel"), ("?", "page avec paramètres"))
+
+
+def _urls(sortie):
+    vues = []
+    for ligne in _lignes(sortie):
+        for url in re.findall(r"https?://[^\s\"'<>]+", ligne):
+            if url not in vues:
+                vues.append(url)
+    return vues
+
+
+def _classer_urls(urls):
+    compte = {}
+    for url in urls:
+        bas = url.lower()
+        for motif, quoi in _INTERESSANT:
+            if motif in bas:
+                compte[quoi] = compte.get(quoi, 0) + 1
+                break
+    return [f"{quoi} : {n}" for quoi, n in sorted(compte.items(), key=lambda x: -x[1])]
+
+
+def _gau(sortie, cible):
+    urls = _urls(sortie)
+    if not urls:
+        return None
+    puces = _classer_urls(urls)
+    sensibles = [p for p in puces if p.split(" :")[0] in ("sauvegarde oubliée",
+                                                          "copie de base de données",
+                                                          "fichier de réglages", "archive")]
+    l1 = (f"{_pluriel(len(urls), 'ancienne adresse', 'anciennes adresses')} de pages de "
+          f"{cible} {'sont gardées' if len(urls) > 1 else 'est gardée'} dans les archives d'Internet.")
+    l2 = ("Attention : parmi elles, des fichiers qui ne devraient pas être publics "
+          "(sauvegardes, réglages…) : vérifier qu'ils ne sont plus en ligne." if sensibles
+          else "C'est normal pour un site qui existe depuis un moment : rien de sensible "
+               "repéré dans les adresses.")
+    return l1, l2, puces
+
+
+def _katana_ou_liste(sortie, cible):
+    urls = _urls(sortie)
+    if not urls:
+        return None
+    return (f"{_pluriel(len(urls), 'page')} du site {'ont été trouvées' if len(urls) > 1 else 'a été trouvée'} en le parcourant.",
+            "C'est la carte du site : les pages avec formulaire ou paramètres sont celles "
+            "qu'un attaquant essaierait en premier.", _classer_urls(urls))
+
+
+def _httpx(sortie, cible):
+    urls = _urls(sortie)
+    if not urls:
+        return None
+    titre = re.findall(r"\[([^\]]+)\]", _propre(sortie))
+    return (f"Le site répond bien ({urls[0]}).",
+            "Il est en ligne et joignable depuis Internet."
+            + (f" Infos relevées : {', '.join(titre[:4])}." if titre else ""),
+            [])
+
+
+def _theharvester(sortie, cible):
+    texte = _propre(sortie)
+    nb = {}
+    for quoi, motif in (("adresses e-mail", r"Emails found:\s*(\d+)"),
+                        ("sous-domaines", r"Hosts found:\s*(\d+)"),
+                        ("adresses IP", r"IPs found:\s*(\d+)")):
+        m = re.search(motif, texte, re.I)
+        nb[quoi] = int(m.group(1)) if m else 0
+    if not any(nb.values()):
+        if re.search(r"No (emails|hosts|IPs) found", texte, re.I):
+            return (f"Aucune adresse e-mail ni sous-domaine public trouvé pour {cible}.",
+                    "Peu d'informations traînent en ligne : c'est plutôt bon signe.", [])
+        return None
+    l1 = (f"Trouvé en ligne pour {cible} : {nb['adresses e-mail']} adresse(s) e-mail, "
+          f"{nb['sous-domaines']} sous-domaine(s), {nb['adresses IP']} adresse(s) IP.")
+    l2 = ("Les adresses e-mail publiques sont celles que visent les faux e-mails "
+          "(hameçonnage) : Vigie les compte, il ne les affiche pas." if nb["adresses e-mail"]
+          else "Aucune adresse e-mail publique : moins de prise pour l'hameçonnage.")
+    return l1, l2, [f"{quoi} : {n}" for quoi, n in nb.items() if n]
+
+
+def _metagoofil(sortie, cible):
+    docs = [u for u in _urls(sortie)
+            if re.search(r"\.(pdf|docx?|xlsx?|pptx?)(\?|$)", u, re.I)]
+    if not docs:
+        return None
+    return (f"{_pluriel(len(docs), 'document public', 'documents publics')} (PDF, Word, Excel) "
+            f"{'sont téléchargeables' if len(docs) > 1 else 'est téléchargeable'} sur {cible}.",
+            "Leurs informations cachées (auteur, logiciel) peuvent renseigner un attaquant : "
+            "à passer dans ExifTool.", [u.rsplit("/", 1)[-1][:80] for u in docs])
+
+
+# ---------------------------------------------------------------------------
+# Site web
+_VIEUX_TLS = ("SSL 2.0", "SSL 3.0", "TLS 1.0", "TLS 1.1")
+
+
+def _sslyze(sortie, cible):
+    texte = _propre(sortie)
+    if "SCAN" not in texte.upper() and "Cipher Suites" not in texte:
+        return None
+    acceptes = []
+    for m in re.finditer(r"\* (SSL 2\.0|SSL 3\.0|TLS 1\.[0-3]) Cipher Suites:\s*\n\s*(.+)",
+                         texte):
+        if "accepted" in m.group(2).lower() and "rejected all" not in m.group(2).lower():
+            acceptes.append(m.group(1))
+    vieux = [v for v in acceptes if v in _VIEUX_TLS]
+    fin = re.search(r"Not After:\s*([0-9-]+)", texte)
+    puces = [f"Versions du chiffrement acceptées : {', '.join(acceptes) or 'inconnues'}."]
+    if fin:
+        puces.append(f"Le certificat (cadenas) est valable jusqu'au {fin.group(1)}.")
+    if "certificate is not trusted" in texte.lower() or "FAILED" in texte:
+        puces.append("Au moins un contrôle du certificat a échoué (voir le détail).")
+    if vieux:
+        return (f"Le site accepte encore des chiffrements dépassés ({', '.join(vieux)}).",
+                "Un attaquant bien placé pourrait lire les échanges : à désactiver chez "
+                "l'hébergeur.", puces)
+    return ("Le chiffrement du site (le cadenas HTTPS) est à jour : aucune version "
+            "dépassée acceptée.", "Rien à faire sur ce point.", puces)
+
+
+def _whatweb(sortie, cible):
+    from . import bilan
+    technos = []
+    for _, cle, _, texte in bilan._whatweb(sortie, cible):
+        if texte not in technos:
+            technos.append(texte.replace("Serveur web : ", "serveur "))
+    if not technos:
+        return None
+    versions = [t for t in technos if re.search(r"\d+\.\d+", t)]
+    return (f"Technologies reconnues sur le site : {', '.join(technos[:6])}"
+            + (" …" if len(technos) > 6 else "") + ".",
+            ("Le site affiche des numéros de version : un attaquant sait quelles failles "
+             "connues essayer. Mieux vaut les masquer." if versions
+             else "Aucun numéro de version visible : c'est bien."), technos)
+
+
+def _lighthouse(sortie, cible):
+    donnees = _json(sortie)
+    if not isinstance(donnees, dict) or "categories" not in donnees:
+        return None
+    noms = {"performance": "vitesse", "accessibility": "accessibilité",
+            "best-practices": "bonnes pratiques", "seo": "référencement Google"}
+    notes = {}
+    for cle, nom in noms.items():
+        cat = donnees["categories"].get(cle) or {}
+        if isinstance(cat.get("score"), (int, float)):
+            notes[nom] = round(cat["score"] * 100)
+    if not notes:
+        return None
+    faibles = [n for n, v in notes.items() if v < 50]
+    return ("Notes du site sur 100 : " + ", ".join(f"{n} {v}" for n, v in notes.items()) + ".",
+            (f"À améliorer en priorité : {', '.join(faibles)} (moins de 50)." if faibles
+             else "Aucune note sous 50 : le site est correct sur ces points."), [])
+
+
+def _pa11y(sortie, cible):
+    texte = _propre(sortie)
+    if "No issues found" in texte:
+        return ("Aucun problème d'accessibilité trouvé sur la page.",
+                "Le site est utilisable par les personnes handicapées sur les points testés.",
+                [])
+    erreurs = len(re.findall(r"^\s*•\s*Error", texte, re.M))
+    m = re.search(r"(\d+)\s+Errors?", texte)
+    erreurs = int(m.group(1)) if m else erreurs
+    if not erreurs:
+        return None
+    return (f"{_pluriel(erreurs, 'problème')} d'accessibilité sur la page.",
+            "Ça gêne les personnes malvoyantes ou handicapées ; ce n'est pas une faille de "
+            "sécurité.", [])
+
+
+def _linkchecker(sortie, cible):
+    m = re.search(r"(\d+) links? in (\d+) URLs? checked\.\s*(\d+) warnings? found\.\s*"
+                  r"(\d+) errors? found", _propre(sortie))
+    if not m:
+        return None
+    liens, _, avert, err = (int(x) for x in m.groups())
+    return (f"{_pluriel(liens, 'lien')} {'vérifiés' if liens > 1 else 'vérifié'} : "
+            f"{_pluriel(err, 'lien cassé', 'liens cassés')}, {_pluriel(avert, 'avertissement')}.",
+            ("Des liens cassés donnent une image négligée et peuvent être repris par un "
+             "pirate s'ils pointent vers un site disparu." if err
+             else "Aucun lien cassé : le site est bien entretenu."), [])
+
+
+def _gowitness(sortie, cible):
+    return (f"Capture d'écran de {cible} prise.",
+            "Elle montre ce que voit un visiteur ; elle est rangée dans le dossier de "
+            "travail de Vigie.", [])
+
+
+def _wpprobe(sortie, cible):
+    texte = _propre(sortie)
+    cves = sorted(set(re.findall(r"CVE-\d{4}-\d+", texte)))
+    extensions = set(re.findall(r"(?:plugin|theme)[s]?\W+([a-z0-9-]{3,})", texte, re.I))
+    if not cves and not extensions:
+        return None
+    if cves:
+        return (f"{_pluriel(len(cves), 'faille connue', 'failles connues')} sur les extensions "
+                "WordPress du site.",
+                "Une extension à jour suffit souvent à fermer ces failles : mettre à jour.",
+                cves)
+    return (f"{_pluriel(len(extensions), 'extension')} WordPress reconnue(s), aucune faille "
+            "connue.", "Garder les extensions à jour.", sorted(extensions))
+
+
+# ---------------------------------------------------------------------------
+# Pseudos, e-mails, téléphones
+def _profils(sortie, cible):
+    from . import combos
+    profils = combos.profils(sortie)
+    if not profils:
+        return None
+    return (f"Le pseudo « {cible} » existe sur {_pluriel(len(profils), 'site')}.",
+            "Un même pseudo n'est pas forcément la même personne : à vérifier un par un "
+            "avant d'en tirer une conclusion.", sorted(profils))
+
+
+def _holehe(sortie, cible):
+    sites = []
+    for ligne in _lignes(sortie):
+        m = re.match(r"^\[\+\]\s+([a-z0-9.-]+\.[a-z]{2,})\s*$", ligne, re.I)
+        if m:
+            sites.append(m.group(1).lower())
+    total = re.search(r"(\d+)\s+websites? checked", _propre(sortie))
+    if not sites:
+        if total:
+            return (f"L'adresse {cible} n'a servi à créer aucun compte sur les "
+                    f"{total.group(1)} sites vérifiés.",
+                    "Peu de traces publiques pour cette adresse.", [])
+        return None
+    return (f"L'adresse {cible} a servi à créer un compte sur "
+            f"{_pluriel(len(sites), 'site')}"
+            + (f" (sur {total.group(1)} vérifiés)." if total else "."),
+            "Chaque compte est une porte d'entrée si le mot de passe est réutilisé : "
+            "un mot de passe différent par site.", sites)
+
+
+def _phoneinfoga(sortie, cible):
+    texte = _propre(sortie)
+    pays = re.search(r"Country:\s*(\S+)", texte)
+    operateur = re.search(r"Carrier:\s*(.+)", texte)
+    ligne = re.search(r"Line ?type:\s*(.+)", texte, re.I)
+    if not (pays or operateur):
+        return None
+    puces = []
+    if pays:
+        puces.append(f"Pays : {pays.group(1)}")
+    if operateur and operateur.group(1).strip():
+        puces.append(f"Opérateur : {operateur.group(1).strip()}")
+    if ligne and ligne.group(1).strip():
+        puces.append(f"Type de ligne : {ligne.group(1).strip()}")
+    return (f"Le numéro {cible} est reconnu" + (f" (pays : {pays.group(1)})" if pays else "")
+            + ".", "Ce sont des informations publiques de base, sans risque à elles seules.",
+            puces)
+
+
+def _instaloader(sortie, cible):
+    texte = _propre(sortie)
+    if re.search(r"does not exist", texte, re.I):
+        return (f"Aucun compte Instagram « {cible} ».", "Rien à récupérer.", [])
+    if re.search(r"private", texte, re.I):
+        return (f"Le compte Instagram « {cible} » est privé.",
+                "Seules les infos de base sont publiques : c'est bien protégé.", [])
+    fichiers = [l for l in _lignes(texte) if re.search(r"\.(jpg|mp4|json|txt)", l)]
+    if not fichiers:
+        return None
+    return (f"Compte Instagram « {cible} » public : {_pluriel(len(fichiers), 'élément')} "
+            "téléchargé(s).", "Tout ce qui est public peut être réutilisé (photos, lieux, "
+            "entourage) : à garder en tête.", [])
+
+
+# ---------------------------------------------------------------------------
+# Fichiers (ExifTool, Exiv2) : on COMPTE, on ne recopie pas les noms.
+_SENSIBLES = (("position GPS (le lieu où la photo a été prise)", ("gps",)),
+              ("nom de l'auteur ou du propriétaire", ("author", "artist", "creator",
+                                                      "last modified by", "owner", "copyright")),
+              ("logiciel utilisé", ("software", "creator tool", "producer", "application")),
+              ("appareil photo ou téléphone", ("camera", "make", "model")),
+              ("date de création", ("create date", "date/time original", "timestamp",
+                                    "creation date")))
+
+
+# Ce que l'outil dit du fichier lui-même (nom, taille, droits…) : pas une info cachée.
+_TECHNIQUES = ("file ", "exiftool", "directory", "mime", "image size", "image width",
+               "image height", "megapixels")
+
+
+def _metadonnees(sortie, cible):
+    texte = _propre(sortie)
+    if re.search(r"no exif data|no metadata", texte, re.I):
+        return ("Ce fichier ne contient aucune information cachée.", "Rien à craindre : "
+                "il peut être publié tel quel.", [])
+    champs = []
+    for ligne in _lignes(texte):
+        if ":" in ligne:
+            cle = ligne.split(":", 1)[0].strip().lower()
+            valeur = ligne.split(":", 1)[1].strip()
+            if cle and valeur and not cle.startswith(_TECHNIQUES):
+                champs.append(cle)
+    if not champs:
+        if any(":" in l for l in _lignes(texte)):
+            return ("Ce fichier ne contient aucune information cachée (seulement son nom, "
+                    "sa taille, son format).", "Rien à craindre : il peut être publié tel "
+                    "quel.", [])
+        return None
+    trouves = [quoi for quoi, mots in _SENSIBLES
+               if any(any(m in c for m in mots) for c in champs)]
+    l1 = (f"Ce fichier contient {_pluriel(len(champs), 'information cachée', 'informations cachées')} "
+          "(métadonnées).")
+    if any("gps" in quoi.lower() for quoi in trouves):
+        l2 = ("Attention : il révèle le lieu exact où il a été pris. À effacer avant de le "
+              "publier.")
+    elif any("auteur" in quoi for quoi in trouves):
+        l2 = ("Il révèle un nom de personne (Vigie ne l'affiche pas) : utile à un escroc. "
+              "À effacer avant de publier.")
+    elif trouves:
+        l2 = "Rien de très sensible : pas de lieu GPS ni de nom de personne."
+    else:
+        l2 = "Rien de sensible : ce sont des informations techniques (taille, format…)."
+    return l1, l2, [f"Présent : {quoi}" for quoi in trouves]
+
+
+# ---------------------------------------------------------------------------
+# Outils actifs (sur tes propres cibles) : traducteurs existants réutilisés.
+def _par_traducteur(nom, suffixe=".txt", quoi=""):
+    def lire(sortie, cible):
+        from . import audit_actif
+        lignes = _par_fichier(audit_actif.TRADUCTEURS[nom], sortie, suffixe)
+        if not lignes and not (sortie or "").strip():
+            return None
+        return _verdict_niveaux(lignes, quoi)
+    return lire
+
+
+def _nmap(sortie, cible):
+    from . import ports
+    if "<nmaprun" not in (sortie or ""):
+        return None
+    appareils = _par_fichier(ports.lire_nmap, sortie, ".xml")
+    portes = [(a["nom"] or a["ip"], p) for a in appareils for p in a["ports"]]
+    if not appareils:
+        return ("La machine n'a pas répondu.",
+                "Elle est éteinte, ou elle bloque tout : rien de visible depuis Internet.", [])
+    from . import bilan
+    lignes = []
+    for qui, p in portes:
+        _, _, niveau, texte = bilan._porte(qui, p["port"], cible, p["produit"])
+        lignes.append((niveau, texte))
+    if not portes:
+        return ("Aucune porte ouverte sur les 1 000 testées.",
+                "Rien n'est exposé sur Internet : c'est très bien.", [])
+    graves, importants, _ = _graves(lignes)
+    l1 = (f"{_pluriel(len(portes), 'porte ouverte', 'portes ouvertes')} : "
+          + ", ".join(str(p["port"]) for _, p in portes[:10]) + ".")
+    l2 = ("Au moins une est dangereuse ouverte à tout Internet : à fermer en priorité."
+          if graves else "Certaines méritent d'être vérifiées." if importants
+          else "Ce sont des portes normales pour un site (web, e-mail).")
+    return l1, l2, _puces_niveaux(lignes)
+
+
+def _nuclei(sortie, cible):
+    from . import audit_actif
+    lignes = []
+    for res in _jsonl(sortie):
+        info = res.get("info") or {}
+        niveau = audit_actif.GRAVITE.get((info.get("severity") or "unknown").lower(), INFO)
+        lignes.append((niveau, info.get("name") or res.get("template-id") or "point relevé"))
+    if not lignes:
+        return None
+    return _verdict_niveaux(lignes, "failles connues")
+
+
+def _semgrep(sortie, cible):
+    m = re.search(r"(\d+)\s+findings?", _propre(sortie))
+    if not m:
+        return None
+    n = int(m.group(1))
+    return ((f"{_pluriel(n, 'défaut')} de sécurité dans le code." if n
+             else "Aucun défaut de sécurité trouvé dans le code."),
+            ("Chacun est à relire par la personne qui a écrit le code." if n
+             else "Le code passe les règles de base."), [])
+
+
+def _lynis(sortie, cible):
+    texte = _propre(sortie)
+    note = re.search(r"Hardening index\s*:\s*(\d+)", texte)
+    avert = re.search(r"Warnings \((\d+)\)", texte)
+    conseils = re.search(r"Suggestions \((\d+)\)", texte)
+    if not note:
+        return None
+    n = int(note.group(1))
+    return (f"Note de sécurité de cet ordinateur : {n}/100"
+            + (f", {avert.group(1)} alerte(s)" if avert else "")
+            + (f", {conseils.group(1)} conseil(s)" if conseils else "") + ".",
+            "Correct (65 ou plus)." if n >= 65 else "À renforcer (moins de 65) : suivre "
+            "les alertes d'abord.", [])
+
+
+def _sqlmap(sortie, cible):
+    texte = _propre(sortie).lower()
+    if "is vulnerable" in texte or "injectable" in texte and "not" not in texte.split("injectable")[0][-20:]:
+        return ("La page est vulnérable à l'injection SQL.",
+                "Grave : un attaquant peut lire ou modifier la base de données. À corriger "
+                "tout de suite.", [])
+    if "do not appear to be injectable" in texte:
+        return ("Aucune injection SQL trouvée sur cette page.", "Rien à faire sur ce point.",
+                [])
+    if "no parameter(s) found" in texte:
+        return ("La page n'a aucun paramètre à tester.",
+                "Donne-lui une adresse avec « ?id=… » pour un vrai test.", [])
+    return None
+
+
+def _xss(sortie, cible):
+    texte = _propre(sortie)
+    if re.search(r"\[POC\]\[V\]|Vulnerable webpage|Payload:", texte):
+        return ("La page est vulnérable à l'injection de script (XSS).",
+                "Un attaquant peut piéger un lien du site pour voler les sessions des "
+                "visiteurs : à corriger.", [])
+    if re.search(r"No parameters to test|no parameter", texte, re.I):
+        return ("La page n'a aucun paramètre à tester.",
+                "Donne-lui une adresse avec « ?q=… » pour un vrai test.", [])
+    if re.search(r"\[POC\]\[R\]", texte):
+        return ("La page renvoie ce qu'on lui envoie, sans faille confirmée.",
+                "À surveiller, pas d'urgence.", [])
+    if re.search(r"finish|completed|done", texte, re.I):
+        return ("Aucune injection de script (XSS) trouvée.", "Rien à faire sur ce point.",
+                [])
+    return None
+
+
+def _dirsearch(sortie, cible):
+    trouves = []
+    for ligne in _lignes(sortie):
+        m = re.search(r"\b(200|301|302|401|403)\b\s+-\s+\S+\s+-\s+(\S+)", ligne)
+        if m:
+            trouves.append((m.group(1), m.group(2)))
+    if not trouves:
+        return None
+    ouverts = [c for s, c in trouves if s == "200"]
+    return (f"{_pluriel(len(trouves), 'dossier ou fichier caché', 'dossiers ou fichiers cachés')} "
+            f"trouvé(s), dont {len(ouverts)} lisible(s) par tous.",
+            "Vérifier qu'aucun n'est une page d'administration ou une sauvegarde oubliée.",
+            ouverts or [c for _, c in trouves])
+
+
+def _arjun(sortie, cible):
+    texte = _propre(sortie)
+    m = re.search(r"Parameters? found:\s*(.+)", texte, re.I)
+    if m:
+        params = [p.strip() for p in m.group(1).split(",") if p.strip()]
+        return (f"{_pluriel(len(params), 'paramètre caché', 'paramètres cachés')} accepté(s) par la page.",
+                "Ce sont des entrées oubliées : à tester avec un outil de failles.", params)
+    if re.search(r"No parameters were discovered", texte, re.I):
+        return ("Aucun paramètre caché trouvé.", "Rien à faire sur ce point.", [])
+    return None
+
+
+def _cewl(sortie, cible):
+    mots = [l for l in _lignes(sortie) if re.fullmatch(r"[\wÀ-ÿ'-]{3,}", l)]
+    if not mots:
+        return None
+    return (f"Liste de {_pluriel(len(mots), 'mot')} construite à partir du site.",
+            "Elle sert à vérifier que les mots de passe de l'entreprise ne sont pas tirés "
+            "de son propre site.", mots[:MAX_PUCES])
+
+
+def _clamav(sortie, cible):
+    m = re.search(r"Infected files:\s*(\d+)", _propre(sortie))
+    if not m:
+        return None
+    n = int(m.group(1))
+    vus = re.search(r"Scanned files:\s*(\d+)", _propre(sortie))
+    return ((f"{_pluriel(n, 'fichier infecté', 'fichiers infectés')}" if n else
+             "Aucun virus trouvé")
+            + (f" sur {vus.group(1)} fichiers analysés." if vus else "."),
+            "À isoler et supprimer tout de suite." if n else "Rien à faire.",
+            [l.split(":")[0] for l in _lignes(sortie) if l.endswith("FOUND")])
+
+
+def _fls(sortie, cible):
+    lignes = [l for l in _lignes(sortie) if re.match(r"^[+ ]*[rd-]/[rd-]", l)]
+    if not lignes:
+        return None
+    effaces = sum(1 for l in lignes if "*" in l.split(":")[0])
+    return (f"{_pluriel(len(lignes), 'fichier')} dans cette image de disque, dont "
+            f"{effaces} effacé(s) mais encore récupérable(s).",
+            "Utile pour une enquête après incident : le détail est dans « Détail technique ».",
+            [])
+
+
+def _wapiti(sortie, cible):
+    texte = _propre(sortie)
+    rapport = re.search(r"report has been generated", texte, re.I)
+    failles = re.findall(r"^(?:---\s*)?([A-Z][\w ]+?) in\s", texte, re.M)
+    if failles:
+        return (f"{_pluriel(len(failles), 'faille web possible', 'failles web possibles')} "
+                "trouvée(s).", "À vérifier et corriger, en commençant par les injections.",
+                sorted(set(failles))[:MAX_PUCES])
+    if rapport:
+        return ("Aucune faille web trouvée par Wapiti.", "Rien à faire sur ce point.", [])
+    return None
+
+
+# nom de l'outil (minuscules) -> lecture
+LECTURES = {
+    "checkdmarc": _checkdmarc, "dnstwist": _dnstwist, "dnsrecon": _dnsrecon,
+    "dnsx": _dnsx, "subfinder": _sous_domaines, "owasp amass": _sous_domaines,
+    "gau": _gau, "katana": _katana_ou_liste, "httpx": _httpx,
+    "theharvester": _theharvester, "metagoofil": _metagoofil, "sslyze": _sslyze,
+    "whatweb": _whatweb, "lighthouse": _lighthouse, "pa11y": _pa11y,
+    "linkchecker": _linkchecker, "gowitness": _gowitness, "wpprobe": _wpprobe,
+    "sherlock": _profils, "maigret": _profils, "social analyzer": _profils,
+    "user-scanner": _profils, "holehe": _holehe, "phoneinfoga": _phoneinfoga,
+    "instaloader": _instaloader, "exiftool": _metadonnees, "exiv2": _metadonnees,
+    "nmap": _nmap, "nuclei": _nuclei,
+    "naabu": _par_traducteur("naabu", ".json", "portes ouvertes"),
+    "nikto": _par_traducteur("nikto", ".txt", "serveur web"),
+    "tlsx": _par_traducteur("tlsx", ".json", "certificat"),
+    "sslscan": _par_traducteur("sslscan", ".xml", "chiffrement"),
+    "semgrep": _semgrep, "lynis": _lynis, "sqlmap": _sqlmap, "xsstrike": _xss,
+    "dalfox": _xss, "dirsearch": _dirsearch, "arjun": _arjun, "cewl": _cewl,
+    "clamav": _clamav, "the sleuth kit": _fls, "wapiti": _wapiti,
+}
+# Katana : le traducteur d'audit_actif donne déjà « N pages, M avec formulaire ».
+LECTURES["katana"] = lambda s, c: (_par_traducteur("katana", ".json", "pages du site")(s, c)
+                                   if any(True for _ in _jsonl(s)) else _katana_ou_liste(s, c))
+
+
+# Ce que veut dire « l'outil n'a rien trouvé », outil par outil (Anass, 30/11/2026 :
+# « gau a tourné jusqu'au bout mais n'a rien trouvé… c'est normal ? »).
+RIEN = {
+    "gau": "Aucune ancienne page de ce site n'est gardée dans les archives d'Internet "
+           "(Wayback Machine, Common Crawl…). C'est normal pour un site récent ou peu "
+           "visité : ce n'est pas un problème.",
+    "subfinder": "Aucun sous-domaine public connu : c'est plutôt bon signe (moins de "
+                 "portes d'entrée).",
+    "owasp amass": "Aucun sous-domaine public connu : c'est plutôt bon signe.",
+    "dnstwist": "Aucun domaine ressemblant n'est enregistré : personne ne semble imiter "
+                "ce nom pour l'instant.",
+    "httpx": "Le site ne répond pas à cette adresse (éteint, ou bloque les robots). "
+             "Vérifie l'adresse dans un navigateur.",
+    "dnsx": "Aucun nom de ce domaine ne répond : vérifie l'orthographe du domaine.",
+    "sherlock": "Ce pseudo n'a été trouvé sur aucun des sites vérifiés.",
+    "maigret": "Ce pseudo n'a été trouvé sur aucun des sites vérifiés.",
+    "social analyzer": "Ce pseudo n'a été trouvé sur aucun réseau social vérifié.",
+    "user-scanner": "Ce pseudo n'est pris sur aucun des sites vérifiés.",
+    "holehe": "Cette adresse n'a servi à créer aucun compte sur les sites vérifiés.",
+    "metagoofil": "Aucun document public (PDF, Word, Excel) trouvé sur ce domaine : "
+                  "rien qui puisse trahir des informations cachées.",
+    "theharvester": "Aucune adresse e-mail ni sous-domaine public trouvé : c'est plutôt "
+                    "bon signe.",
+    "katana": "Aucune page trouvée : le site bloque peut-être les robots.",
+    "nuclei": "Aucune faille connue (moyenne, haute ou critique) trouvée : c'est bon signe.",
+    "naabu": "Aucune porte ouverte trouvée sur les 1 000 testées.",
+    "dirsearch": "Aucun dossier ou fichier caché trouvé : c'est bon signe.",
+    "exiftool": "Ce fichier ne contient aucune information cachée.",
+    "exiv2": "Cette photo ne contient aucune information cachée (pas de date, d'appareil "
+             "ni de lieu GPS).",
+    "cewl": "Aucun mot n'a pu être tiré du site (page vide ou protégée).",
+    "clamav": "Aucun virus trouvé.",
+    "wpprobe": "Aucune extension WordPress reconnue (le site n'est peut-être pas un "
+               "WordPress).",
+}
+
+
+def rien(nom):
+    """La phrase qui dit ce que veut dire « rien trouvé » pour cet outil, ou ""."""
+    return RIEN.get((nom or "").strip().lower(), "")
+
+
+def resumer(nom, sortie, cible=""):
+    """La lecture simple d'une sortie (texte : 2 lignes + puces), jamais de code brut."""
+    lignes = _lignes(sortie)
+    if not lignes:
+        return rien(nom) or "L'outil n'a rien renvoyé sur cette cible."
+    lecture = LECTURES.get((nom or "").strip().lower())
+    resultat = None
+    if lecture:
+        try:
+            resultat = lecture(sortie, (cible or "").strip().lower())
+        except Exception:
+            resultat = None
+    if not resultat:
+        return (f"L'outil a écrit {_pluriel(len(lignes), 'ligne')} de résultat. Vigie ne "
+                "sait pas encore les lire en français.\nTout est dans « Détail technique », "
+                "juste en dessous.")
+    l1, l2, puces = (list(resultat) + [[]])[:3]
+    texte = f"{l1}\n{l2}"
+    puces = [p for p in (puces or []) if p]
+    if puces:
+        texte += "\n" + "\n".join("• " + p for p in puces[:MAX_PUCES])
+        if len(puces) > MAX_PUCES:
+            texte += f"\n… et {len(puces) - MAX_PUCES} autres (détail technique)."
+    return texte
+
+
+def en_html(texte):
+    """La lecture en HTML : phrases en paragraphes, puces en liste (pas de bloc de code)."""
+    import html
+    morceaux, puces = [], []
+    for ligne in (texte or "").splitlines():
+        if ligne.startswith("• "):
+            puces.append(f"<li>{html.escape(ligne[2:])}</li>")
+            continue
+        if puces:
+            morceaux.append("<ul>" + "".join(puces) + "</ul>")
+            puces = []
+        if ligne.strip():
+            morceaux.append(f"<p>{html.escape(ligne)}</p>")
+    if puces:
+        morceaux.append("<ul>" + "".join(puces) + "</ul>")
+    return "<div class='lecture'>" + "".join(morceaux) + "</div>"

@@ -50,8 +50,11 @@ def ligne_lancement(nom, cible):
     # 2. Déclaration côté outils manuels (actifs).
     for nom_decl, decl in manuel.OUTILS.items():
         if nom_decl.lower() == cle.lower():
+            # « https://{cible} » (Nikto, Katana) : la case peut déjà contenir une adresse
+            # complète -> on ne garde que le nom, sinon « https://https://… ».
             return (decl["outil"],
-                    [a.replace("{cible}", cible) for a in decl["arguments"]], True)
+                    [a.replace("://{cible}", "://" + hote(cible)).replace("{cible}", cible)
+                     for a in decl["arguments"]], True)
     # 3. Ligne écrite dans la fiche en clair (fiches_outils.py), quand celle du
     #    catalogue est fausse ou absente.
     ligne_fiche = fiches_outils.fiche(cle).get("ligne")
@@ -184,22 +187,14 @@ def hote(cible):
     return texte.strip(".")
 
 
-def _traduire(nom, sortie):
-    """Un résumé en français si un traducteur existe pour cet outil, sinon None.
+def _traduire(nom, sortie, cible=""):
+    """La lecture simple en français (2 lignes + puces) d'une sortie d'outil.
 
-    Les traducteurs fins (ports.py, audit_actif.py) lisent un FICHIER ; ici on a la
-    sortie en mémoire. On se contente d'un résumé court et lisible pour les outils
-    sans module dédié : le détail reste dans la sortie brute, consultable.
+    Les lectures outil par outil sont dans lectures.py ; la sortie brute reste dans
+    « Détail technique ». Jamais de lignes de code recopiées ici (Anass, 30/11/2026).
     """
-    lignes = [l for l in (sortie or "").splitlines() if l.strip()]
-    if not lignes:
-        return "L'outil n'a rien renvoyé sur cette cible."
-    apercu = lignes[: 12]
-    reste = len(lignes) - len(apercu)
-    texte = "\n".join(apercu)
-    if reste > 0:
-        texte += f"\n… (+{reste} autres lignes dans la sortie brute)"
-    return texte
+    from . import lectures
+    return lectures.resumer(info(nom)["nom"] if info(nom) else nom, sortie, cible)
 
 
 def fiche_claire(nom):
@@ -309,7 +304,7 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None):
                                                compte.get("secondes"),
                                                partiel=bool(compte.get("depasse")))
     else:
-        compte["traduction"] = _traduire(nom, compte.get("sortie", ""))
+        compte["traduction"] = _traduire(nom, compte.get("sortie", ""), prepa["cible"])
     compte["explication"] = remarques + expliquer(vrai_nom, compte)
     return compte
 
@@ -359,8 +354,11 @@ def expliquer(nom, compte):
                            "pas, c'est elle qui est à corriger, pas ta cible.")
         return phrases
     if not (compte.get("sortie") or "").strip():
-        phrases.append(f"{nom} a tourné jusqu'au bout mais n'a rien trouvé ni rien écrit. "
-                       "Souvent, ça veut dire qu'il n'y a rien de public sur cette cible.")
+        from . import lectures
+        sens = lectures.rien(nom)
+        phrases.append(f"{nom} a tourné jusqu'au bout sans rien trouver. "
+                       + (sens or "Souvent, ça veut dire qu'il n'y a rien de public sur "
+                          "cette cible."))
         phrases += erreurs.expliquer(sortie)
         return phrases
     phrases.append(f"{nom} a bien tourné ({duree(compte.get('secondes', 0)) or '0 s'}). "

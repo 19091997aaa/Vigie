@@ -33,6 +33,7 @@ CSS = """
 .sur-place { display: inline; }
 .sur-place summary { display: inline; list-style: none; }
 .sur-place summary::-webkit-details-marker { display: none; }
+.sur-place[open] { display: block; }
 .sur-place[open] form { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
 .sur-place input { flex: 1 1 140px; min-width: 0; padding: 6px 8px; font-size: 14px; }
 .sur-place button { padding: 6px 12px; font-size: 14px; }
@@ -58,6 +59,13 @@ CSS = """
 .explication p, .reussi p { margin: 4px 0; }
 .aide-outil { font-size: 14px; color: #3c4656; margin: -4px 0 10px; min-height: 1.4em; }
 details.brut summary { cursor: pointer; font-weight: 700; margin: 12px 0 6px; }
+details.brut pre { white-space: pre-wrap; word-break: break-word; }
+.lecture { padding: 12px 16px; border-radius: 10px; background: #f4f6fa;
+  margin: 4px 0 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.lecture p { margin: 4px 0; }
+.lecture p:first-child { font-weight: 700; }
+.lecture ul { margin: 6px 0 2px; padding-left: 20px; }
+.role-outil { font-size: 14px; color: #3c4656; margin: 4px 0 8px; }
 .avancement { padding: 14px 16px; border-radius: 10px; background: #eef3fa;
   border-left: 4px solid #1c4e8a; margin: 4px 0 14px; line-height: 1.5; }
 .avancement p { margin: 4px 0; }
@@ -214,17 +222,19 @@ def _lancer_sur_place(o, classe):
     f = fiches_outils.fiche(nom, o)
     attendu = fiches_outils.CIBLES.get(f.get("cible"))
     cache = f"<input type='hidden' name='nom' value='{e(nom)}'>"
+    role = f"<p class='role-outil'>{e(aide(o))}</p>"
     if f.get("cible") == "aucune":
-        return (f"<form class='ouvrir-direct' method='post' action='/outil/lancer'>{cache}"
-                f"<input type='hidden' name='cible' value=''><button type='submit' "
-                f"class='nom-outil' title='Lancer {e(nom, quote=True)}'>{e(nom)}</button>"
-                f"</form>")
+        return (f"<details class='sur-place'><summary class='nom-outil' title='Lancer "
+                f"{e(nom, quote=True)}'>{e(nom)}</summary>{role}"
+                f"<form method='post' action='/outil/lancer'>{cache}"
+                f"<input type='hidden' name='cible' value=''>"
+                f"<button type='submit'>Lancer</button></form></details>")
     exemple = attendu[1] if attendu else "exemple.fr"
     quoi = attendu[0] if attendu else "la cible"
     garde = ("<span class='sur-place-note'>Seulement sur tes propres cibles.</span>"
              if classe == "m-auto" else "")
     return (f"<details class='sur-place'><summary class='nom-outil' title='Lancer "
-            f"{e(nom, quote=True)}'>{e(nom)}</summary>"
+            f"{e(nom, quote=True)}'>{e(nom)}</summary>{role}"
             f"<form method='post' action='/outil/lancer'>{cache}"
             f"<input name='cible' required placeholder='{e(exemple, quote=True)}' "
             f"aria-label='{e(quoi, quote=True)}' title='{e(quoi, quote=True)}'>"
@@ -243,15 +253,25 @@ def _nom_cliquable(o, classe, etats):
     nom = o["nom"]
     if classe in ("m-pret", "m-auto"):
         return _lancer_sur_place(o, classe)
+    # Anass, 30/11/2026 : « quand je clique sur l'outil, savoir à quoi il sert, pour
+    # tous les outils ». Le clic déplie d'abord la phrase, puis l'action possible.
+    def deplier(action):
+        return (f"<details class='sur-place'><summary class='nom-outil' title='À quoi "
+                f"sert {e(nom, quote=True)} ?'>{e(nom)}</summary>"
+                f"<p class='role-outil'>{e(aide(o))}</p>{action}</details>")
     if classe == "m-ouvrir":
         if etats.get(nom) and not graphiques.demande_engagement(nom):
-            return (f"<form class='ouvrir-direct' method='post' action='/ouvrir/lancer' "
-                    f"target='_blank'><input type='hidden' name='nom' value='{e(nom)}'>"
-                    f"<button type='submit' class='nom-outil' title='Ouvrir "
-                    f"{e(nom, quote=True)} (sa propre interface)'>{e(nom)}</button></form>")
-        return (f"<a class='nom-outil' href='/ouvrir?outil={urllib.parse.quote(nom)}' "
-                f"title='Voir {e(nom, quote=True)} dans « Ouvrir un outil »'>{e(nom)}</a>")
-    return e(nom)
+            return deplier(
+                f"<form class='ouvrir-direct' method='post' action='/ouvrir/lancer' "
+                f"target='_blank'><input type='hidden' name='nom' value='{e(nom)}'>"
+                f"<button type='submit' title='Ouvrir {e(nom, quote=True)} (sa propre "
+                f"interface)'>Ouvrir</button></form>")
+        return deplier(f"<a href='/ouvrir?outil={urllib.parse.quote(nom)}'>Voir dans "
+                       "« Ouvrir un outil »</a>")
+    if classe == "m-payant":
+        return deplier("<p class='role-outil'>Payant : Vigie ne l'installe pas et ne le "
+                       "lance pas.</p>")
+    return deplier("<p class='role-outil'>Vigie ne le lance pas d'ici.</p>")
 
 
 def brancher(corps):
@@ -500,7 +520,10 @@ def page_resultat(ident):
         morceaux.append(f"<div class='{classe}'>{intro}"
                         + "".join(f"<p>{e(p)}</p>" for p in phrases) + "</div>")
     if etat.get("resultat"):
-        morceaux.append(f"<h2>Résumé</h2><pre>{e(etat['resultat'])}</pre>")
+        # Lecture simple (lectures.py) : des phrases, pas un bloc de code. SpiderFoot et
+        # ZAP gardent leur propre résumé (plusieurs lignes) : même rendu, retour à la ligne.
+        from . import lectures
+        morceaux.append("<h2>Ce que ça veut dire</h2>" + lectures.en_html(etat["resultat"]))
     if etat.get("brut") or etat.get("commande"):
         detail = ""
         if etat.get("commande"):
