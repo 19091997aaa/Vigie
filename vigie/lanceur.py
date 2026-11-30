@@ -15,6 +15,10 @@ import shutil
 import subprocess
 import time
 
+from .modules.adresses import SOURCES as _SOURCES_HARVESTER, INTERDITES as _INTERDITES
+
+assert not set(_SOURCES_HARVESTER) & set(_INTERDITES)  # aucune source de fuite
+
 # Une ligne par outil. « facettes » dit à quelle question l'outil répond.
 # Ces lignes sont des déclarations à vérifier : le premier lancement les valide.
 LANCEMENTS = {
@@ -34,9 +38,16 @@ LANCEMENTS = {
     "dnstwist":    {"commande": "dnstwist", "arguments": ["--format", "json", "--registered",
                                                           "{cible}"],
                     "facettes": ["domaines"]},
-    "theHarvester": {"commande": "theHarvester", "arguments": ["-d", "{cible}", "-b", "duckduckgo"],
+    # Mêmes sources publiques que le module adresses (aucune source de fuite) : avec
+    # duckduckgo seul, theHarvester finissait en 1 s sans rien (Anass, 30/11/2026).
+    "theHarvester": {"commande": "theHarvester", "arguments": ["-d", "{cible}", "-l", "200",
+                                                             "-b", ",".join(_SOURCES_HARVESTER)],
                      "facettes": ["mails", "domaines"]},
-    "httpx":       {"commande": "httpx", "arguments": ["-silent", "-u", "{cible}"],
+    # -json + titre/serveur/logiciels : avec -silent seul, httpx ne rendait que l'adresse.
+    "httpx":       {"commande": "httpx", "arguments": ["-silent", "-json", "-no-color", "-title",
+                                                     "-tech-detect", "-status-code",
+                                                     "-web-server", "-follow-redirects",
+                                                     "-u", "{cible}"],
                     "facettes": ["urls"]},
     "whatweb":     {"commande": "whatweb", "arguments": ["--no-errors", "{cible}"],
                     "facettes": ["urls"]},
