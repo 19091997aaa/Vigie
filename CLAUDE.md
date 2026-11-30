@@ -470,6 +470,23 @@ connexion, paramètres. **Nuclei** n'écrit rien tant qu'il ne trouve rien et é
 `avancement`), et coupé sans sortie = `lectures.SILENCIEUX` (aucune faille vue, incomplet,
 « il en était à N % »).
 
+**Collecte manuelle (30/11/2026)** : demande d'Anass, onglet « Collecte manuelle »
+(`/collecte`, `vigie/collecte.py` + `vigie/interface_collecte.py`). Il colle la sortie d'un
+outil lancé **hors de Vigie** (texte, JSON, fichier choisi, capture d'écran collée), un bloc
+à la fois, avec titre et outil (vide = Vigie devine : Nmap, ZAP, SpiderFoot, Nuclei,
+Lighthouse, dnstwist, checkdmarc). Chaque bloc = un lancement du bilan (`depuis` =
+« Collecte manuelle », donc visible aussi dans « Bilan d'une cible »). Lecture : outil connu →
+`bilan.LECTEURS` / `lectures.LECTURES` / `spiderfoot.resumer` / ZAP ; inconnu (ARTEX,
+Unlighthouse…) → `collecte.resume_simple` (sous-domaines, pages, IP, CVE, lignes
+« critical/high », jamais la ligne brute) ; une CVE citée par un outil inconnu = constat
+« à vérifier » (`bilan._cves`). Export CSV/JSON de l'interface SpiderFoot converti
+(`collecte.normaliser`, faux positifs écartés). « Générer le rapport » = `bilan.regrouper`
++ `bilan.constats` + `collecte.constats_lectures` (clés des lectures → onglet Conséquences)
+→ rapport habituel `rapports/<cible>_collecte_<date>` + annexe « Les sorties d'outils
+réunies » (lecture + captures) + PDF si Chrome. Outil actif collé = garde
+`collecte.GARDE_ACTIF` : jamais une autorisation signée (case C cachée), jamais en diag
+gratuit. `/rapport/<nom>/rapport-executif.html` et les PDF sont servis par l'interface.
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section
