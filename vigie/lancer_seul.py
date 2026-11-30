@@ -352,9 +352,15 @@ def expliquer(nom, compte):
     if compte.get("code"):
         phrases.append(f"{nom} s'est arrêté en erreur.")
         connues = erreurs.expliquer(sortie)
-        phrases += connues or ["Vigie ne reconnaît pas encore ce message d'erreur : il est "
-                               "en anglais dans le détail technique ci-dessous. "
-                               "Montre-le à Claude pour qu'il l'ajoute."]
+        if connues:
+            phrases += connues
+        else:
+            cle = erreurs.message_cle(sortie)
+            phrases.append("Vigie ne connaît pas encore ce message d'erreur, donc il ne peut "
+                           "pas te dire la cause à coup sûr."
+                           + (f" Le message de l'outil (en anglais) est : « {cle} »." if cle
+                              else "")
+                           + " Montre-le à Claude pour qu'il l'ajoute à Vigie.")
         if not compte.get("verifiee"):
             phrases.append("Attention : la ligne de lancement de cet outil a été devinée par "
                            "Vigie dans sa documentation. Si l'outil dit qu'il ne comprend "

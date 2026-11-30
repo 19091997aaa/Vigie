@@ -406,7 +406,15 @@ def _metagoofil(sortie, cible):
     docs = [u for u in _urls(sortie)
             if re.search(r"\.(pdf|docx?|xlsx?|pptx?)(\?|$)", u, re.I)]
     if not docs:
-        return None
+        # « [*] Results: 0 .pdf files found » : la recherche a bien eu lieu, mais Google
+        # bloque souvent les recherches automatiques -> 0 ne prouve pas qu'il n'y a rien.
+        types = re.findall(r"Results: 0 \.(\w+) files found", _propre(sortie))
+        if not types:
+            return None
+        return (f"Google n'a renvoyé aucun document public ({', '.join(types)}) pour "
+                f"{cible}.", "Attention : Google freine souvent ce genre de recherche "
+                "automatique, donc « aucun » n'est pas une preuve. Pour vérifier à la main, "
+                f"tape dans Google : site:{cible} filetype:pdf", [])
     return (f"{_pluriel(len(docs), 'document public', 'documents publics')} (PDF, Word, Excel) "
             f"{'sont téléchargeables' if len(docs) > 1 else 'est téléchargeable'} sur {cible}.",
             "Leurs informations cachées (auteur, logiciel) peuvent renseigner un attaquant : "
