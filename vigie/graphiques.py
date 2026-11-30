@@ -102,6 +102,25 @@ CLE_IA = (
     'export "$var=$cle"; echo "Clé prise pour cette fois (elle n\'est pas enregistrée)."; '
     'echo; fi; ')
 
+# PentestGPT prend Claude Opus par défaut dès qu'une clé Anthropic est là : trop cher
+# (Anass, 30/11/2026). Avec une clé Anthropic, Vigie lui impose Sonnet pour réfléchir et
+# rédiger, Haiku pour résumer les sorties. PentestGPT refuse un nom de modèle qu'il ne
+# connaît pas : Vigie lit sa liste (--list-models) et prend le Sonnet le plus récent
+# qu'il accepte. Rien n'est forcé si l'outil n'a pas ces options (ancienne version).
+SONNETS_PENTESTGPT = ("claude-sonnet-5-5", "claude-sonnet-4-6")
+HAIKU_PENTESTGPT = "claude-haiku-4-5"
+MODELES_PENTESTGPT = (
+    'modeles=(); if [ -n "$ANTHROPIC_API_KEY" ]; then '
+    'liste=$({cmd} --list-models </dev/null 2>/dev/null); '
+    'for m in ' + " ".join(SONNETS_PENTESTGPT) + '; do '
+    'if grep -q -- "$m" <<<"$liste"; then '
+    'modeles=(--reasoning-model "$m" --generation-model "$m"); break; fi; done; '
+    'if [ ${#modeles[@]} -gt 0 ] && grep -q -- ' + HAIKU_PENTESTGPT + ' <<<"$liste"; then '
+    'modeles+=(--parsing-model ' + HAIKU_PENTESTGPT + '); fi; '
+    'if [ ${#modeles[@]} -gt 0 ]; then echo "IA réglée par Vigie : Claude ${modeles[1]#claude-} '
+    'pour réfléchir, Haiku pour résumer (moins cher qu\'Opus)."; echo; fi; fi; '
+    '{cmd} "${modeles[@]}"')
+
 # Clé = nom exact du registre (docs_outils.json). Un test vérifie que chaque clé existe.
 INTERFACES = {
     # --- Logiciels à fenêtres ------------------------------------------------
@@ -202,10 +221,11 @@ INTERFACES = {
                              "SOURCE de l'appli testée : seulement TON appli."),
     # PentestGPT s'arrêtait en anglais « No LLM provider is configured » (28/11/2026) :
     # le terminal demande d'abord, en français, quel fournisseur et quelle clé.
-    "PentestGPT": _console(["pentestgpt"], ia=True,
+    # Les versions récentes ne s'appellent plus que « pentestgpt-legacy ».
+    "PentestGPT": _console(["pentestgpt"], ["pentestgpt-legacy"], ia=True,
                            intro="PentestGPT : assistant d'IA pour les tests d'intrusion. "
                                  "Il lui faut une clé d'IA (payante, chez le fournisseur).",
-                           script=CLE_IA + "{cmd}",
+                           script=CLE_IA + MODELES_PENTESTGPT,
                            note="Il lui faut une clé d'IA : le terminal te la demande au "
                                 "démarrage (elle n'est pas enregistrée). Seulement sur TES "
                                 "cibles."),

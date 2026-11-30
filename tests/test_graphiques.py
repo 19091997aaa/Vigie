@@ -330,13 +330,50 @@ class OutilsDockerEtJetons(unittest.TestCase):
         script = fiche["script"].replace("{cmd}", "/b/pentestgpt")
         self.assertIn("ANTHROPIC_API_KEY", script)
         self.assertIn("Colle ta clé d'IA", script)
-        self.assertTrue(script.endswith("/b/pentestgpt"))
+        self.assertTrue(script.endswith('/b/pentestgpt "${modeles[@]}"'))
         import subprocess
         # Syntaxe bash correcte ; avec une clé déjà là, aucune question n'est posée.
         fini = subprocess.run(["bash", "-c", fiche["script"].replace("{cmd}", "echo parti")],
                               env={"PATH": os.environ["PATH"], "OPENAI_API_KEY": "x"},
                               capture_output=True, text=True, timeout=10)
         self.assertEqual(fini.stdout.strip(), "parti")
+
+    def _pentestgpt_factice(self, modeles):
+        """Un faux PentestGPT : --list-models affiche `modeles`, sinon il répète ses options."""
+        dossier = tempfile.mkdtemp()
+        faux = os.path.join(dossier, "pentestgpt")
+        with open(faux, "w") as f:
+            f.write('#!/bin/bash\nif [ "$1" = --list-models ]; then printf "%s\\n" '
+                    + " ".join(modeles) + '; exit 0; fi\necho "ARGS:$*"\n')
+        os.chmod(faux, 0o755)
+        return faux
+
+    def _lancer_pentestgpt(self, faux, **cles):
+        import subprocess
+        script = graphiques.INTERFACES["PentestGPT"]["script"].replace("{cmd}", faux)
+        fini = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
+                              env=dict({"PATH": os.environ["PATH"]}, **cles), timeout=10)
+        return [l for l in fini.stdout.splitlines() if l.startswith("ARGS:")][0]
+
+    def test_pentestgpt_sonnet_par_defaut_avec_cle_anthropic(self):
+        # Opus trop cher (30/11/2026) : Sonnet pour réfléchir/rédiger, Haiku pour résumer.
+        faux = self._pentestgpt_factice(["claude-opus-4-8", "claude-sonnet-4-6",
+                                         "claude-haiku-4-5-20251001"])
+        self.assertEqual(self._lancer_pentestgpt(faux, ANTHROPIC_API_KEY="x"),
+                         "ARGS:--reasoning-model claude-sonnet-4-6 --generation-model "
+                         "claude-sonnet-4-6 --parsing-model claude-haiku-4-5")
+
+    def test_pentestgpt_prend_sonnet_5_5_des_qu_il_le_connait(self):
+        faux = self._pentestgpt_factice(["claude-opus-4-8", "claude-sonnet-5-5",
+                                         "claude-sonnet-4-6", "claude-haiku-4-5-20251001"])
+        self.assertIn("--reasoning-model claude-sonnet-5-5 --generation-model "
+                      "claude-sonnet-5-5", self._lancer_pentestgpt(faux, ANTHROPIC_API_KEY="x"))
+
+    def test_pentestgpt_rien_force_sans_cle_anthropic_ni_ancienne_version(self):
+        faux = self._pentestgpt_factice(["gpt-5.5", "claude-sonnet-4-6"])
+        self.assertEqual(self._lancer_pentestgpt(faux, OPENAI_API_KEY="x"), "ARGS:")
+        ancien = self._pentestgpt_factice([])          # pas de --list-models
+        self.assertEqual(self._lancer_pentestgpt(ancien, ANTHROPIC_API_KEY="x"), "ARGS:")
 
 
 class CleIA(unittest.TestCase):
