@@ -401,12 +401,6 @@ def _katana_ou_liste(sortie, cible):
             "qu'un attaquant essaierait en premier.", _classer_urls(urls))
 
 
-_CODES_HTTP = {200: "la page s'affiche normalement", 301: "redirige vers une autre adresse",
-               302: "redirige vers une autre adresse", 401: "demande un mot de passe",
-               403: "accès refusé", 404: "page introuvable", 500: "le serveur est en panne",
-               503: "le service est indisponible"}
-
-
 def _httpx(sortie, cible):
     """httpx ouvre le site comme un navigateur et note ce qu'il voit (réponse, titre,
     serveur, logiciels). Sortie JSON (-json) ; repli sur l'ancienne sortie (adresse seule)."""
