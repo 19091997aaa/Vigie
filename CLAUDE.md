@@ -369,6 +369,17 @@ et SpiderFoot) ; pages tirées des alertes ZAP (cible seulement). Portes lues **
 d'Internet** (`bilan.PORTS_INTERNET` : 443 = le site, 3306 = grave) sauf adresse privée (VM).
 Un nouvel outil à fusionner = un lecteur dans `bilan.LECTEURS` qui réutilise ces clés.
 
+**Docker sur le grand disque (30/11/2026)** : l'image d'ARTEX remplissait le disque système
+de la VM (40 Go) jusqu'à 0 octet. `deplacer-docker.command` (double-clic ou `bash`, `--auto`
+sans question) range Docker sur le disque des outils (`/opt/vigie-outils/docker`, réglage
+`data-root` de `/etc/docker/daemon.json`) ; si les images sont chez le containerd du système
+(Docker 29+, « containerd image store »), `root` de `/etc/containerd/config.toml` va dans
+`/opt/vigie-outils/containerd`. Copie rsync, vérification (dossier vu par `docker info`,
+autant d'images et de volumes), **retour arrière automatique** si ça rate, et seulement
+alors l'ancien dossier est vidé. Le disque est ajouté à `/etc/fstab` (UUID, `nofail`) s'il
+n'y est pas, et Docker attend son montage (`RequiresMountsFor`). L'installeur Linux l'appelle
+quand on lui donne le dossier du disque dédié.
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section
