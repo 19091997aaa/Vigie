@@ -22,7 +22,10 @@ LANCEMENTS = {
                     "facettes": ["domaines"]},
     "amass":       {"commande": "amass", "arguments": ["enum", "-passive", "-d", "{cible}"],
                     "facettes": ["domaines"]},
-    "dnsx":        {"commande": "dnsx", "arguments": ["-silent", "-d", "{cible}", "-recon"],
+    # dnsx -d exige une liste de mots (« missing wordlist », VM 30/11/2026) : Vigie lui
+    # donne un fichier avec le domaine et ses noms courants (www, mail…), voir arguments().
+    "dnsx":        {"commande": "dnsx", "arguments": ["-silent", "-recon", "-resp", "-l",
+                                                      "{liste_cible}"],
                     "facettes": ["domaines", "ip"]},
     "assetfinder": {"commande": "assetfinder", "arguments": ["--subs-only", "{cible}"],
                     "facettes": ["domaines"]},
@@ -38,6 +41,25 @@ LANCEMENTS = {
     "whatweb":     {"commande": "whatweb", "arguments": ["--no-errors", "{cible}"],
                     "facettes": ["urls"]},
 }
+
+
+# Les noms courants d'un domaine, vérifiés par dnsx (simple lecture du DNS public).
+NOMS_COURANTS = ("www", "mail", "webmail", "smtp", "imap", "autodiscover", "ftp", "vpn",
+                 "remote", "intranet", "extranet", "admin", "portail", "blog", "shop", "cloud")
+
+
+def arguments(liste, cible):
+    """Les arguments d'une déclaration pour cette cible : {cible} = la cible,
+    {liste_cible} = un fichier (créé ici) avec la cible et ses noms courants."""
+    fichier = None
+    if any("{liste_cible}" in a for a in liste):
+        import re
+        import tempfile
+        nom = re.sub(r"[^a-z0-9.-]", "_", (cible or "").lower())[:100] or "cible"
+        fichier = os.path.join(tempfile.gettempdir(), f"vigie-noms-{nom}.txt")
+        with open(fichier, "w", encoding="utf-8") as f:
+            f.write("\n".join([cible] + [f"{n}.{cible}" for n in NOMS_COURANTS]) + "\n")
+    return [a.replace("{liste_cible}", fichier or "").replace("{cible}", cible) for a in liste]
 
 
 def pour_facette(facette):
@@ -58,10 +80,10 @@ def lancer_un(nom, cible, delai=300):
     chemin = shutil.which(ligne["commande"])
     if not chemin:
         return {"outil": nom, "lance": False, "raison": "pas installé", "secondes": 0, "sortie": ""}
-    arguments = [a.replace("{cible}", cible) for a in ligne["arguments"]]
+    args = arguments(ligne["arguments"], cible)
     depart = time.monotonic()
     try:
-        fini = subprocess.run([chemin] + arguments, capture_output=True, text=True,
+        fini = subprocess.run([chemin] + args, capture_output=True, text=True,
                               timeout=delai, errors="replace")
     except subprocess.TimeoutExpired:
         return {"outil": nom, "lance": False, "raison": f"dépassement de {delai} s",

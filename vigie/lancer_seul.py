@@ -45,8 +45,7 @@ def ligne_lancement(nom, cible):
     # 1. Déclaration éprouvée côté lancement en série.
     for nom_decl, decl in lanceur.LANCEMENTS.items():
         if nom_decl.lower() == cle.lower():
-            return (decl["commande"],
-                    [a.replace("{cible}", cible) for a in decl["arguments"]], True)
+            return (decl["commande"], lanceur.arguments(decl["arguments"], cible), True)
     # 2. Déclaration côté outils manuels (actifs).
     for nom_decl, decl in manuel.OUTILS.items():
         if nom_decl.lower() == cle.lower():
