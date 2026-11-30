@@ -778,6 +778,25 @@ class Lanceur(unittest.TestCase):
             del lanceur.LANCEMENTS["echo-essai"]
 
 
+class DockerGrandDisque(unittest.TestCase):
+    """30/11/2026 : l'image d'ARTEX remplissait le disque système. Le script qui déplace
+    Docker sur le grand disque doit être valide, et l'installeur doit l'appeler."""
+    ICI = os.path.join(os.path.dirname(__file__), "..")
+
+    def test_script_valide_et_appele_par_l_installeur(self):
+        script = os.path.join(self.ICI, "deplacer-docker.command")
+        self.assertEqual(subprocess.run(["bash", "-n", script]).returncode, 0)
+        texte = open(script, encoding="utf-8").read()
+        # Jamais d'effacement avant la vérification, et retour arrière prévu.
+        self.assertLess(texte.index("Docker tourne sur le grand disque"),
+                        texte.index('-exec rm -rf'))
+        self.assertIn("remettre", texte)
+        self.assertIn("RequiresMountsFor", texte)
+        installeur_ = open(os.path.join(self.ICI, "installer-linux.command"),
+                           encoding="utf-8").read()
+        self.assertIn('deplacer-docker.command" --auto "$dest"', installeur_)
+
+
 class Installeur(unittest.TestCase):
     def test_lecture_du_depot(self):
         self.assertEqual(installeur.depot("https://github.com/soxoj/maigret"), ("soxoj", "maigret"))

@@ -141,6 +141,13 @@ if command -v docker >/dev/null 2>&1; then
       && echo "  [ok] ton compte peut se servir de Docker (redémarre la machine à la fin)"
   fi
   echo "  [ok] Docker présent"
+  # 30/11/2026 : l'image d'ARTEX remplissait le disque système (40 Go) jusqu'à 0 octet.
+  # Avec un disque dédié, Docker y range désormais tout (images, conteneurs) : réglage
+  # « data-root », données déjà là copiées puis vérifiées. Sans effet s'il y est déjà.
+  if [ -n "$dest" ]; then
+    bash "$racine/deplacer-docker.command" --auto "$dest" \
+      || echo "  [!] Docker reste sur le disque système (lance deplacer-docker.command pour réessayer)"
+  fi
 fi
 
 titre "Vigie"
