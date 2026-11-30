@@ -312,22 +312,40 @@ def _sous_domaines_de(sortie, cible):
     return sorted(noms)
 
 
+# Sous-domaines « normaux » (le site, la messagerie) : ce n'est pas une porte oubliée.
+_SD_COURANTS = {"www", "mail", "webmail", "smtp", "imap", "pop", "mx", "autodiscover",
+             "autoconfig", "cpanel", "webdisk", "ftp", "ns1", "ns2"}
+# Sous-domaines qui font souvent un site oublié, de test ou d'administration.
+_SD_SENSIBLES = ("admin", "dev", "test", "staging", "preprod", "recette", "demo", "old",
+              "backup", "vpn", "intranet", "extranet", "beta", "api", "git", "jenkins",
+              "phpmyadmin", "db", "sql")
+
+
 def _sous_domaines(sortie, cible):
     noms = _sous_domaines_de(sortie, cible)
     if not noms:
         return None
-    if set(noms) <= {cible, "www." + cible}:
-        # « le résumé, c'est juste mon adresse » (VM, 30/11/2026) : c'est le résultat.
-        return (f"Seule l'adresse principale ({', '.join(noms)}) est connue publiquement "
-                f"pour {cible} : aucun autre sous-domaine (comme mail., admin., test.) "
-                "n'apparaît dans les sources publiques.",
-                "C'est plutôt bon signe : moins d'adresses visibles, c'est moins de portes "
-                "d'entrée à surveiller.", [])
-    return (f"{_pluriel(len(noms), 'sous-domaine public', 'sous-domaines publics')} "
-            f"trouvé{'s' if len(noms) > 1 else ''} pour {cible} (des adresses comme "
-            f"« {noms[0]} »).",
-            "Chacun est une porte d'entrée possible : vérifier qu'aucun n'est oublié, "
-            "abandonné ou mal protégé.", noms, ["sous_domaines"])
+    tete = lambda n: n[: -len(cible) - 1]                      # « www » de www.x.fr
+    courants = [n for n in noms if tete(n) in _SD_COURANTS]
+    autres = [n for n in noms if n not in courants]
+    a_voir = [n for n in autres if any(m in tete(n).split(".")[0] for m in _SD_SENSIBLES)]
+    l1 = (f"L'outil a cherché les adresses rattachées à {cible} (sous-domaines) dans les "
+          f"sources publiques : il en a trouvé {len(noms)}.")
+    if not autres:
+        l2 = (f"{'Seule' if len(noms) == 1 else 'Seules'} {' et '.join(courants)} "
+              f"{'est connue' if len(noms) == 1 else 'sont connues'} : c'est l'adresse "
+              "normale du site (ou de la messagerie). Aucune porte d'entrée oubliée : "
+              "c'est bon signe.")
+        return l1, l2, [], []
+    l2 = (f"Chaque adresse est une porte d'entrée possible. {_pluriel(len(a_voir), 'semble', 'semblent')} "
+          "être un site d'essai ou d'administration : à vérifier en priorité."
+          if a_voir else
+          "Chaque adresse est une porte d'entrée possible : vérifier qu'aucune n'est "
+          "oubliée, abandonnée ou mal protégée.")
+    puces = ([f"À vérifier en priorité : {n}" for n in a_voir]
+             + [n for n in autres if n not in a_voir]
+             + [f"{n} (adresse normale)" for n in courants])
+    return l1, l2, puces, ["sous_domaines"]
 
 
 _INTERESSANT = (("admin", "page d'administration"), ("login", "page de connexion"),
@@ -390,40 +408,49 @@ _CODES_HTTP = {200: "la page s'affiche normalement", 301: "redirige vers une aut
 
 
 def _httpx(sortie, cible):
-    """httpx : le site répond-il, et que montre-t-il de lui (code, titre, serveur,
-    technologies) ? Sortie JSON (une ligne par adresse) ; sinon l'ancienne sortie texte."""
-    fiches = [f for f in _jsonl(sortie) if isinstance(f, dict) and f.get("url")]
-    if not fiches:
+    """httpx ouvre le site comme un navigateur et note ce qu'il voit (réponse, titre,
+    serveur, logiciels). Sortie JSON (-json) ; repli sur l'ancienne sortie (adresse seule)."""
+    from .modules import technos
+    sites = technos.lire_sortie(_propre(sortie))
+    if not sites:
         urls = _urls(sortie)
         if not urls:
             return None
-        return (f"Le site répond bien ({urls[0]}).",
-                "Il est en ligne et joignable depuis Internet.", [])
-    f = fiches[0]
+        return (f"Le site {urls[0]} est en ligne : il répond quand on l'ouvre.",
+                "httpx vérifie qu'un site répond et relève ce qu'il montre de lui-même "
+                "(serveur, logiciels). Ici, il n'a relevé que l'adresse.", [])
+    s0 = sites[0]
+    technos_vues = sorted({t for s in sites for t in s["technos"]})
+    versions = [t.replace(":", " ") for t in technos_vues if re.search(r":\d", t)]
+    chiffre = all(s["chiffre"] for s in sites)
+    l1 = (f"Le site {technos._hote(s0['finale']) or cible} est en ligne"
+          + (" et protégé par une connexion chiffrée (https)." if chiffre
+             else ", mais sans connexion chiffrée (http) : à vérifier."))
+    if versions:
+        l2 = ("httpx ouvre le site comme un visiteur et note ce qu'il montre de lui : ici, "
+              "la version exacte de ses logiciels est visible, ce qui aide un attaquant à "
+              "chercher leurs failles connues.")
+    elif technos_vues:
+        l2 = ("httpx ouvre le site comme un visiteur et note ce qu'il montre de lui : les "
+              "logiciels sont reconnus, mais pas leur version. C'est correct.")
+    else:
+        l2 = ("httpx ouvre le site comme un visiteur et note ce qu'il montre de lui : rien "
+              "de particulier n'est affiché. C'est bon signe.")
     puces = []
-    code = f.get("status_code") or f.get("status-code")
-    if code:
-        puces.append(f"Réponse du site : {code} ({_CODES_HTTP.get(int(code), 'code HTTP')}).")
-    if f.get("final_url") and f["final_url"] != f["url"]:
-        puces.append(f"Adresse finale après redirection : {f['final_url']}")
-    if f.get("title"):
-        puces.append(f"Titre de la page : « {f['title']} »")
-    if f.get("webserver"):
-        puces.append(f"Logiciel du serveur affiché : {f['webserver']}")
-    technos = f.get("tech") or f.get("technologies") or []
-    if technos:
-        puces.append("Technologies reconnues : "
-                     + ", ".join(t.replace(":", " ") for t in technos[:10]))
-    if f.get("host"):
-        puces.append(f"Adresse IP : {f['host']}")
-    versions = [t for t in technos + [f.get("webserver") or ""] if re.search(r"[:/ ]\d", t)]
-    l2 = ("httpx vérifie qu'un site répond et note ce qu'il montre de lui à n'importe quel "
-          "visiteur. ")
-    l2 += ("Les numéros de version affichés aident un attaquant à chercher des failles "
-           "connues : mieux vaut les cacher." if versions
-           else "Aucun numéro de version n'est affiché : c'est bien.")
-    return (f"Le site {f['url']} répond et se présente comme ci-dessous.", l2, puces,
-            ["versions_visibles"] if versions else [])
+    for s in sites[:3]:
+        if s["titre"]:
+            puces.append(f"Titre de la page : « {s['titre']} »")
+        if s["serveur"]:
+            puces.append(f"Serveur : {s['serveur']}")
+    if technos_vues:
+        puces.append("Logiciels reconnus : " + ", ".join(t.replace(":", " ")
+                                                       for t in technos_vues[:8]))
+    cles = (["versions_visibles"] if versions else []) + ([] if chiffre else ["https"])
+    return l1, l2, puces, cles
+
+
+_UN = {"adresses e-mail": "adresse e-mail", "sous-domaines": "sous-domaine",
+       "adresses IP": "adresse IP"}
 
 
 def _theharvester(sortie, cible):
@@ -436,16 +463,21 @@ def _theharvester(sortie, cible):
         nb[quoi] = int(m.group(1)) if m else 0
     if not any(nb.values()):
         if re.search(r"No (emails|hosts|IPs) found", texte, re.I):
-            return (f"Aucune adresse e-mail ni sous-domaine public trouvé pour {cible}.",
-                    "Peu d'informations traînent en ligne : c'est plutôt bon signe.", [])
+            return (f"theHarvester a cherché dans les moteurs et annuaires publics ce qui "
+                    f"traîne en ligne sur {cible} (adresses e-mail, sous-domaines) : il "
+                    "n'a rien trouvé.",
+                    "Peu d'informations sur la société sont exposées : moins de prise pour "
+                    "les faux e-mails ciblés. C'est bon signe.", [])
         return None
-    l1 = (f"Trouvé en ligne pour {cible} : {nb['adresses e-mail']} adresse(s) e-mail, "
-          f"{nb['sous-domaines']} sous-domaine(s), {nb['adresses IP']} adresse(s) IP.")
+    l1 = (f"theHarvester a cherché ce qui traîne en ligne sur {cible} : "
+          + ", ".join(_pluriel(n, _UN[quoi], quoi) for quoi, n in nb.items() if n) + ".")
     l2 = ("Les adresses e-mail publiques sont celles que visent les faux e-mails "
           "(hameçonnage) : Vigie les compte, il ne les affiche pas." if nb["adresses e-mail"]
-          else "Aucune adresse e-mail publique : moins de prise pour l'hameçonnage.")
-    return l1, l2, [f"{quoi} : {n}" for quoi, n in nb.items() if n], \
-        (["adresses_publiques"] if nb["adresses e-mail"] else [])
+          else "Aucune adresse e-mail publique : moins de prise pour les faux e-mails "
+               "ciblés. Les sous-domaines sont des portes d'entrée à garder à jour.")
+    hotes = [n for n in _sous_domaines_de(texte, cible)]
+    puces = [f"{quoi} : {n}" for quoi, n in nb.items() if n] + hotes[:5]
+    return l1, l2, puces, (["adresses_publiques"] if nb["adresses e-mail"] else [])
 
 
 def _metagoofil(sortie, cible):
