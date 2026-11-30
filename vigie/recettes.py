@@ -453,9 +453,11 @@ def depot_donnees(depot, nom):
     return recette
 
 
-def depot_perl(depot, script, commande, nom):
-    """Copie du dépôt GitHub exact d'un programme Perl + lanceur (Nikto). Les modules
-    Perl viennent d'apt (installeur Linux : libnet-ssleay-perl, libxml-writer-perl…)."""
+def depot_perl(depot, script, commande, nom, interprete="perl"):
+    """Copie du dépôt GitHub exact d'un programme Perl ou Ruby + lanceur (Nikto, WhatWeb).
+    Les modules viennent d'apt (installeur Linux : libnet-ssleay-perl, ruby-addressable…).
+    Le lanceur appelle le VRAI fichier du dépôt : un programme qui charge ses morceaux
+    « à côté de lui » (require_relative) les retrouve."""
     def recette():
         racine, commandes = dossiers()
         dossier = os.path.join(racine, nom)
@@ -470,7 +472,7 @@ def depot_perl(depot, script, commande, nom):
         if not os.path.exists(programme):
             return False, f"{script} absent du dépôt", []
         ecrire_lanceur(os.path.join(commandes, commande),
-                       [f'exec perl "{programme}" "$@"'])
+                       [f'exec {interprete} "{programme}" "$@"'])
         return True, "", [commande]
     return recette
 
@@ -987,6 +989,12 @@ RECETTES = {
     "nikto": ("dépôt officiel (Perl), le paquet Ubuntu date de 2012 (recette Vigie)",
               depot_perl("https://github.com/sullo/nikto", "program/nikto.pl", "nikto",
                          "nikto"), ("linux",)),
+    # Le WhatWeb d'Ubuntu récent copie le programme dans /usr/bin sans son dossier lib/ :
+    # « /usr/bin/whatweb:257:in 'require_relative': cannot load such file --
+    # /usr/bin/lib/messages » (VM, 30/11/2026). Dépôt officiel, lancé par Ruby.
+    "whatweb": ("dépôt officiel (Ruby), le paquet Ubuntu est cassé (recette Vigie)",
+                depot_perl("https://github.com/urbanadventurer/WhatWeb", "whatweb", "whatweb",
+                           "WhatWeb", interprete="ruby"), ("linux",)),
     "dnstwist": ("pipx + module DNS (recette Vigie)", pipx_avec_module("dnstwist", "dnspython"),
                  TOUS),
     "eyewitness": ("dépôt GitHub + Python à part (recette Vigie)",
@@ -1283,6 +1291,9 @@ def a_reparer():
     if sys.platform != "darwin" and plante_au_demarrage("nikto", r"Nikto main\s+2\.1\.",
                                                        "-Version"):
         reparer.append("nikto")
+    if sys.platform != "darwin" and plante_au_demarrage(
+            "whatweb", r"cannot load such file|LoadError|missing dependencies", "--version"):
+        reparer.append("whatweb")
     _, commandes = dossiers()
     for nom, commande in LANCEURS_DE_RECETTE.items():
         if not (os.path.exists(os.path.join(commandes, commande)) or shutil.which(commande)):

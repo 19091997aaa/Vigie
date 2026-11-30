@@ -50,6 +50,14 @@ MOTIFS = [
      "Google a bloqué la recherche automatique (trop de demandes venant de cet "
      "ordinateur). Attends une heure avant de relancer. En attendant, la même recherche "
      "se fait à la main dans Google : « site:ton-domaine.fr filetype:pdf »."),
+    (r"require_relative.*cannot load such file -- /usr/(?:local/)?bin/lib/|"
+     r"cannot load such file -- /usr/(?:local/)?bin/lib/",
+     "Cet outil (souvent le WhatWeb d'Ubuntu) est mal installé : le paquet a posé le "
+     "programme sans le dossier de ses morceaux (« lib »). Relance l'installeur de Vigie : "
+     "il pose la version officielle complète."),
+    (r"cannot load such file -- (?!/usr/(?:local/)?bin/lib/)",
+     "Il manque à cet outil (écrit en Ruby) un morceau dont il a besoin. Relance "
+     "l'installeur de Vigie : il le pose."),
     (r"Required module not found|Can't locate \S+\.pm in @INC",
      "Il manque à cet outil (écrit en Perl, comme Nikto) un morceau dont il a besoin. "
      "Relance l'installeur de Vigie : il pose les modules Perl manquants."),
@@ -294,7 +302,11 @@ def sans_avertissements(texte):
 
 def expliquer(sortie, maximum=3):
     """Les explications en français des erreurs reconnues dans la sortie (peut être vide)."""
-    return _chercher(sans_avertissements(sortie), MOTIFS, maximum)
+    trouve = _chercher(sans_avertissements(sortie), MOTIFS, maximum)
+    # Un outil « mal installé » plante forcément : on ne redit pas « il a planté ».
+    if any("mal installé" in t or "trop ancien" in t for t in trouve):
+        trouve = [t for t in trouve if not t.startswith("L'outil a planté pendant")]
+    return trouve
 
 
 def message_cle(sortie):

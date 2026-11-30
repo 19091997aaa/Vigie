@@ -347,11 +347,14 @@ DOSSIERS_OUTILS = ["~/.local/bin", "~/go/bin", "/opt/homebrew/bin", "/usr/local/
 # Le dossier où l'installeur de Vigie pose ses outils passe AVANT le système : quand
 # Vigie a réinstallé un outil parce que celui d'Ubuntu est cassé (dnsrecon et Python 3.14,
 # 30/11/2026), c'est le sien qui doit partir, pas /usr/bin/dnsrecon.
-DOSSIERS_D_ABORD = ["/opt/vigie-outils/bin"]
+# ~/.local/bin aussi (installeur sans « --dest ») : WhatWeb et Nikto de Vigie avant ceux,
+# cassés ou périmés, de /usr/bin (30/11/2026).
+DOSSIERS_D_ABORD = ["/opt/vigie-outils/bin", "~/.local/bin"]
 
 
 def chemin_recherche():
-    dossiers = [d for d in DOSSIERS_D_ABORD if os.path.isdir(d)]
+    dossiers = [os.path.expanduser(d) for d in DOSSIERS_D_ABORD
+                if os.path.isdir(os.path.expanduser(d))]
     dossiers += [d for d in os.environ.get("PATH", "").split(os.pathsep) if d not in dossiers]
     for dossier in DOSSIERS_OUTILS:
         dossier = os.path.expanduser(dossier)
