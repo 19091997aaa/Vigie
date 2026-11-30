@@ -60,12 +60,14 @@ def _web(url, *demarrer, attente=60, note="", ia=False):
             "note": note, "ia": ia}
 
 
-def _cmd(*argv, dossier="", fichier="", avant=None):
+def _cmd(*argv, dossier="", fichier="", avant=None, marque=""):
     """Démarrer en lançant une commande (sans droits administrateur).
     dossier : dossier de travail rangé par Vigie ; fichier : le script se lance
-    depuis le dossier de l'outil où se trouve ce fichier."""
+    depuis le dossier de l'outil où se trouve ce fichier. avant : commandes de
+    préparation, lancées tant que le dossier est vide, ou tant que le fichier `marque`
+    (preuve que la préparation a réussi) n'y est pas."""
     return {"moyen": "cmd", "argv": list(argv), "dossier": dossier, "fichier": fichier,
-            "avant": avant or []}
+            "avant": avant or [], "marque": marque}
 
 
 def _admin(*argv):
@@ -144,9 +146,14 @@ INTERFACES = {
                        _cmd("spiderfoot", "-l", "127.0.0.1:5001"),
                        _cmd("sf.py", "-l", "127.0.0.1:5001"),
                        _cmd("python3", "sf.py", "-l", "127.0.0.1:5001", fichier="sf.py")),
+    # ArchiveBox (Anass, 30/11/2026 : « démarré mais ne répond pas ») : son dossier
+    # n'était préparé que s'il était VIDE ; un premier essai coupé laissait des fichiers
+    # sans base, et le serveur refusait de démarrer. On prépare tant que la base
+    # (index.sqlite3) manque, en forçant ; la 1re mise en route prend du temps.
     "ArchiveBox": _web("http://127.0.0.1:8000",
-                       _cmd("archivebox", "server", "127.0.0.1:8000", dossier="archivebox",
-                            avant=[["archivebox", "init"]])),
+                       _cmd("archivebox", "server", "127.0.0.1:8000",
+                            dossier="archivebox", avant=[["archivebox", "init", "--force"]],
+                            marque="index.sqlite3"), attente=180),
     "Datashare": _web("http://127.0.0.1:8080", _cmd("datashare"), attente=90),
     "Web-Check": _web("http://127.0.0.1:3000", _docker("web-check"), _compose("web-check")),
     "Flowsint": _web("http://127.0.0.1:5173", _compose("flowsint"), attente=120),
@@ -865,7 +872,10 @@ def _demarrer(nom, moyen, suivre):
                 dossier = os.path.dirname(os.path.realpath(_trouver(moyen["argv"][0])))
         elif moyen.get("dossier"):
             dossier = _dossier_vigie(moyen["dossier"])
-            if moyen.get("avant") and not os.listdir(dossier):
+            marque = moyen.get("marque")
+            a_preparer = (not os.path.exists(os.path.join(dossier, marque)) if marque
+                          else not os.listdir(dossier))
+            if moyen.get("avant") and a_preparer:
                 suivre("Préparation (première fois seulement)…")
                 for argv in moyen["avant"]:
                     _executer(argv, 300, dossier)

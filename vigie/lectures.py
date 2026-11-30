@@ -176,9 +176,13 @@ def _checkdmarc(sortie, cible):
         manque.append("DMARC")
     trou = (" et ".join(manque) + (" manquent" if len(manque) > 1 else " manque")) \
         if manque else "DMARC est en mode « surveillance seulement »"
+    cles = (["spf"] if not spf_ok else []) + (
+        [("dmarc", "DMARC absent")] if not politique else
+        [("dmarc", "DMARC en simple surveillance (p=none)")] if politique.lower() == "none"
+        else [])
     return (f"N'importe qui peut envoyer de faux e-mails au nom de {domaine} : {trou}.",
             "Un escroc peut se faire passer pour l'entreprise (fausse facture, faux RIB) : "
-            "à corriger dans les réglages DNS.", puces)
+            "à corriger dans les réglages DNS.", puces, cles)
 
 
 _FUZZERS = {
@@ -240,7 +244,9 @@ def _dnstwist(sortie, cible):
             quoi.append("réservé, sans site ni e-mail")
         comment = _FUZZERS.get((d.get("fuzzer") or "").lower())
         puces.append(f"{nom} : {', '.join(quoi)}" + (f" ({comment})" if comment else ""))
-    return l1, l2, puces
+    cle = ("domaines_imitateurs", "Domaines imitateurs qui peuvent recevoir du courrier") \
+        if mail else "domaines_imitateurs"
+    return l1, l2, puces, [cle]
 
 
 _TYPES_DNS = {"A": "adresse du site (IPv4)", "AAAA": "adresse du site (IPv6)",
@@ -314,7 +320,7 @@ def _sous_domaines(sortie, cible):
             f"trouvé{'s' if len(noms) > 1 else ''} pour {cible} (des adresses comme "
             f"« {noms[0]} »).",
             "Chacun est une porte d'entrée possible : vérifier qu'aucun n'est oublié, "
-            "abandonné ou mal protégé.", noms)
+            "abandonné ou mal protégé.", noms, ["sous_domaines"])
 
 
 _INTERESSANT = (("admin", "page d'administration"), ("login", "page de connexion"),
@@ -358,7 +364,7 @@ def _gau(sortie, cible):
           "(sauvegardes, réglages…) : vérifier qu'ils ne sont plus en ligne." if sensibles
           else "C'est normal pour un site qui existe depuis un moment : rien de sensible "
                "repéré dans les adresses.")
-    return l1, l2, puces
+    return l1, l2, puces, (["archives_sensibles"] if sensibles else [])
 
 
 def _katana_ou_liste(sortie, cible):
@@ -399,7 +405,8 @@ def _theharvester(sortie, cible):
     l2 = ("Les adresses e-mail publiques sont celles que visent les faux e-mails "
           "(hameçonnage) : Vigie les compte, il ne les affiche pas." if nb["adresses e-mail"]
           else "Aucune adresse e-mail publique : moins de prise pour l'hameçonnage.")
-    return l1, l2, [f"{quoi} : {n}" for quoi, n in nb.items() if n]
+    return l1, l2, [f"{quoi} : {n}" for quoi, n in nb.items() if n], \
+        (["adresses_publiques"] if nb["adresses e-mail"] else [])
 
 
 def _metagoofil(sortie, cible):
@@ -410,7 +417,8 @@ def _metagoofil(sortie, cible):
     return (f"{_pluriel(len(docs), 'document public', 'documents publics')} (PDF, Word, Excel) "
             f"{'sont téléchargeables' if len(docs) > 1 else 'est téléchargeable'} sur {cible}.",
             "Leurs informations cachées (auteur, logiciel) peuvent renseigner un attaquant : "
-            "à passer dans ExifTool.", [u.rsplit("/", 1)[-1][:80] for u in docs])
+            "à passer dans ExifTool.", [u.rsplit("/", 1)[-1][:80] for u in docs],
+            ["documents_google"])
 
 
 # ---------------------------------------------------------------------------
@@ -443,15 +451,17 @@ def _sslyze(sortie, cible):
     if raisons:
         puces.append("Ne suit pas toutes les recommandations de Mozilla : "
                      + "; ".join(raisons) + ".")
+    faibles = ["chiffrements_faibles"] if "chiffrements trop faibles acceptés" in raisons \
+        else []
     if vieux:
         return (f"Le site accepte encore des chiffrements dépassés ({', '.join(vieux)}).",
                 "Un attaquant bien placé pourrait lire les échanges : à désactiver chez "
-                "l'hébergeur.", puces)
+                "l'hébergeur.", puces, ["protocoles_anciens"] + faibles)
     if raisons:
         return ("Le chiffrement du site (le cadenas HTTPS) est solide : aucune version "
                 "dépassée acceptée.", "Quelques réglages fins ne suivent pas les "
                 "recommandations de Mozilla : rien d'urgent, à voir avec l'hébergeur.",
-                puces)
+                puces, faibles)
     return ("Le chiffrement du site (le cadenas HTTPS) est à jour : aucune version "
             "dépassée acceptée.", "Rien à faire sur ce point.", puces)
 
@@ -493,11 +503,14 @@ def _whatweb(sortie, cible):
             + (" …" if len(technos) > 6 else "") + ".",
             ("Le site affiche des numéros de version : un attaquant sait quelles failles "
              "connues essayer. Mieux vaut les masquer." if versions
-             else "Aucun numéro de version visible : c'est bien."), technos)
+             else "Aucun numéro de version visible : c'est bien."), technos,
+            ["versions_visibles"] if versions else [])
 
 
 # Lighthouse : les protections lues dans le DÉTAIL (champ « severity »), jamais la note
 # (règle apprise le 21/11/2026, voir modules/qualite_site.py).
+_CLES_LH = {"has-hsts": "hsts", "csp-xss": "csp", "clickjacking-mitigation": "cadre",
+            "origin-isolation": "coop"}
 _PROTECTIONS_LH = {
     "has-hsts": ("connexion chiffrée imposée (HSTS)",
                  "sur un Wi-Fi public, un pirate peut ramener les visiteurs vers une version "
@@ -519,17 +532,19 @@ def _lighthouse(sortie, cible):
                                          and "audits" not in donnees):
         return None
     audits = donnees.get("audits") or {}
-    presentes, manquantes = [], []
+    presentes, manquantes, cles_lh = [], [], []
     for nom, (quoi, risque) in _PROTECTIONS_LH.items():
         if nom not in audits:
             continue
         items = ((audits[nom].get("details") or {}).get("items") or [])
         if any(item.get("severity") == "High" for item in items):
             manquantes.append((quoi, risque))
+            cles_lh.append(_CLES_LH[nom])
         else:
             presentes.append(quoi)
     https = (audits.get("is-on-https") or {}).get("score")
     if https == 0:
+        cles_lh.insert(0, "contenu_mixte")
         manquantes.insert(0, ("tout le contenu chiffré (https)",
                               "certaines images ou scripts arrivent en clair : un pirate "
                               "sur le même Wi-Fi peut les remplacer"))
@@ -568,7 +583,7 @@ def _lighthouse(sortie, cible):
     return (f"Votre site n'est pas complètement protégé : il lui manque "
             f"{_pluriel(len(manquantes), 'protection')} sur {total}.",
             f"Concrètement : {manquantes[0][1]}. Ce sont des réglages du serveur, à faire "
-            "ajouter par l'hébergeur ou le prestataire du site.", puces)
+            "ajouter par l'hébergeur ou le prestataire du site.", puces, cles_lh)
 
 
 def _pa11y(sortie, cible):
@@ -597,7 +612,8 @@ def _linkchecker(sortie, cible):
             f"{_pluriel(err, 'lien cassé', 'liens cassés')}, {_pluriel(avert, 'avertissement')}.",
             ("Des liens cassés donnent une image négligée et peuvent être repris par un "
              "pirate s'ils pointent vers un site disparu." if err
-             else "Aucun lien cassé : le site est bien entretenu."), [])
+             else "Aucun lien cassé : le site est bien entretenu."), [],
+            ["liens_casses"] if err else [])
 
 
 def _gowitness(sortie, cible):
@@ -623,47 +639,122 @@ def _wpprobe(sortie, cible):
 
 # ---------------------------------------------------------------------------
 # Pseudos, e-mails, téléphones
+# Sites connus de tout le monde : on dit clairement où le pseudo est absent aussi.
+CONNUS = ("Facebook", "Instagram", "LinkedIn", "X", "Twitter", "TikTok", "YouTube",
+          "GitHub", "Reddit", "Pinterest", "Snapchat", "Twitch", "Telegram", "Discord",
+          "Spotify", "Medium", "Tumblr", "Vimeo", "SoundCloud", "Steam")
 _PROFIL = re.compile(r"^\[\+\]\s*([^:]{1,60}):\s*(https?://\S+)")
+_ABSENT_SHERLOCK = re.compile(r"^\[-\]\s*([^:]{1,60}):\s*(?:Not Found|Illegal|Blocked)",
+                              re.I)
+# user-scanner : « [✔] GitHub [https://…] (pseudo): Found » / « [✘] … : Not Found ».
+_USER_SCANNER = re.compile(r"^\[(✔|✘|!|~)\]\s+(.+?)(?:\s+\[(https?://[^\]]+)\])?\s+"
+                           r"(?:\([^)]*\))?:\s*(Found|Not Found|Registered|Not Registered|"
+                           r"Error|Skipped)")
 
 
-def _profils(sortie, cible):
-    """Sherlock, Maigret… : où l'on trouve ce pseudo, et où on ne le trouve pas."""
-    from . import combos
-    trouves = {}
+def presence(sortie):
+    """({site: adresse} où le pseudo est, [sites où il n'est pas], nb sans réponse)."""
+    trouves, absents, muets = {}, [], 0
     for ligne in _lignes(sortie):
         m = _PROFIL.match(ligne)
         if m:
             trouves.setdefault(m.group(1).strip(), m.group(2).rstrip(".,;"))
+            continue
+        m = _ABSENT_SHERLOCK.match(ligne)
+        if m:
+            absents.append(m.group(1).strip())
+            continue
+        m = _USER_SCANNER.match(ligne)
+        if m:
+            signe, site, url, etat = m.groups()
+            if etat in ("Found", "Registered"):
+                trouves.setdefault(site.strip(), url or "")
+            elif etat in ("Not Found", "Not Registered"):
+                absents.append(site.strip())
+            else:
+                muets += 1
+    return trouves, absents, muets
+
+
+def _profils(sortie, cible):
+    """Sherlock, Maigret, user-scanner : où l'on voit ce pseudo, et où on ne le voit pas
+    (Anass, 30/11/2026 : « ton nom est là, ton nom est là… », simple et agréable)."""
+    from . import combos
+    trouves, absents, muets = presence(sortie)
     if not trouves:
         trouves = combos.profils(sortie)
-    if not trouves:
+    if not trouves and not absents:
         return None
     noms = sorted(trouves, key=str.lower)
-    apercu = ", ".join(noms[:5]) + (" …" if len(noms) > 5 else "")
-    return (f"On trouve le pseudo « {cible} » sur {_pluriel(len(noms), 'site')} : {apercu}.",
-            "Sur tous les autres sites vérifiés, ce pseudo n'existe pas : on ne l'y voit "
-            "pas. Attention, un même pseudo peut appartenir à quelqu'un d'autre : ouvre "
-            "chaque lien pour vérifier.", [f"{n} : {trouves[n]}" for n in noms])
+    if not noms:
+        return (f"On ne voit le pseudo « {cible} » sur aucun des "
+                f"{_pluriel(len(absents), 'site vérifié', 'sites vérifiés')}.",
+                "Personne ne peut retrouver de compte public à ce nom : c'est discret.",
+                [], [])
+    apercu = ", ".join(noms[:6]) + (" …" if len(noms) > 6 else "")
+    connus_absents = [c for c in CONNUS if c.lower() in {a.lower() for a in absents}
+                      and c.lower() not in {n.lower() for n in noms}]
+    if absents:
+        l2 = (f"On ne le voit pas sur {_pluriel(len(absents), 'autre site vérifié', 'autres sites vérifiés')}"
+              + (f", dont {', '.join(connus_absents[:6])}" if connus_absents else "")
+              + ". Attention : un même pseudo peut appartenir à quelqu'un d'autre, ouvre "
+                "chaque lien pour vérifier.")
+    else:
+        l2 = ("Sur les autres sites vérifiés, on ne le voit pas. Attention : un même pseudo "
+              "peut appartenir à quelqu'un d'autre, ouvre chaque lien pour vérifier.")
+    puces = [f"Ton pseudo est là : {n}" + (f" ({trouves[n]})" if trouves[n] else "")
+             for n in noms]
+    if muets:
+        puces.append(f"{_pluriel(muets, 'site')} n'{'ont' if muets > 1 else 'a'} pas "
+                     "répondu (bloqué ou en panne) : on ne sait pas.")
+    return (f"Ton pseudo « {cible} » est visible sur {_pluriel(len(noms), 'site')} : {apercu}.",
+            l2, puces, ["comptes_pseudo"])
+
+
+def _joli(domaine):
+    """« spotify.com » -> « Spotify »."""
+    nom = domaine.split(".")[-2] if domaine.count(".") >= 1 else domaine
+    return nom.capitalize()
 
 
 def _holehe(sortie, cible):
-    sites = []
+    """Holehe : « [+] site » = un compte existe, « [-] » = pas de compte, « [x] » = le
+    site a refusé de répondre. Les morceaux d'adresse ou de téléphone de secours que
+    Holehe ajoute ne sont jamais recopiés."""
+    oui, non, muets = [], 0, 0
     for ligne in _lignes(sortie):
-        m = re.match(r"^\[\+\]\s+([a-z0-9.-]+\.[a-z]{2,})\s*$", ligne, re.I)
-        if m:
-            sites.append(m.group(1).lower())
+        m = re.match(r"^\[([+\-x])\]\s+([a-z0-9.-]+\.[a-z]{2,})\b", ligne, re.I)
+        if not m:
+            continue
+        signe, domaine = m.group(1), m.group(2).lower()
+        if domaine in ("email",):
+            continue
+        if signe == "+":
+            oui.append(domaine)
+        elif signe == "-":
+            non += 1
+        else:
+            muets += 1
     total = re.search(r"(\d+)\s+websites? checked", _propre(sortie))
-    if not sites:
-        if total:
-            return (f"L'adresse {cible} n'a servi à créer aucun compte sur les "
-                    f"{total.group(1)} sites vérifiés.",
-                    "Peu de traces publiques pour cette adresse.", [])
+    if not oui and not non and not total:
         return None
-    return (f"L'adresse {cible} a servi à créer un compte sur "
-            f"{_pluriel(len(sites), 'site')}"
-            + (f" (sur {total.group(1)} vérifiés)." if total else "."),
-            "Chaque compte est une porte d'entrée si le mot de passe est réutilisé : "
-            "un mot de passe différent par site.", sites)
+    if not oui:
+        return (f"L'adresse {cible} n'a de compte sur aucun des "
+                f"{total.group(1) if total else non} sites vérifiés.",
+                "Peu de traces en ligne pour cette adresse : c'est discret.", [], [])
+    noms = [_joli(d) for d in oui]
+    puces = [f"Un compte existe sur : {_joli(d)} ({d})" for d in oui]
+    if non:
+        puces.append(f"Pas de compte sur {_pluriel(non, 'autre site', 'autres sites')}.")
+    if muets:
+        puces.append(f"{_pluriel(muets, 'site')} n'{'ont' if muets > 1 else 'a'} pas voulu "
+                     "répondre (trop de questions d'un coup) : on ne sait pas.")
+    return (f"L'adresse {cible} a un compte sur {_pluriel(len(oui), 'site')} : "
+            + ", ".join(noms[:6]) + (" …" if len(noms) > 6 else "") + ".",
+            (f"Sur {_pluriel(non, 'autre site vérifié', 'autres sites vérifiés')}, elle n'a "
+             "pas de compte. " if non else "")
+            + "Chaque compte est une porte d'entrée si le même mot de passe sert ailleurs.",
+            puces, ["comptes_mail"])
 
 
 def _phoneinfoga(sortie, cible):
@@ -704,7 +795,7 @@ def _instaloader(sortie, cible):
         return None
     return (f"Compte Instagram « {cible} » public : {_pluriel(len(fichiers), 'élément')} "
             "téléchargé(s).", "Tout ce qui est public peut être réutilisé (photos, lieux, "
-            "entourage) : à garder en tête.", [])
+            "entourage) : à garder en tête.", [], ["instagram"])
 
 
 # ---------------------------------------------------------------------------
@@ -755,7 +846,9 @@ def _metadonnees(sortie, cible):
         l2 = "Rien de très sensible : pas de lieu GPS ni de nom de personne."
     else:
         l2 = "Rien de sensible : ce sont des informations techniques (taille, format…)."
-    return l1, l2, [f"Présent : {quoi}" for quoi in trouves]
+    cles = (["gps"] if any("gps" in q.lower() for q in trouves) else []) + \
+        (["noms_documents"] if any("auteur" in q for q in trouves) else [])
+    return l1, l2, [f"Présent : {quoi}" for quoi in trouves], cles
 
 
 # ---------------------------------------------------------------------------
@@ -1034,21 +1127,47 @@ def resumer(nom, sortie, cible=""):
         return (f"L'outil a écrit {_pluriel(len(lignes), 'ligne')} de résultat. Vigie ne "
                 "sait pas encore les lire en français.\nTout est dans « Détail technique », "
                 "juste en dessous.")
-    l1, l2, puces = (list(resultat) + [[]])[:3]
+    l1, l2, puces, cles = (list(resultat) + [[], []])[:4]
     texte = f"{l1}\n{l2}"
     puces = [p for p in (puces or []) if p]
     if puces:
         texte += "\n" + "\n".join("• " + p for p in puces[:MAX_PUCES])
         if len(puces) > MAX_PUCES:
             texte += f"\n… et {len(puces) - MAX_PUCES} autres (détail technique)."
+    risques = ce_qui_peut_se_passer(cles)
+    if risques:
+        texte += "\n" + TITRE_RISQUES + "\n" + "\n".join("! " + r for r in risques)
     return texte
+
+
+TITRE_RISQUES = "Ce qui peut se passer"
+
+
+def ce_qui_peut_se_passer(cles):
+    """Pour chaque problème trouvé, ce qu'un attaquant PEUT en faire et ce que ça peut
+    coûter, tiré de la table des Conséquences (consequences.py : mêmes clés que les
+    constats du rapport, mêmes règles : toujours « peut », jamais de montant).
+    `cles` : des clés, ou des couples (clé, titre) quand le texte dépend de la situation
+    (DMARC absent ≠ DMARC en surveillance)."""
+    from . import consequences
+    from .modeles import IMPORTANT
+    phrases = []
+    for cle in cles or []:
+        cle, titre = cle if isinstance(cle, tuple) else (cle, "")
+        fiche = consequences.pour({"cle": cle, "titre": titre, "niveau": IMPORTANT})
+        for rubrique in ("attaquant", "entreprise"):
+            texte = fiche.get(rubrique)
+            if texte and texte not in phrases:
+                phrases.append(texte)
+    return phrases
 
 
 def en_html(texte):
     """La lecture en HTML : phrases en paragraphes, puces en liste (pas de bloc de code)."""
     import html
     morceaux, puces = [], []
-    for ligne in (texte or "").splitlines():
+    texte, _, risques = (texte or "").partition("\n" + TITRE_RISQUES + "\n")
+    for ligne in texte.splitlines():
         if ligne.startswith("• "):
             puces.append(f"<li>{html.escape(ligne[2:])}</li>")
             continue
@@ -1059,4 +1178,9 @@ def en_html(texte):
             morceaux.append(f"<p>{html.escape(ligne)}</p>")
     if puces:
         morceaux.append("<ul>" + "".join(puces) + "</ul>")
-    return "<div class='lecture'>" + "".join(morceaux) + "</div>"
+    bloc = ""
+    lignes = [l[2:] for l in risques.splitlines() if l.startswith("! ")]
+    if lignes:
+        bloc = (f"<div class='risques'><p class='risques-titre'>{TITRE_RISQUES}</p><ul>"
+                + "".join(f"<li>{html.escape(l)}</li>" for l in lignes) + "</ul></div>")
+    return "<div class='lecture'>" + "".join(morceaux) + "</div>" + bloc

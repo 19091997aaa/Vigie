@@ -1626,8 +1626,8 @@ class TestLancerSeul(unittest.TestCase):
 
     def test_ligne_devinee_depuis_usage(self):
         from vigie import lancer_seul
-        commande, arguments, verifiee = lancer_seul.ligne_lancement("Sherlock", "vigie")
-        self.assertEqual(commande, "sherlock")
+        commande, arguments, verifiee = lancer_seul.ligne_lancement("Maigret", "vigie")
+        self.assertEqual(commande, "maigret")
         self.assertEqual(arguments, ["vigie"])
         self.assertFalse(verifiee)                 # devinée, à confirmer
 

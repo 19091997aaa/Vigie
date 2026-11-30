@@ -419,6 +419,13 @@ sortie que `lectures.comprend()` sait lire = un résultat, pas une panne (SSLyze
 quand le site n'est pas conforme aux recommandations Mozilla ; Instaloader 1 quand le
 compte n'existe pas). Metagoofil reçoit `-u` (sinon il cherche `user_agents.txt` dans le
 dossier courant). PhoneInfoga : ligne vérifiée, numéro toujours mis en +33… (07…, 0033…).
+Retours du soir (30/11/2026) : **dnsx** reçoit une liste de noms (`-l`, fichier écrit par
+`lanceur.arguments` : la cible + www, mail…) car `-d` exige une liste de mots ; **Holehe**
+dit où l'adresse a un compte (jamais l'adresse de secours, toujours `-NP`) ;
+**user-scanner/Sherlock** : « Ton pseudo est là : … » / « on ne le voit pas sur … » ;
+sous chaque résultat, bloc **« Ce qui peut se passer »** tiré de `consequences.py` (ce qu'un
+attaquant peut faire, ce que ça coûte) ; **LinkChecker** : un lien cassé = un résultat, ligne
+vérifiée ; **ArchiveBox** : `archivebox init` avant le serveur (marque `index.sqlite3`).
 
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue

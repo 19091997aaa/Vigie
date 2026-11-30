@@ -69,6 +69,10 @@ details.brut pre { white-space: pre-wrap; word-break: break-word; }
 .lecture p { margin: 4px 0; }
 .lecture p:first-child { font-weight: 700; }
 .lecture ul { margin: 6px 0 2px; padding-left: 20px; }
+.risques { padding: 12px 16px; border-radius: 10px; border-left: 4px solid #b3261e;
+  background: #fbeceb; color: #5a1410; margin: 0 0 14px; line-height: 1.55; }
+.risques-titre { font-weight: 700; margin: 0 0 4px; color: #8a1d16; }
+.risques ul { margin: 4px 0 0; padding-left: 20px; }
 .role-outil { font-size: 14px; color: #3c4656; margin: 4px 0 8px; }
 .avancement { padding: 14px 16px; border-radius: 10px; background: #eef3fa;
   border-left: 4px solid #1c4e8a; margin: 4px 0 14px; line-height: 1.5; }
