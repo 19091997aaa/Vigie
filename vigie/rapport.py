@@ -213,6 +213,7 @@ def en_texte(rapport, public="technique"):
             lignes.append(f"- {ligne['outil']} — {ETATS_OUTILS.get(ligne['etat'], ligne['etat'])}"
                           f"{duree} : {ligne['texte']}")
         lignes.append("")
+    lignes += _texte_collecte(rapport)
     return "\n".join(lignes)
 
 
@@ -250,6 +251,47 @@ def _section_outils(rapport):
                      f'</span>{duree}<br><span class="texte">{e(ligne["texte"])}</span></li>')
     corps.append("</ul>")
     return "".join(corps)
+
+
+def _blocs_collecte(rapport):
+    return ((rapport.get("brut") or {}).get("collecte") or {}).get("blocs") or []
+
+
+def _annexe_collecte(rapport):
+    """Les sorties collées à la main (onglet « Collecte manuelle ») : ce que dit chaque
+    bloc en français, et les captures d'écran. Jamais la sortie brute de l'outil."""
+    blocs = _blocs_collecte(rapport)
+    if not blocs:
+        return ""
+    from . import lectures
+    e = html.escape
+    corps = ['<h2>Les sorties d\'outils réunies</h2>',
+             '<p class="sources">Pour la relecture : chaque sortie collée, et ce qu\'elle '
+             'veut dire. Les points à corriger sont repris plus haut, sans doublon.</p>']
+    for bloc in blocs:
+        image = ""
+        if bloc.get("image_base64") and bloc.get("type_image", "").startswith("image/"):
+            image = (f'<figure class="capture-collecte"><img alt="{e(bloc["titre"], quote=True)}" '
+                     f'src="data:{e(bloc["type_image"])};base64,{bloc["image_base64"]}">'
+                     f'</figure>')
+        corps.append(f'<section class="collecte-bloc"><h3>{e(bloc["titre"])}'
+                     f' <span class="duree">{e(bloc.get("outil", ""))}</span></h3>'
+                     f'{lectures.en_html(bloc.get("resume", ""))}{image}</section>')
+    return "".join(corps)
+
+
+def _texte_collecte(rapport):
+    blocs = _blocs_collecte(rapport)
+    if not blocs:
+        return []
+    lignes = ["LES SORTIES D'OUTILS RÉUNIES :"]
+    for bloc in blocs:
+        lignes.append(f"- {bloc['titre']} ({bloc.get('outil', '')})")
+        texte = (bloc.get("resume") or "").replace("\n! ", "\n  ! ")
+        lignes += ["  " + l for l in texte.splitlines() if l.strip()]
+        if bloc.get("image_base64"):
+            lignes.append("  (capture d'écran jointe au rapport HTML)")
+    return lignes + [""]
 
 
 # Le logo de Vigie : un œil dans un bouclier (vigilance + protection). SVG, net à toute taille.
@@ -364,6 +406,20 @@ footer { padding:22px 40px 30px; font-size:12.5px; color:var(--gris);
 .capture { margin:0; padding:24px 40px 0; }
 .capture img { width:100%; max-height:260px; object-fit:cover; object-position:top;
   border-radius:10px; border:1px solid #d6dde8; display:block; }
+.collecte-bloc { border:1px solid #dfe4ec; border-radius:10px; padding:10px 16px; margin:10px 0;
+  break-inside:avoid; }
+.collecte-bloc h3 { margin:4px 0 6px; }
+.collecte-bloc .lecture { line-height:1.55; overflow-wrap:anywhere; }
+.collecte-bloc .lecture p { margin:4px 0; }
+.collecte-bloc .lecture p:first-child { font-weight:700; }
+.collecte-bloc .lecture ul { margin:6px 0 2px; padding-left:20px; }
+.collecte-bloc .risques { padding:10px 14px; border-radius:8px; border-left:4px solid #b3261e;
+  background:#fbeceb; color:#5a1410; margin:8px 0; line-height:1.5; }
+.collecte-bloc .risques-titre { font-weight:700; margin:0 0 4px; color:#8a1d16; }
+.collecte-bloc .risques ul { margin:4px 0 0; padding-left:20px; }
+.capture-collecte { margin:8px 0 4px; }
+.capture-collecte img { max-width:100%; max-height:520px; border:1px solid #dfe4ec;
+  border-radius:6px; }
 .capture figcaption { font-size:12px; color:#5b6b82; margin-top:6px; }
 .doctype { margin-left:auto; align-self:center; font-size:11px; font-weight:700;
   letter-spacing:.1em; text-transform:uppercase; color:var(--or);
@@ -764,6 +820,7 @@ def _corps_detaille(rapport):
                   for element in rapport["non_realises"]]
         corps.append("</ul>")
     corps.append(_section_outils(rapport))
+    corps.append(_annexe_collecte(rapport))
     return f'<div class="corps">{"".join(corps)}</div>'
 
 

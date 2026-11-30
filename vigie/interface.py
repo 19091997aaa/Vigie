@@ -19,8 +19,8 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (__version__, interface_bilan, interface_combos, interface_duel,
-               interface_graphiques, interface_manuel, interface_outils, rapport)
+from . import (__version__, interface_bilan, interface_collecte, interface_combos,
+               interface_duel, interface_graphiques, interface_manuel, interface_outils, rapport)
 from .cli import dossier_rapport, lancer, nettoyer_domaine
 from .modeles import Cible, ControleImpossible
 
@@ -45,6 +45,7 @@ NAVIGATION = """<nav class="vigie-nav" aria-label="Navigation Vigie">
 <a href="/outils-un">Lancer un outil</a>
 <a href="/combos">Combos</a>
 <a href="/bilan">Bilan d'une cible</a>
+<a href="/collecte">Collecte manuelle</a>
 <a href="/ouvrir">Ouvrir un outil</a>
 <a href="/comparer">Comparer des outils</a>
 <a href="/manuel">Outils manuels</a>
@@ -167,7 +168,7 @@ Sans cela, ces recherches ne sont pas faites.</p>
 <p class="aide">Contrôles rapides&nbsp;: {controles}. Tous lisent des informations publiques,
 sans action sur les machines de la société. Vous suivez chaque outil en direct.</p>
 </form>
-<p><a href="/outils-un">Lancer un outil</a> · <a href="/combos">Combos (plusieurs outils d'un coup)</a> · <a href="/bilan">Bilan d'une cible (tous les résultats réunis)</a> · <a href="/ouvrir">Ouvrir un outil (sa propre interface)</a> · <a href="/comparer">Comparer des outils</a> · <a href="/manuel">Outils manuels (contrôles actifs, sur autorisation signée)</a></p>
+<p><a href="/outils-un">Lancer un outil</a> · <a href="/combos">Combos (plusieurs outils d'un coup)</a> · <a href="/bilan">Bilan d'une cible (tous les résultats réunis)</a> · <a href="/collecte">Collecte manuelle (colle les sorties de tes outils, Vigie fait le rapport)</a> · <a href="/ouvrir">Ouvrir un outil (sa propre interface)</a> · <a href="/comparer">Comparer des outils</a> · <a href="/manuel">Outils manuels (contrôles actifs, sur autorisation signée)</a></p>
 <h2>Rapports déjà produits</h2>
 {rapports}
 </div>
@@ -366,11 +367,14 @@ def fabrique(sortie, code):
             pass
 
         def _envoyer(self, statut, contenu, entetes=(), type_="text/html"):
-            if type_ == "text/html" and contenu:
-                contenu = ajouter_navigation(contenu)
-            donnees = contenu.encode("utf-8")
+            if isinstance(contenu, bytes):          # un PDF de rapport
+                donnees, entete_type = contenu, type_
+            else:
+                if type_ == "text/html" and contenu:
+                    contenu = ajouter_navigation(contenu)
+                donnees, entete_type = contenu.encode("utf-8"), f"{type_}; charset=utf-8"
             self.send_response(statut)
-            self.send_header("Content-Type", f"{type_}; charset=utf-8")
+            self.send_header("Content-Type", entete_type)
             self.send_header("Content-Length", str(len(donnees)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
@@ -424,6 +428,17 @@ def fabrique(sortie, code):
                 else:
                     self._envoyer(200, interface_bilan.page(RESULTATS))
                 return
+            if adresse.path == "/collecte":
+                cible = interface_collecte.lire_cible(adresse.query)
+                ok = interface_collecte.lire_ok(adresse.query)
+                try:
+                    contenu = (interface_collecte.page_cible(RESULTATS, cible, ok=ok) if cible
+                               else interface_collecte.page(RESULTATS))
+                except Exception as erreur:  # noqa: BLE001 — jamais de page blanche
+                    contenu = interface_collecte.page(RESULTATS,
+                                                      interface_bilan.panne(erreur))
+                self._envoyer(200, contenu, [("Cache-Control", "no-store")])
+                return
             if adresse.path == "/combos":
                 self._envoyer(200, interface_combos.page())
                 return
@@ -469,6 +484,12 @@ def fabrique(sortie, code):
                 else:
                     self._envoyer(200, page_suivi(suivi.group(1)))
                 return
+            piece = re.fullmatch(r"/rapport/([a-z0-9_-]{3,120})/([a-z.-]{5,40})", adresse.path)
+            if piece:
+                lu = interface_collecte.fichier_rapport(sortie, piece.group(1), piece.group(2))
+                if lu:
+                    self._envoyer(200, lu[0], type_=lu[1])
+                    return
             trouve = re.fullmatch(r"/rapport/([a-z0-9_-]{3,120})", adresse.path)
             if trouve:
                 chemin = os.path.join(sortie, trouve.group(1), "rapport.html")
@@ -549,6 +570,37 @@ def fabrique(sortie, code):
                 except Exception as erreur:  # noqa: BLE001 — jamais de page blanche
                     self._envoyer(500, interface_bilan.page(RESULTATS,
                                                             interface_bilan.panne(erreur)))
+                return
+            if self.path in ("/collecte/ajouter", "/collecte/retirer", "/collecte/rapport"):
+                # Un bloc peut contenir un gros rapport ou une capture : limite large.
+                limite = 45_000_000 if self.path == "/collecte/ajouter" else 65536
+                demande = int(self.headers.get("Content-Length", "0") or 0)
+                if demande > limite:
+                    self._envoyer(413, interface_collecte.page(
+                        RESULTATS, "Ce bloc est trop lourd. Colle la sortie en plusieurs "
+                        "blocs, ou recadre la capture."))
+                    return
+                corps = self.rfile.read(demande).decode("utf-8", "replace")
+                cible = interface_collecte.lire_cible(corps)
+                try:
+                    if self.path == "/collecte/rapport":
+                        cible, fait = interface_collecte.faire_rapport(RESULTATS, corps, sortie)
+                        self._envoyer(200, interface_collecte.page_rapport(cible, fait))
+                        return
+                    if self.path == "/collecte/ajouter":
+                        cible, phrase = interface_collecte.ajouter(RESULTATS, corps)
+                    else:
+                        cible, phrase = interface_collecte.retirer(RESULTATS, corps)
+                    self._envoyer(303, "", [("Location", "/collecte?cible="
+                                             + urllib.parse.quote(cible) + "&ok="
+                                             + urllib.parse.quote(phrase))])
+                except interface_collecte.collecte.CollecteImpossible as erreur:
+                    contenu = (interface_collecte.page_cible(RESULTATS, cible, str(erreur))
+                               if cible else interface_collecte.page(RESULTATS, str(erreur)))
+                    self._envoyer(400, contenu)
+                except Exception as erreur:  # noqa: BLE001 — jamais de page blanche
+                    self._envoyer(500, interface_collecte.page(
+                        RESULTATS, interface_bilan.panne(erreur)))
                 return
             if self.path == "/combo/lancer":
                 taille = min(int(self.headers.get("Content-Length", "0") or 0), 4096)
