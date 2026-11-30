@@ -59,7 +59,7 @@ class TestLectures(unittest.TestCase):
     def test_au_plus_deux_lignes_avant_les_puces(self):
         sortie = "\n".join(f"s{i}.exemple.fr" for i in range(20))
         texte = lectures.resumer("Subfinder", sortie, "exemple.fr")
-        phrases = [l for l in texte.splitlines() if not l.startswith(("•", "…", "⚠"))]
+        phrases = [l for l in texte.splitlines() if not l.startswith(("•", "…"))]
         self.assertEqual(len(phrases), 2)
         self.assertEqual(sum(1 for l in texte.splitlines() if l.startswith("•")),
                          lectures.MAX_PUCES)
@@ -212,52 +212,3 @@ class MessagesAnglaisReconnus(unittest.TestCase):
         texte = lectures.resumer("Metagoofil", "[*] Results: 0 .pdf files found\n[+] Done!",
                                  "exemple.fr")
         self.assertIn("pas une preuve", texte)
-
-
-class SuiteRetoursVM(unittest.TestCase):
-    """Retours d'Anass du 30/11/2026 (après #64) : dnsx, LinkChecker, Holehe,
-    user-scanner, et « ce qui peut arriver » sous chaque résultat."""
-
-    def test_dnsx_avec_liste_de_mots(self):
-        commande, arguments, _ = lancer_seul.ligne_lancement("dnsx", "exemple.fr")
-        self.assertIn("-w", arguments)
-        self.assertNotIn("-recon", arguments)
-
-    def test_dnsx_message_reconnu(self):
-        from vigie import erreurs
-        self.assertIn("dnsx", erreurs.expliquer(
-            "[FTL] missing wordlist(w) flag required with domain(d) input")[0])
-
-    def test_linkchecker_borne_et_liens_casses_compris(self):
-        _, arguments, verifiee = lancer_seul.ligne_lancement("LinkChecker", "https://a.fr")
-        self.assertTrue(verifiee)
-        self.assertIn("--recursion-level=2", arguments)
-        sortie = ("URL        `/absent.html'\nReal URL   https://a.fr/absent.html\n"
-                  "Result     Error: 404 Not Found\n\nThat's it. 2 links in 2 URLs checked. "
-                  "0 warnings found. 1 error found.")
-        self.assertTrue(lectures.comprend("LinkChecker", sortie, "https://a.fr"))
-        texte = lectures.resumer("LinkChecker", sortie, "https://a.fr")
-        self.assertIn("page disparue", texte)
-        self.assertIn("⚠", texte)
-
-    def test_holehe_sites_muets_pas_comptes_comme_non(self):
-        sortie = "[x] a.com\n[x] b.com\n[-] c.com\n[+] d.com\n121 websites checked"
-        texte = lectures.resumer("Holehe", sortie, "x@y.fr")
-        self.assertIn("d.com", texte)
-        self.assertIn("2 sites n’ont pas voulu répondre", texte)
-        self.assertIn("Ce qui peut arriver", texte)
-
-    def test_user_scanner_clair(self):
-        sortie = ("== DEV SITES ==\n  [✔] Sourceforge [https://sf.net/u/x] (x): Found\n"
-                  "      └── name: Nicolas\n[i] Scan complete.\n  Total hits: 1\n"
-                  "[!] 2536 site(s) were unreachable due to regional blocks")
-        texte = lectures.resumer("user-scanner", sortie, "x")
-        self.assertIn("On voit le pseudo « x » sur 1 site : Sourceforge", texte)
-        self.assertIn("✔ Visible sur Sourceforge (sites de développeurs)", texte)
-        self.assertIn("2536", texte)
-        self.assertNotIn("Nicolas", texte)
-
-    def test_pas_de_consequence_quand_tout_va_bien(self):
-        self.assertEqual(lectures.ce_qui_peut_arriver(
-            "sslyze", "Le chiffrement est solide : aucune version dépassée acceptée.\n"
-            "• Versions du chiffrement acceptées : TLS 1.2, TLS 1.3."), [])

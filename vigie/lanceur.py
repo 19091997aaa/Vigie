@@ -22,16 +22,7 @@ LANCEMENTS = {
                     "facettes": ["domaines"]},
     "amass":       {"commande": "amass", "arguments": ["enum", "-passive", "-d", "{cible}"],
                     "facettes": ["domaines"]},
-    # dnsx refuse « -d » sans liste de mots (« missing wordlist flag », 30/11/2026) :
-    # on lui donne les noms annexes les plus courants à vérifier.
-    "dnsx":        {"commande": "dnsx", "arguments": ["-silent", "-d", "{cible}", "-w",
-                                                      "www,mail,webmail,smtp,imap,pop,ftp,"
-                                                      "autodiscover,cpanel,webdisk,admin,"
-                                                      "intranet,extranet,vpn,remote,dev,"
-                                                      "test,staging,preprod,blog,shop,api,"
-                                                      "app,portail,espace-client",
-                                                      "-a", "-cname", "-resp",
-                                                      "-r", "1.1.1.1,9.9.9.9,8.8.8.8"],
+    "dnsx":        {"commande": "dnsx", "arguments": ["-silent", "-d", "{cible}", "-recon"],
                     "facettes": ["domaines", "ip"]},
     "assetfinder": {"commande": "assetfinder", "arguments": ["--subs-only", "{cible}"],
                     "facettes": ["domaines"]},

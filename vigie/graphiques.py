@@ -60,14 +60,12 @@ def _web(url, *demarrer, attente=60, note="", ia=False):
             "note": note, "ia": ia}
 
 
-def _cmd(*argv, dossier="", fichier="", avant=None, pret=""):
+def _cmd(*argv, dossier="", fichier="", avant=None):
     """Démarrer en lançant une commande (sans droits administrateur).
     dossier : dossier de travail rangé par Vigie ; fichier : le script se lance
-    depuis le dossier de l'outil où se trouve ce fichier. avant : commandes de
-    préparation, relancées tant que le fichier `pret` manque dans le dossier (sinon :
-    seulement quand le dossier est vide)."""
+    depuis le dossier de l'outil où se trouve ce fichier."""
     return {"moyen": "cmd", "argv": list(argv), "dossier": dossier, "fichier": fichier,
-            "avant": avant or [], "pret": pret}
+            "avant": avant or []}
 
 
 def _admin(*argv):
@@ -146,12 +144,9 @@ INTERFACES = {
                        _cmd("spiderfoot", "-l", "127.0.0.1:5001"),
                        _cmd("sf.py", "-l", "127.0.0.1:5001"),
                        _cmd("python3", "sf.py", "-l", "127.0.0.1:5001", fichier="sf.py")),
-    # 1er démarrage : ArchiveBox prépare sa base (plusieurs minutes). Si la préparation
-    # a été coupée, elle est refaite tant que sa base (index.sqlite3) manque (30/11/2026).
     "ArchiveBox": _web("http://127.0.0.1:8000",
                        _cmd("archivebox", "server", "127.0.0.1:8000", dossier="archivebox",
-                            avant=[["archivebox", "init"]], pret="index.sqlite3"),
-                       attente=180),
+                            avant=[["archivebox", "init"]])),
     "Datashare": _web("http://127.0.0.1:8080", _cmd("datashare"), attente=90),
     "Web-Check": _web("http://127.0.0.1:3000", _docker("web-check"), _compose("web-check")),
     "Flowsint": _web("http://127.0.0.1:5173", _compose("flowsint"), attente=120),
@@ -703,14 +698,11 @@ def _lire(chemin, taille=6000):
 
 def _echec(nom, sortie):
     raisons = erreurs.expliquer(sortie)
-    texte = f"{nom} s'est arrêté pendant son démarrage."
+    texte = f"{nom} s'est arrêté tout de suite."
     if raisons:
         texte += " " + " ".join(raisons)
     else:
-        cle = erreurs.message_cle(sortie)
-        texte += (" Vigie ne connaît pas encore ce message : « " + cle + " ». Montre-le "
-                  "à Claude pour qu'il l'ajoute." if cle else
-                  " Il n'a rien écrit pour dire pourquoi.")
+        texte += " Le message de l'outil est dans « Détail technique »."
     return texte
 
 
@@ -873,15 +865,12 @@ def _demarrer(nom, moyen, suivre):
                 dossier = os.path.dirname(os.path.realpath(_trouver(moyen["argv"][0])))
         elif moyen.get("dossier"):
             dossier = _dossier_vigie(moyen["dossier"])
-            a_preparer = (not os.path.exists(os.path.join(dossier, moyen["pret"]))
-                          if moyen.get("pret") else not os.listdir(dossier))
-            if moyen.get("avant") and a_preparer:
+            if moyen.get("avant") and not os.listdir(dossier):
                 suivre("Préparation (première fois seulement)…")
                 for argv in moyen["avant"]:
                     _executer(argv, 300, dossier)
         suivre(f"Démarrage : {' '.join(moyen['argv'])}")
         processus = _detacher_journal(moyen["argv"], open(chemin, "ab"), dossier, nom)
-        _PROCESSUS[nom] = processus
         _surveiller(processus, nom, chemin, 3)
     elif genre == "admin":
         if not shutil.which("pkexec") and systeme() == "Linux":
@@ -965,16 +954,6 @@ def _url_avec_jeton(url, chemin):
 MOT_DE_PASSE = re.compile(r"password\s+([A-Za-z0-9]{6,64})\b", re.I)
 
 
-# Les programmes que Vigie a démarrés lui-même (par nom d'outil) : pour savoir s'il est
-# encore en train de démarrer (ne pas le relancer une 2e fois) ou s'il s'est arrêté.
-_PROCESSUS = {}
-
-
-def _encore_en_route(nom):
-    processus = _PROCESSUS.get(nom)
-    return processus is not None and processus.poll() is None
-
-
 def _ouvrir_web(nom, fiche, suivre):
     url = fiche["url"]
     if repond(url):
@@ -990,30 +969,10 @@ def _ouvrir_web(nom, fiche, suivre):
                     "Il n'est sans doute pas installé ici.")
     if any(m["moyen"] in ("admin", "service") for m in moyens[:1]) and not _ecran_disponible():
         raise Refus(SANS_ECRAN)
-    if _encore_en_route(nom):
-        # Déjà démarré par un clic précédent, pas encore prêt : on ne le relance pas
-        # (deux fois le même outil sur la même porte = le 2e plante).
-        chemin = journal_fichier(nom)
-        suivre(f"{nom} est déjà en train de démarrer : on attend qu'il soit prêt…")
-    else:
-        chemin = _demarrer(nom, moyens[0], suivre)
-        suivre(f"{nom} démarre. On attend qu'il réponde : en général moins de "
-               f"{fiche['attente']} s, plus long la première fois. Laisse cette page "
-               "ouverte, elle s'ouvrira toute seule.")
-    depart = time.time()
-    # Tant que le programme tourne, on patiente jusqu'à 3 fois le temps prévu.
-    fin = depart + fiche["attente"] * (3 if _PROCESSUS.get(nom) else 1)
+    chemin = _demarrer(nom, moyens[0], suivre)
+    suivre(f"On attend que {nom} réponde (jusqu'à {fiche['attente']} s)…")
+    fin = time.time() + fiche["attente"]
     while time.time() < fin:
-        processus = _PROCESSUS.get(nom)
-        if processus is not None and processus.poll() is not None:
-            _PROCESSUS.pop(nom, None)
-            if not repond(url):
-                raise Refus(_echec(nom, _lire(chemin)))
-        if time.time() - depart > fiche["attente"]:
-            minutes = int((time.time() - depart) // 60)
-            suivre(f"{nom} démarre encore ({minutes} min). La première fois, il prépare "
-                   "tout : c'est normal que ce soit long. Laisse cette page ouverte, elle "
-                   "s'ouvrira toute seule.")
         if repond(url):
             trouve = MOT_DE_PASSE.search(_lire(chemin)) if nom == "Gophish" else None
             if trouve:   # on reste sur la page de Vigie pour qu'Anass le note
@@ -1024,16 +983,9 @@ def _ouvrir_web(nom, fiche, suivre):
             return {"message": f"{nom} est prêt : sa page s'ouvre.",
                     "url": _url_avec_jeton(url, chemin), "detail": ""}
         time.sleep(1)
-    if _encore_en_route(nom):
-        raise Refus(f"{nom} tourne mais n'est toujours pas prêt après "
-                    f"{int((time.time() - depart) // 60)} minutes. Vigie le laisse "
-                    "continuer : reclique sur « Ouvrir » dans quelques minutes, sa page "
-                    "s'ouvrira dès qu'il sera prêt (il ne sera pas relancé une 2e fois). "
-                    + " ".join(erreurs.expliquer(_lire(chemin))))
-    raise Refus(f"{nom} a été démarré mais ne répond pas sur {url}. "
-                + (" ".join(erreurs.expliquer(_lire(chemin)))
-                   or "Il s'est peut-être arrêté : le détail est dans son journal "
-                      f"({chemin})."))
+    raise Refus(f"{nom} a été démarré mais ne répond pas encore sur {url}. Il est peut-être "
+                "encore en train de se lancer : réessaie dans une minute. "
+                + " ".join(erreurs.expliquer(_lire(chemin))))
 
 
 def liste():

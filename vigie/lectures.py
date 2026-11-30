@@ -288,7 +288,7 @@ def _dnsx(sortie, cible):
         return None
     l1 = f"{_pluriel(len(noms), 'nom')} de {cible} {'répondent' if len(noms) > 1 else 'répond'} vraiment sur Internet."
     l2 = "Ce sont les adresses publiques de l'entreprise : chacune doit être connue et entretenue."
-    return l1, l2, [f"✔ {n} répond" for n in sorted(noms)]
+    return l1, l2, _compter_types(trouves) or sorted(noms)[:MAX_PUCES]
 
 
 # ---------------------------------------------------------------------------
@@ -595,20 +595,6 @@ def _pa11y(sortie, cible):
             "sécurité.", [])
 
 
-def _liens_casses(sortie):
-    """Les liens en erreur du texte de LinkChecker : (adresse, raison)."""
-    casses, url = [], ""
-    for ligne in _lignes(sortie):
-        if ligne.startswith("Real URL"):
-            url = ligne.split(None, 2)[-1]
-        elif ligne.startswith("Result") and "Error" in ligne and url:
-            raison = ligne.split("Error:", 1)[-1].strip()
-            casses.append((url, {"404 Not Found": "page disparue",
-                                 "404 File not found": "page disparue"}.get(raison, raison)))
-            url = ""
-    return casses
-
-
 def _linkchecker(sortie, cible):
     m = re.search(r"(\d+) links? in (\d+) URLs? checked\.\s*(\d+) warnings? found\.\s*"
                   r"(\d+) errors? found", _propre(sortie))
@@ -619,8 +605,7 @@ def _linkchecker(sortie, cible):
             f"{_pluriel(err, 'lien cassé', 'liens cassés')}, {_pluriel(avert, 'avertissement')}.",
             ("Des liens cassés donnent une image négligée et peuvent être repris par un "
              "pirate s'ils pointent vers un site disparu." if err
-             else "Aucun lien cassé : le site est bien entretenu."),
-            [f"✘ {u} ({r})" for u, r in _liens_casses(sortie)])
+             else "Aucun lien cassé : le site est bien entretenu."), [])
 
 
 def _gowitness(sortie, cible):
@@ -666,80 +651,27 @@ def _profils(sortie, cible):
     return (f"On trouve le pseudo « {cible} » sur {_pluriel(len(noms), 'site')} : {apercu}.",
             "Sur tous les autres sites vérifiés, ce pseudo n'existe pas : on ne l'y voit "
             "pas. Attention, un même pseudo peut appartenir à quelqu'un d'autre : ouvre "
-            "chaque lien pour vérifier.", [f"✔ Visible sur {n} : {trouves[n]}" for n in noms])
+            "chaque lien pour vérifier.", [f"{n} : {trouves[n]}" for n in noms])
 
 
 def _holehe(sortie, cible):
-    """Holehe : [+] compte créé avec l'adresse, [-] pas de compte, [x] le site a refusé de
-    répondre (trop de demandes) -> pour ceux-là, on ne sait pas (30/11/2026 : « aucun
-    compte » s'affichait alors que la plupart des sites n'avaient pas répondu)."""
-    oui, non, inconnu = [], 0, 0
+    sites = []
     for ligne in _lignes(sortie):
-        m = re.match(r"^\[([+\-x!])\]\s+([a-z0-9.-]+\.[a-z]{2,})\s*$", ligne, re.I)
-        if not m:
-            continue
-        if m.group(1) == "+":
-            oui.append(m.group(2).lower())
-        elif m.group(1) == "-":
-            non += 1
-        else:
-            inconnu += 1
-    if not (oui or non or inconnu):
-        return None
-    pas_su = (f" {_pluriel(inconnu, 'site n’a', 'sites n’ont')} pas voulu répondre (ils "
-              "freinent les robots) : pour eux, on ne sait pas." if inconnu else "")
-    if not oui:
-        if not non:
-            return (f"Aucun site n'a répondu pour l'adresse {cible} : on ne sait rien.",
-                    "Les sites ont bloqué la vérification (trop de demandes). Réessaie "
-                    "dans une heure." , [])
-        return (f"On ne voit l'adresse {cible} sur aucun des {non} sites qui ont répondu.",
-                "Elle laisse peu de traces publiques." + pas_su, [])
-    return (f"L'adresse {cible} a servi à ouvrir un compte sur "
-            f"{_pluriel(len(oui), 'site')} : " + ", ".join(oui[:5])
-            + (" …" if len(oui) > 5 else "") + ".",
-            f"Sur les {non} autres sites qui ont répondu, on ne la voit pas." + pas_su
-            + " Chaque compte est une porte d'entrée si le mot de passe est réutilisé : un "
-            "mot de passe différent par site.", [f"✔ On la voit sur {s}" for s in oui])
-
-
-# user-scanner : « [✔] Sourceforge [https://…] (pseudo): Found », rangés par
-# catégories « == DEV SITES == ». Les détails (nom, dates…) restent dans le détail.
-_US_TROUVE = re.compile(r"^\[✔\]\s+(.+?)(?:\s+\[(https?://[^\]]+)\])?\s+\([^)]*\):\s*Found\b")
-_US_CATEGORIES = {"dev": "sites de développeurs", "social": "réseaux sociaux",
-                  "gaming": "jeux", "creator": "créateurs", "community": "forums",
-                  "music": "musique", "shopping": "achats", "finance": "finance",
-                  "donation": "dons", "art": "art", "news": "actualités",
-                  "education": "formation", "messaging": "messageries"}
-
-
-def _user_scanner(sortie, cible):
-    trouves, categorie = [], ""
-    for ligne in _lignes(sortie):
-        c = re.match(r"^==\s*(.+?)\s*==$", ligne)
-        if c:
-            mot = c.group(1).lower().split()[0]
-            categorie = _US_CATEGORIES.get(mot, c.group(1).lower())
-            continue
-        m = _US_TROUVE.match(ligne)
+        m = re.match(r"^\[\+\]\s+([a-z0-9.-]+\.[a-z]{2,})\s*$", ligne, re.I)
         if m:
-            trouves.append((m.group(1).strip(), categorie, m.group(2) or ""))
-    fini = re.search(r"Total hits:\s*(\d+)", _propre(sortie))
-    bloques = re.search(r"(\d+)\s+site\(s\) were unreachable", _propre(sortie))
-    if not trouves and not fini:
+            sites.append(m.group(1).lower())
+    total = re.search(r"(\d+)\s+websites? checked", _propre(sortie))
+    if not sites:
+        if total:
+            return (f"L'adresse {cible} n'a servi à créer aucun compte sur les "
+                    f"{total.group(1)} sites vérifiés.",
+                    "Peu de traces publiques pour cette adresse.", [])
         return None
-    pas_su = (f" {bloques.group(1)} sites n'ont pas pu être vérifiés (ils bloquent les "
-              "robots) : pour eux, on ne sait pas." if bloques else "")
-    if not trouves:
-        return (f"On ne voit le pseudo « {cible} » sur aucun des sites qui ont répondu.",
-                "Il laisse peu de traces publiques." + pas_su, [])
-    noms = [t[0] for t in trouves]
-    return (f"On voit le pseudo « {cible} » sur {_pluriel(len(noms), 'site')} : "
-            + ", ".join(noms[:5]) + (" …" if len(noms) > 5 else "") + ".",
-            "Ailleurs, on ne le voit pas." + pas_su + " Attention, le même pseudo peut "
-            "appartenir à quelqu'un d'autre : ouvre chaque lien pour vérifier.",
-            [f"✔ Visible sur {n}" + (f" ({cat})" if cat else "") + (f" : {url}" if url else "")
-             for n, cat, url in trouves])
+    return (f"L'adresse {cible} a servi à créer un compte sur "
+            f"{_pluriel(len(sites), 'site')}"
+            + (f" (sur {total.group(1)} vérifiés)." if total else "."),
+            "Chaque compte est une porte d'entrée si le mot de passe est réutilisé : "
+            "un mot de passe différent par site.", sites)
 
 
 def _phoneinfoga(sortie, cible):
@@ -1025,7 +957,7 @@ LECTURES = {
     "whatweb": _whatweb, "lighthouse": _lighthouse, "pa11y": _pa11y,
     "linkchecker": _linkchecker, "gowitness": _gowitness, "wpprobe": _wpprobe,
     "sherlock": _profils, "maigret": _profils, "social analyzer": _profils,
-    "user-scanner": _user_scanner, "holehe": _holehe, "phoneinfoga": _phoneinfoga,
+    "user-scanner": _profils, "holehe": _holehe, "phoneinfoga": _phoneinfoga,
     "instaloader": _instaloader, "exiftool": _metadonnees, "exiv2": _metadonnees,
     "nmap": _nmap, "nuclei": _nuclei,
     "naabu": _par_traducteur("naabu", ".json", "portes ouvertes"),
@@ -1094,71 +1026,6 @@ def comprend(nom, sortie, cible=""):
         return False
 
 
-# ---------------------------------------------------------------------------
-# « Ce qui peut arriver » (Anass, 30/11/2026 : « le tableau des conséquences, je veux que
-# tu le rajoutes sur tous les outils »). Quand la lecture d'un outil montre un problème,
-# on ajoute la conséquence : d'abord la table des failles F01-F34 d'Anass (failles.py,
-# mêmes garde-fous que le rapport : jamais les cas sur accord signé), sinon la fiche de
-# consequences.py. Clé = la même clé que les constats du rapport.
-# (outil, motif cherché dans la lecture, clé de conséquence)
-_SIGNES = [
-    ("checkdmarc", r"DMARC \(.*\) : absent", "dmarc"),
-    ("checkdmarc", r"« none »|surveillance seulement", "dmarc"),
-    ("checkdmarc", r"SPF \(.*\) : absent", "spf"),
-    ("dnstwist", r"déjà enregistr", "domaines_imitateurs"),
-    ("lighthouse", r"Manque : connexion chiffrée imposée", "hsts"),
-    ("lighthouse", r"Manque : filet contre l'injection", "csp"),
-    ("lighthouse", r"Manque : protection contre l'affichage", "cadre"),
-    ("lighthouse", r"Manque : .*contenu chiffré|arrivent sans chiffrement", "contenu_mixte"),
-    ("sslyze", r"acceptées : [^\n]*(?:TLS 1\.[01]\b|SSL)|^(?![^\n]*aucune)[^\n]*dépassée",
-     "protocoles_anciens"),
-    ("sslyze", r"certificat[^\n]*(?:pas reconnu|n'est pas reconnu|expir)", "certificat"),
-    ("sslyze", r"chiffrements trop faibles acceptés", "chiffrements_faibles"),
-    ("tlsx", r"certificat[^\n]*(?:pas reconnu|expir)", "certificat"),
-    ("sherlock", r"^On trouve le pseudo", "comptes_pseudo"),
-    ("maigret", r"^On trouve le pseudo", "comptes_pseudo"),
-    ("social analyzer", r"^On trouve le pseudo", "comptes_pseudo"),
-    ("user-scanner", r"^On voit le pseudo", "comptes_pseudo"),
-    ("holehe", r"a servi à ouvrir un compte", "comptes_mail"),
-    ("instaloader", r"public", "instagram"),
-    ("metagoofil", r"téléchargeable", "documents_google"),
-    ("exiftool", r"GPS|lieu où", "gps"),
-    ("exiv2", r"GPS|lieu où", "gps"),
-    ("exiftool", r"auteur|propriétaire", "noms_documents"),
-    ("linkchecker", r"[1-9]\d* liens? cassés?", "liens_casses"),
-    ("subfinder", r"sous-domaines? publics?", "sous_domaines"),
-    ("owasp amass", r"sous-domaines? publics?", "sous_domaines"),
-    ("gau", r"sensible", "archives_sensibles"),
-    ("whatweb", r"version", "versions_visibles"),
-    ("httpx", r"version", "versions_visibles"),
-]
-
-
-def ce_qui_peut_arriver(nom, texte):
-    """Les phrases « Ce qui peut arriver » pour une lecture qui montre un problème."""
-    from . import consequences, failles
-    nom = (nom or "").strip().lower()
-    phrases, vues = [], set()
-    for outil, motif, cle in _SIGNES:
-        if outil != nom or cle in vues:
-            continue
-        trouve = re.search(motif, texte or "", re.I | re.M)
-        if not trouve:
-            continue
-        vues.add(cle)
-        ligne = texte[texte.rfind("\n", 0, trouve.start()) + 1:].split("\n", 1)[0]
-        faille = failles.pour({"cle": cle, "titre": ligne, "explication": ""})
-        fiche = consequences.CONSEQUENCES.get(cle, {})
-        immediat = faille.get("consequence_immediate") or fiche.get("attaquant")
-        cout = faille.get("consequence_entreprise") or fiche.get("entreprise")
-        if immediat:
-            phrases.append("⚠ Ce qui peut arriver : " + immediat
-                           + (" Ce que ça peut coûter : " + cout if cout else ""))
-        elif cout:
-            phrases.append("⚠ Ce que ça peut coûter : " + cout)
-    return phrases
-
-
 def resumer(nom, sortie, cible=""):
     """La lecture simple d'une sortie (texte : 2 lignes + puces), jamais de code brut."""
     lignes = _lignes(sortie)
@@ -1177,15 +1044,11 @@ def resumer(nom, sortie, cible=""):
                 "juste en dessous.")
     l1, l2, puces = (list(resultat) + [[]])[:3]
     texte = f"{l1}\n{l2}"
-    puces_texte = "\n".join(str(p) for p in puces or [])
-    arriver = ce_qui_peut_arriver(nom, f"{l1}\n{l2}\n{puces_texte}")
     puces = [p for p in (puces or []) if p]
     if puces:
         texte += "\n" + "\n".join("• " + p for p in puces[:MAX_PUCES])
         if len(puces) > MAX_PUCES:
             texte += f"\n… et {len(puces) - MAX_PUCES} autres (détail technique)."
-    for phrase in arriver:
-        texte += "\n" + phrase
     return texte
 
 
@@ -1200,9 +1063,7 @@ def en_html(texte):
         if puces:
             morceaux.append("<ul>" + "".join(puces) + "</ul>")
             puces = []
-        if ligne.startswith("⚠ "):
-            morceaux.append(f"<p class='consequence'>{html.escape(ligne)}</p>")
-        elif ligne.strip():
+        if ligne.strip():
             morceaux.append(f"<p>{html.escape(ligne)}</p>")
     if puces:
         morceaux.append("<ul>" + "".join(puces) + "</ul>")

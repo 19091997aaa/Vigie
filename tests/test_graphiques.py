@@ -107,35 +107,6 @@ class OuvrirWeb(unittest.TestCase):
             self.assertTrue(fin["garder"])
             os.system(f"pkill -f 'http.server {port}' >/dev/null 2>&1")
 
-    def test_lent_a_demarrer_pas_relance(self):
-        """ArchiveBox (30/11/2026) : démarré mais pas encore prêt -> message clair, et un
-        2e clic attend le même programme au lieu d'en lancer un autre."""
-        port = _port_libre()
-        with tempfile.TemporaryDirectory() as d:
-            compteur = os.path.join(d, "lancements")
-            script = _script(d, f"echo x >> {compteur}; sleep 30")
-            fiche = _web(f"http://127.0.0.1:{port}", _cmd(script), attente=1)
-            with mock.patch.dict(graphiques.INTERFACES, {"ArchiveBox": fiche}), \
-                    mock.patch.object(graphiques, "_dossier_vigie", return_value=d):
-                for _ in range(2):
-                    with self.assertRaises(graphiques.Refus) as refus:
-                        graphiques.ouvrir("ArchiveBox")
-                    self.assertIn("pas relancé", str(refus.exception))
-            with open(compteur) as f:
-                self.assertEqual(len(f.read().split()), 1)
-            graphiques._PROCESSUS.pop("ArchiveBox").kill()
-
-    def test_arret_pendant_attente(self):
-        port = _port_libre()
-        with tempfile.TemporaryDirectory() as d:
-            script = _script(d, "sleep 4; echo 'cannot open display' >&2; exit 1")
-            fiche = _web(f"http://127.0.0.1:{port}", _cmd(script), attente=5)
-            with mock.patch.dict(graphiques.INTERFACES, {"ArchiveBox": fiche}), \
-                    mock.patch.object(graphiques, "_dossier_vigie", return_value=d):
-                with self.assertRaises(graphiques.Refus) as refus:
-                    graphiques.ouvrir("ArchiveBox")
-            self.assertIn("pendant son démarrage", str(refus.exception))
-
     def test_rien_pour_demarrer(self):
         fiche = _web(f"http://127.0.0.1:{_port_libre()}", _cmd("commande-qui-n-existe-pas"))
         with mock.patch.dict(graphiques.INTERFACES, {"Web-Check": fiche}):
@@ -166,7 +137,7 @@ class OuvrirAppli(unittest.TestCase):
                     mock.patch.dict(os.environ, {"DISPLAY": ":0"}):
                 with self.assertRaises(graphiques.Refus) as refus:
                     graphiques.ouvrir("Ghidra")
-        self.assertIn("s'est arrêté pendant son démarrage", str(refus.exception))
+        self.assertIn("s'est arrêté tout de suite", str(refus.exception))
 
     def test_fenetre_ouverte(self):
         with tempfile.TemporaryDirectory() as d:

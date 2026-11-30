@@ -50,14 +50,6 @@ MOTIFS = [
      "Google a bloqué la recherche automatique (trop de demandes venant de cet "
      "ordinateur). Attends une heure avant de relancer. En attendant, la même recherche "
      "se fait à la main dans Google : « site:ton-domaine.fr filetype:pdf »."),
-    (r"missing wordlist\(?w?\)? flag",
-     "dnsx a été lancé avec un nom de domaine mais sans la liste des noms à essayer "
-     "(c'était la ligne de lancement de Vigie, corrigée depuis). Mets Vigie à jour et "
-     "relance."),
-    (r"cannot open display|can't open display|no display (?:name|environment)|"
-     r"Could not connect to (?:any )?X ?display|qt\.qpa\.xcb: could not connect",
-     "Ce logiciel s'ouvre dans une fenêtre, et il ne trouve pas d'écran (bureau) où "
-     "s'afficher. Lance-le depuis le bureau de la machine, pas à distance."),
     # --- Réseau -----------------------------------------------------------
     (r"temporary failure in name resolution|could not resolve host|name or service not "
      r"known|nodename nor servname|getaddrinfo failed|no such host|NXDOMAIN|"
