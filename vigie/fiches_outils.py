@@ -19,7 +19,7 @@ import ipaddress
 import os
 import re
 
-from . import spiderfoot
+from . import spiderfoot, zap
 
 # ---------------------------------------------------------------------------
 # Les genres de cible, avec un exemple pour guider.
@@ -109,6 +109,14 @@ FICHES = {
                      "l'imitent, listes noires, certificat", "domaine",
                      ligne=spiderfoot.ligne(), delai=spiderfoot.DELAI),
     # --- Scanners web (actifs/offensifs : seulement sur tes propres cibles) --
+    # ZAP sans fenêtre : parcours du site + lecture passive, sans attaque (zap.py). Son
+    # rapport JSON est traduit et fusionné dans le bilan de la cible.
+    "owasp zap": _f("parcourt le site comme un visiteur et relève ses défauts de réglage "
+                    "(protections manquantes, cookies mal protégés, versions visibles), "
+                    "sans attaque", "url", ligne=zap.ligne(), delai=zap.DELAI),
+    # Nmap : ligne de manuel.OUTILS (1 000 portes, versions, sortie XML lue par ports.py).
+    "nmap": _f("liste les portes ouvertes d'une machine sur Internet et les logiciels "
+               "qui y répondent", delai=20 * 60, cible="inconnue"),
     "nikto": _f("cherche sur un serveur web les fichiers dangereux et les logiciels "
                 "périmés", "url", ligne=["nikto", "-h", "{cible}"]),
     "wapiti": _f("teste un site à la recherche de failles web (formulaires, pages)",

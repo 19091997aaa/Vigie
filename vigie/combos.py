@@ -27,6 +27,16 @@ from . import fiches_outils, lancer_seul, registre
 # Une étape = (nom de l'outil dans le registre, cible à lui donner).
 # « cible » = la cible du combo telle quelle ; « domaine_email » = le domaine d'une adresse.
 COMBOS = [
+    {"id": "rapport", "titre": "Rapport fusionné : SpiderFoot + ZAP + Nmap",
+     "genre": "actif", "cible": "domaine", "rapport": True,
+     "but": "Trois regards sur la même cible : ce que les sources publiques en savent "
+            "(SpiderFoot), les défauts de réglage du site (ZAP, sans attaque) et les "
+            "portes ouvertes sur Internet (Nmap). Vigie FUSIONNE ensuite tout en un seul "
+            "rapport en français : une même chose vue par plusieurs outils n'apparaît "
+            "qu'une fois, avec « vu par ».",
+     "etapes": [("SpiderFoot", "cible"), ("OWASP ZAP", "cible"), ("Nmap", "cible")],
+     "note": "Compte 30 à 45 minutes en tout. Le rapport (technique + dirigeant) est "
+             "écrit tout seul à la fin ; relis-le avant de l'envoyer."},
     {"id": "domaine", "titre": "Vue d'ensemble d'un domaine", "genre": "passif",
      "cible": "domaine",
      "but": "Trouver tous les sous-domaines (les « adresses » rattachées au site) et les "

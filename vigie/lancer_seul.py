@@ -253,10 +253,16 @@ def _lecteur(nom):
 
     Un lecteur offre : avant_lancement(chemin) -> remarques, panne(sortie, erreurs,
     cible) -> raison ou "", resumer(sortie, erreurs, cible, secondes, partiel) -> texte.
+    Et, s'il écrit son résultat dans un fichier (ZAP) : preparer_arguments(arguments,
+    cible) -> (arguments, contexte) avant, lire_resultat(compte, contexte) après.
     """
-    if (nom or "").strip().lower() == "spiderfoot":
+    nom = (nom or "").strip().lower()
+    if nom == "spiderfoot":
         from . import spiderfoot
         return spiderfoot
+    if nom == "owasp zap":
+        from . import zap
+        return zap
     return None
 
 
@@ -280,6 +286,9 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None):
     chemin = shutil.which(commande, path=outils.chemin_recherche())
     if lecteur and chemin:
         remarques += lecteur.avant_lancement(chemin)
+    contexte = None
+    if lecteur and chemin and hasattr(lecteur, "preparer_arguments"):
+        arguments, contexte = lecteur.preparer_arguments(arguments, prepa["cible"])
     if suivi is not None:
         suivi.delai = delai
         compte = _lancer_commande(commande, arguments, delai, suivi=suivi)
@@ -289,6 +298,8 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None):
     compte["cible"] = prepa["cible"]
     compte["verifiee"] = verifiee
     compte["commande"] = " ".join([commande] + arguments)
+    if contexte is not None:
+        lecteur.lire_resultat(compte, contexte)
     if lecteur and compte.get("lance"):
         # SpiderFoot répond « fini » même quand son scan a planté : son lecteur le voit.
         compte["panne"] = lecteur.panne(compte.get("sortie", ""), compte.get("erreurs", ""),
