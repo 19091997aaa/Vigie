@@ -326,6 +326,13 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None):
         if compte.get("code") and not compte.get("depasse") and \
                 lectures.comprend(vrai_nom, compte.get("sortie", ""), prepa["cible"]):
             compte["code_outil"], compte["code"] = compte["code"], 0
+        # D'autres répondent « fini » (code 0) sans avoir rien pu tester : Nikto qui ne
+        # joint pas le site, en 0 s (VM, 30/11/2026). Ce n'est pas « a bien tourné ».
+        if compte.get("lance") and not compte.get("code") and not compte.get("depasse"):
+            raison = lectures.panne_silencieuse(vrai_nom, compte.get("sortie", ""),
+                                                compte.get("erreurs", ""))
+            if raison:
+                compte["panne"] = raison
     compte["explication"] = remarques + expliquer(vrai_nom, compte)
     return compte
 
@@ -360,8 +367,16 @@ def expliquer(nom, compte):
             return [f"{nom} a dépassé le temps maximum ({temps}) : Vigie l'a arrêté, lui et "
                     "tout ce qu'il avait lancé, et garde ce qu'il avait déjà trouvé. Le "
                     "résumé ci-dessous est donc INCOMPLET."]
+        from . import avancement, lectures
+        pourcent = avancement.dernier_pourcent(compte.get("erreurs") or "")
+        ou = f" Il en était à {round(pourcent)} %." if pourcent is not None else ""
+        sens = lectures.SILENCIEUX.get(nom.strip().lower())
+        if sens:
+            return [f"{nom} a dépassé le temps maximum ({temps}) : Vigie l'a arrêté.{ou}",
+                    sens]
         return [f"{nom} a dépassé le temps maximum ({temps}) et a été arrêté sans rien avoir "
-                "écrit. La cible est peut-être très grosse ou lente, ou Internet est lent."]
+                f"écrit.{ou} La cible est peut-être très grosse ou lente, ou Internet est "
+                "lent."]
     sortie = (compte.get("sortie") or "") + "\n" + (compte.get("erreurs") or "")
     if compte.get("code"):
         phrases.append(f"{nom} s'est arrêté en erreur.")

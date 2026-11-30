@@ -319,7 +319,7 @@ CATALOGUE = {
     "nikto": {
         "role": "Scan d'un serveur web : fichiers dangereux, logiciels obsolètes, "
                 "en-têtes manquants (détecte, n'exploite pas)",
-        "commande": "nikto", "installation": "apt install nikto",
+        "commande": "nikto", "installation": "brew install nikto",
         "depot": "https://github.com/sullo/nikto",
         "licence": "GPL-2.0", "actif": True, "adaptateur": None, "attaque": True,
     },

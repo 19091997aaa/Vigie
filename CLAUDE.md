@@ -453,6 +453,23 @@ machine (`PUPPETEER_EXECUTABLE_PATH`, `CHROME_PATH`) ; sans Chrome, refus clair 
 lancement (Firefox ne convient pas). **WhatWeb** lancé seul reçoit le même correctif Ruby
 (`RUBYOPT`) que le diagnostic. (theHarvester, httpx et Subfinder : voir la PR #68.)
 
+**Katana, Nikto, Nuclei (30/11/2026, retours VM, essais réels hors VM)** : **Nikto**
+d'Ubuntu = 2.1.5 (2012) ; Nikto répond code 0 même quand il n'a rien testé (« Cannot resolve
+hostname », « 0 host(s) tested », module Perl manquant) → `lectures.panne_silencieuse` (appelé
+par `lancer_seul.lancer` quand le code est 0) en fait une panne expliquée. Recette
+`recettes.RECETTES["nikto"]` = dépôt officiel sullo/nikto lancé par Perl (`depot_perl`),
+modules Perl dans la base apt de l'installeur, `a_reparer()` remplace un Nikto 2.1.x.
+`audit_actif.traduire_nikto` : constats en français (`nikto_fr` : protections absentes,
+logiciel périmé, vieux tests « may allow » = « à vérifier », pas graves), sans le bruit
+(ERROR de mise à jour, bilan de requêtes), sans doublon ; lecture `_nikto` avec clés hsts/csp/
+nosniff/cadre/versions_visibles. **Katana** tournait bien (11 s = petit site) mais la sortie
+JSON gardait le code des pages : ligne `-d 3 -kf all -jc -fx -or -ob -ct 600s` (`-kf` ne prend
+qu'UNE valeur), lecture `_katana` : pages, fichiers techniques, formulaires (champs), pages de
+connexion, paramètres. **Nuclei** n'écrit rien tant qu'il ne trouve rien et était coupé à
+5 min : fiche `delai` 40 min, `-stats -sj -si 10` (ligne JSON « percent » lue par
+`avancement`), et coupé sans sortie = `lectures.SILENCIEUX` (aucune faille vue, incomplet,
+« il en était à N % »).
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section

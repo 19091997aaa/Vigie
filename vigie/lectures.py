@@ -401,6 +401,153 @@ def _katana_ou_liste(sortie, cible):
             "qu'un attaquant essaierait en premier.", _classer_urls(urls))
 
 
+# Katana (30/11/2026, Anass : « le résumé me dit timestamp, request, méthode GET… j'ai
+# pas l'impression qu'il a bien tourné ») : chaque ligne JSON = une adresse visitée.
+_FICHIERS_TECHNIQUES = re.compile(r"\.(?:js|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|eot|"
+                                  r"map|xml|txt|json)(?:\?|$)", re.I)
+_CONNEXION = re.compile(r"wp-login|wp-admin|/admin\b|/login|/connexion|/user/login|"
+                        r"xmlrpc\.php|/administrator", re.I)
+
+
+def _chemin_url(url):
+    from urllib.parse import urlsplit
+    morceaux = urlsplit(url)
+    return (morceaux.path or "/") + (("?" + morceaux.query) if morceaux.query else "")
+
+
+def _katana(sortie, cible):
+    enregistrements = [e for e in _jsonl(sortie) if isinstance(e, dict)]
+    if not enregistrements:
+        return _katana_ou_liste(sortie, cible)
+    pages, fichiers, connexion, parametres, formulaires, erreurs_http = [], [], [], [], [], 0
+    for e in enregistrements:
+        demande = e.get("request") or {}
+        reponse = e.get("response") or {}
+        url = demande.get("endpoint") or e.get("endpoint") or e.get("url") or ""
+        if not url:
+            continue
+        if (reponse.get("status_code") or 200) >= 400:
+            erreurs_http += 1
+            continue
+        chemin = _chemin_url(url)
+        if _FICHIERS_TECHNIQUES.search(chemin):
+            if chemin not in fichiers:
+                fichiers.append(chemin)
+            continue
+        if chemin not in pages:
+            pages.append(chemin)
+        if _CONNEXION.search(chemin) and chemin not in connexion:
+            connexion.append(chemin)
+        if "?" in chemin and chemin not in parametres:
+            parametres.append(chemin)
+        for f in reponse.get("forms") or []:
+            action = _chemin_url(f.get("action") or url)
+            champs = ", ".join((f.get("parameters") or [])[:6])
+            texte = f"{action}" + (f" (champs : {champs})" if champs else "")
+            if texte not in formulaires:
+                formulaires.append(texte)
+    if not pages and not fichiers:
+        return None
+    if len(pages) <= 1:
+        l1 = ("Katana a bien parcouru le site, mais n'a trouvé que la page d'accueil"
+              + (f" (et {_pluriel(len(fichiers), 'fichier technique', 'fichiers techniques')} : "
+                 "scripts, images…)." if fichiers else "."))
+        l2 = ("Le site a très peu de liens visibles, ou ses menus sont fabriqués par "
+              "JavaScript, ou il freine les robots. Ce n'est pas une faille.")
+    else:
+        l1 = (f"Katana a parcouru le site : {_pluriel(len(pages), 'page trouvée', 'pages trouvées')}"
+              + (f", plus {_pluriel(len(fichiers), 'fichier technique', 'fichiers techniques')} "
+                 "(scripts, images…)" if fichiers else "") + ".")
+        portes = []
+        if formulaires:
+            portes.append(_pluriel(len(formulaires), "formulaire"))
+        if connexion:
+            portes.append(_pluriel(len(connexion), "page de connexion", "pages de connexion"))
+        if parametres:
+            portes.append(_pluriel(len(parametres), "page avec paramètre",
+                                   "pages avec paramètre"))
+        l2 = ("C'est la carte du site, comme un attaquant la voit. Les portes d'entrée à "
+              "protéger en priorité : " + ", ".join(portes) + "." if portes else
+              "C'est la carte du site, comme un attaquant la voit. Aucun formulaire ni "
+              "page de connexion visible : peu de portes d'entrée.")
+    puces = [f"Page de connexion : {c}" for c in connexion[:5]]
+    puces += [f"Formulaire : {f}" for f in formulaires[:5]]
+    puces += [f"Page avec paramètre : {p}" for p in parametres[:5]]
+    deja = set(connexion) | set(parametres)
+    autres = [p for p in pages if p not in deja]
+    puces += [f"Page : {p}" for p in autres[:12]]
+    if len(autres) > 12:
+        puces.append(f"… et {len(autres) - 12} autres pages (liste complète dans « Détail "
+                     "technique »).")
+    if erreurs_http:
+        puces.append(f"{_pluriel(erreurs_http, 'lien cassé ou refusé', 'liens cassés ou refusés')} "
+                     "pendant le parcours (pages en erreur).")
+    return l1, l2, puces
+
+
+def _nikto(sortie, cible):
+    """Nikto : ce qu'il a vu sur le serveur web, rangé en protections absentes, logiciels
+    périmés et points à vérifier. Une sortie de panne est traitée par panne_silencieuse."""
+    from . import audit_actif
+    if not (sortie or "").strip():
+        return None
+    lignes = _par_fichier(audit_actif.traduire_nikto, sortie, ".txt")
+    problemes = [(n, t) for n, t in lignes if n != OK]
+    if not problemes:
+        return ("Nikto a testé le serveur web et n'a rien relevé de notable.",
+                "C'est bon signe : pas de fichier dangereux ni de logiciel périmé visible.",
+                [])
+    textes = [t for _, t in problemes]
+    protections = sum(1 for t in textes if t.startswith("Protection absente"))
+    perimes = sum(1 for t in textes if t.startswith("Logiciel périmé"))
+    a_verifier = sum(1 for t in textes if t.startswith("Peut-être"))
+    autres = sum(1 for n, t in problemes if n != INFO) - protections - perimes - a_verifier
+    morceaux = []
+    if protections:
+        morceaux.append(_pluriel(protections, "protection absente", "protections absentes"))
+    if perimes:
+        morceaux.append(_pluriel(perimes, "logiciel périmé", "logiciels périmés"))
+    if autres > 0:
+        morceaux.append(_pluriel(autres, "autre point", "autres points"))
+    if a_verifier:
+        morceaux.append(_pluriel(a_verifier, "alerte douteuse à vérifier",
+                                 "alertes douteuses à vérifier"))
+    l1 = ("Nikto a testé le serveur web : " + ", ".join(morceaux) + "." if morceaux else
+          "Nikto a testé le serveur web : seulement des informations, aucun problème.")
+    graves = [t for n, t in problemes if n == CRITIQUE]
+    if graves:
+        l2 = "Au moins un point sérieux (logiciel périmé ou fichier exposé) : à corriger en priorité."
+    elif protections:
+        l2 = ("Rien de grave : surtout des protections à ajouter dans les réglages du site "
+              "(l'hébergeur ou un module de sécurité WordPress le fait en quelques minutes).")
+    else:
+        l2 = "Rien de grave : des informations utiles, pas des failles."
+    bas = " ".join(textes).lower()
+    cles = [cle for cle, mot in (("hsts", "hsts"), ("csp", "csp ("), ("nosniff", "x-content-type"),
+                                 ("cadre", "x-frame-options (empêche"),
+                                 ("versions_visibles", "logiciel périmé")) if mot in bas]
+    return l1, l2, _puces_niveaux(problemes), cles
+
+
+def panne_silencieuse(nom, sortie, erreurs=""):
+    """Certains outils répondent « fini, tout va bien » (code 0) alors qu'ils n'ont rien
+    pu faire. La raison en français, ou "" (Nikto en 0 s, VM du 30/11/2026)."""
+    nom = (nom or "").strip().lower()
+    texte = (sortie or "") + "\n" + (erreurs or "")
+    if nom == "nikto":
+        from . import audit_actif
+        return audit_actif.nikto_panne(texte)
+    if nom == "katana" and re.search(r"invalid value .* for flag|flag provided but not "
+                                     r"defined", texte):
+        return ("Katana n'a pas compris sa ligne de lancement (réglage refusé) : c'est à "
+                "corriger dans Vigie, pas ta cible. Montre le détail technique à Claude.")
+    if nom == "nuclei" and re.search(r"no templates (?:provided|found)|Could not find "
+                                     r"template", texte, re.I):
+        return ("Nuclei n'a pas sa liste de failles à tester (ses « modèles »). Relance "
+                "l'installeur de Vigie : il les télécharge (outil « Nuclei Templates »).")
+    return ""
+
+
 def _httpx(sortie, cible):
     """httpx ouvre le site comme un navigateur et note ce qu'il voit (réponse, titre,
     serveur, logiciels). Sortie JSON (-json) ; repli sur l'ancienne sortie (adresse seule)."""
@@ -1110,7 +1257,7 @@ def _wapiti(sortie, cible):
 LECTURES = {
     "checkdmarc": _checkdmarc, "dnstwist": _dnstwist, "dnsrecon": _dnsrecon,
     "dnsx": _dnsx, "subfinder": _sous_domaines, "owasp amass": _sous_domaines,
-    "gau": _gau, "katana": _katana_ou_liste, "httpx": _httpx,
+    "gau": _gau, "httpx": _httpx,
     "theharvester": _theharvester, "metagoofil": _metagoofil, "sslyze": _sslyze,
     "whatweb": _whatweb, "lighthouse": _lighthouse, "pa11y": _pa11y,
     "linkchecker": _linkchecker, "gowitness": _gowitness, "wpprobe": _wpprobe,
@@ -1119,16 +1266,24 @@ LECTURES = {
     "instaloader": _instaloader, "exiftool": _metadonnees, "exiv2": _metadonnees,
     "nmap": _nmap, "nuclei": _nuclei,
     "naabu": _par_traducteur("naabu", ".json", "portes ouvertes"),
-    "nikto": _par_traducteur("nikto", ".txt", "serveur web"),
+    "nikto": _nikto,
     "tlsx": _par_traducteur("tlsx", ".json", "certificat"),
     "sslscan": _par_traducteur("sslscan", ".xml", "chiffrement"),
     "semgrep": _semgrep, "lynis": _lynis, "sqlmap": _sqlmap, "xsstrike": _xss,
     "dalfox": _xss, "dirsearch": _dirsearch, "arjun": _arjun, "cewl": _cewl,
     "clamav": _clamav, "the sleuth kit": _fls, "wapiti": _wapiti,
 }
-# Katana : le traducteur d'audit_actif donne déjà « N pages, M avec formulaire ».
-LECTURES["katana"] = lambda s, c: (_par_traducteur("katana", ".json", "pages du site")(s, c)
-                                   if any(True for _ in _jsonl(s)) else _katana_ou_liste(s, c))
+LECTURES["katana"] = _katana
+
+
+# Outils qui n'écrivent RIEN tant qu'ils ne trouvent rien : arrêtés au temps maximum
+# sans sortie, ce n'est pas une panne. Ce que ça veut dire (VM, 30/11/2026 : Nuclei).
+SILENCIEUX = {
+    "nuclei": "Nuclei n'écrit une ligne que quand il trouve une faille : pendant tout ce "
+              "temps, il n'en a trouvé AUCUNE (moyenne, haute ou critique). Mais il n'a pas "
+              "fini sa liste : le résultat est incomplet. Le site répond peut-être "
+              "lentement ; relance-le à un autre moment pour aller jusqu'au bout.",
+}
 
 
 # Ce que veut dire « l'outil n'a rien trouvé », outil par outil (Anass, 30/11/2026 :

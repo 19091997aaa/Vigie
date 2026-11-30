@@ -4,7 +4,8 @@ Peu d'outils disent eux-mêmes où ils en sont. Vigie ne montre donc JAMAIS un f
 pourcentage :
 
 1. **Vrai pourcentage** quand l'outil l'écrit lui-même dans ses dernières lignes
-   (« 45% », « Requests: 120/400 », barre de progression type tqdm).
+   (« 45% », « Requests: 120/400 », barre de progression type tqdm, « "percent":"45" »
+   de Nuclei).
 2. Sinon, **estimation** d'après la durée des lancements réussis précédents du même
    outil sur cet ordinateur (« d'habitude 3 min »). Plafonnée à 95 % : on ne dit
    « fini » que quand l'outil a vraiment fini.
@@ -29,8 +30,18 @@ PLAFOND_ESTIMATION = 95
 # Un pourcentage écrit par l'outil : « 45% », « 45.5 % », « (27%) ».
 _POURCENT = re.compile(r"(?<![\d.])(\d{1,3}(?:[.,]\d+)?)\s?%")
 # « Requests: 120/400 » (Nuclei avec -stats), « Progress: 120 / 400 » (gobuster, ffuf…).
+# Nuclei avec « -stats -sj » : une ligne JSON {"percent":"45", …} toutes les 10 s.
+_POURCENT_JSON = re.compile(r'"percent"\s*:\s*"?(\d{1,3}(?:\.\d+)?)')
 _FRACTION = re.compile(r"(?:requests|progress|progression|done|scanned|tested)\s*:?\s*"
                        r"\[?\s*(\d+)\s*/\s*(\d+)", re.I)
+
+
+def dernier_pourcent(texte):
+    """Le dernier pourcentage que l'outil a écrit (Nuclei « "percent":"45" »), ou None."""
+    trouves = _POURCENT_JSON.findall(outils.sans_couleurs(texte or ""))
+    if trouves and float(trouves[-1]) <= 100:
+        return float(trouves[-1])
+    return None
 
 
 def _duree(secondes):
@@ -71,6 +82,9 @@ class Suivi:
     def vrai_pourcent(self):
         """Le pourcentage écrit par l'outil dans ses 3 dernières lignes, ou None."""
         for ligne in reversed(self.dernieres_lignes(3)):
+            json_pourcent = _POURCENT_JSON.search(ligne)
+            if json_pourcent and float(json_pourcent.group(1)) <= 100:
+                return float(json_pourcent.group(1))
             fraction = _FRACTION.search(ligne)
             if fraction and int(fraction.group(2)) > 0:
                 return min(100.0, 100.0 * int(fraction.group(1)) / int(fraction.group(2)))

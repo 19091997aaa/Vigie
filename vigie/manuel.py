@@ -29,8 +29,12 @@ OUTILS = {
                            "-oX", "-", "{cible}"],
              "role": "Quels services la cible ouvre sur internet (1 000 ports les plus courants)"},
     "nuclei": {"outil": "nuclei", "test": "failles",
+               # -stats -sj : Nuclei n'écrit RIEN tant qu'il ne trouve pas de faille ; ses
+               # statistiques (« percent ») disent où il en est (VM, 30/11/2026 : 5 min
+               # de silence puis coupé).
                "arguments": ["-u", "{cible}", "-jsonl", "-silent", "-rate-limit", "20",
-                             "-severity", "medium,high,critical"],
+                             "-severity", "medium,high,critical",
+                             "-stats", "-sj", "-si", "10"],
                "role": "Failles connues sur les sites et services de la cible"},
     "naabu": {"outil": "naabu", "test": "ports",
               "arguments": ["-host", "{cible}", "-json", "-silent", "-rate", "200",
@@ -43,7 +47,11 @@ OUTILS = {
               "arguments": ["-h", "https://{cible}", "-ask", "no", "-maxtime", "600s"],
               "role": "Serveur web : fichiers dangereux, logiciels obsolètes, en-têtes manquants"},
     "katana": {"outil": "katana", "test": "manuels",
-               "arguments": ["-u", "https://{cible}", "-jsonl", "-silent", "-d", "2",
+               # -d 3 + -kf all (robots.txt, sitemap.xml : WordPress y liste ses pages),
+               # -jc (liens dans le JavaScript), -fx (formulaires), -or -ob (sans le code
+               # des pages : sinon le détail est illisible), -ct (10 min au plus).
+               "arguments": ["-u", "https://{cible}", "-jsonl", "-silent", "-d", "3",
+                             "-kf", "all", "-jc", "-fx", "-or", "-ob", "-ct", "600s",
                              "-timeout", "10", "-rate-limit", "50"],
                "role": "Cartographie du site : pages et points d'entrée (formulaires, paramètres)"},
     "tlsx": {"outil": "tlsx", "test": "failles",
