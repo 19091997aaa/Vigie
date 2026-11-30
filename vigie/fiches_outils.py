@@ -66,11 +66,11 @@ FICHES = {
     "social analyzer": _f("cherche un pseudo sur les réseaux sociaux et évalue si les "
                           "profils trouvés sont bien la même personne", "pseudo"),
     "user-scanner": _f("vérifie sur quels sites un pseudo est déjà pris", "pseudo",
-                       ligne=["user-scanner", "-u", "{cible}"]),
+                       ligne=["user-scanner", "-u", "{cible}", "--verbose"]),
     "instaloader": _f("télécharge les photos et infos publiques d'un compte Instagram",
                       "pseudo", ligne=["instaloader", "{cible}"]),
     "holehe": _f("vérifie sur quels sites une adresse e-mail a servi à créer un compte",
-                 "email"),
+                 "email", ligne=["holehe", "--no-color", "{cible}"]),
     "ghunt": _f("cherche ce que Google montre publiquement sur une adresse Gmail",
                 "email", "compte",
                 "il faut d'abord se connecter une fois avec un compte Google "
@@ -155,7 +155,12 @@ FICHES = {
                        prealable="Google Chrome ou Firefox doit être installé"),
     "pa11y": _f("vérifie si un site est accessible aux personnes handicapées", "url",
                 prealable="Google Chrome ou Chromium doit être installé"),
-    "linkchecker": _f("cherche les liens cassés d'un site", "url"),
+    # Sans bornes, LinkChecker parcourt tout le site et dépasse le temps ; il répond
+    # « 1 » dès qu'il trouve un lien cassé (c'est un résultat, pas une panne).
+    "linkchecker": _f("cherche les liens cassés d'un site", "url",
+                      ligne=["linkchecker", "--no-status", "--no-warnings",
+                             "--recursion-level=2", "--threads=4", "--timeout=10", "{cible}"],
+                      delai=8 * 60),
     "gowitness": _f("prend une capture d'écran d'un site", "url",
                     prealable="Google Chrome ou Chromium doit être installé"),
     "sslyze": _f("vérifie la qualité du chiffrement (cadenas HTTPS) d'un site", "domaine",

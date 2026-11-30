@@ -429,6 +429,18 @@ Google 429, HTTPS raté, connexion coupée, anti-robots, proxy, erreur 500/404, 
 version de Python/Node, plantage Go. Message inconnu = la **ligne clé** (`erreurs.message_cle`)
 est citée en français. Metagoofil « 0 document » = pas une preuve (Google freine). Numéro
 commençant par 0 sans 10 chiffres = refus clair avant lancement.
+**Suite des retours VM (30/11/2026)** : **dnsx** refusait `-d` sans liste (« missing
+wordlist flag ») → `lanceur.LANCEMENTS["dnsx"]` lui donne ~25 noms annexes courants (`-w`
+séparés par des virgules) + résolveurs publics. **LinkChecker** : ligne bornée (profondeur 2,
+8 min) ; il répond 1 dès qu'un lien est cassé = résultat, liens cassés listés. **Holehe** :
+`[x]` = le site n'a pas répondu (on ne sait pas), plus compté comme « pas de compte ».
+**user-scanner** (`--verbose`) : « on voit le pseudo sur… », par catégorie, sites bloqués
+comptés, jamais les détails perso. **« Ce qui peut arriver »** sous chaque lecture qui
+montre un problème (`lectures._SIGNES` : outil + motif -> clé de constat) : table F01-F34
+d'Anass d'abord (`failles.pour`, mêmes garde-fous), sinon `consequences.py`. **Ouvrir un
+outil (ArchiveBox)** : un service lent n'est jamais relancé une 2e fois (`graphiques._PROCESSUS`),
+Vigie patiente jusqu'à 3 × `attente` tant qu'il tourne, dit pourquoi s'il s'arrête en route ;
+`_cmd(pret=)` refait la préparation tant que le fichier manque (ArchiveBox : `index.sqlite3`).
 
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
