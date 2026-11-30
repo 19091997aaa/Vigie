@@ -468,7 +468,13 @@ qu'UNE valeur), lecture `_katana` : pages, fichiers techniques, formulaires (cha
 connexion, paramètres. **Nuclei** n'écrit rien tant qu'il ne trouve rien et était coupé à
 5 min : fiche `delai` 40 min, `-stats -sj -si 10` (ligne JSON « percent » lue par
 `avancement`), et coupé sans sortie = `lectures.SILENCIEUX` (aucune faille vue, incomplet,
-« il en était à N % »).
+« il en était à N % »). **WhatWeb** (même jour) : le paquet Ubuntu récent copie
+le programme dans `/usr/bin` sans son dossier `lib/` (« require_relative: cannot load such
+file -- /usr/bin/lib/messages ») → recette `RECETTES["whatweb"]` = dépôt officiel
+urbanadventurer/WhatWeb lancé par Ruby (`depot_perl(..., interprete="ruby")`, `ruby-addressable`
+dans la base apt), `a_reparer()` le refait si `whatweb --version` plante, motif français dans
+`erreurs.py`. `outils.DOSSIERS_D_ABORD` contient aussi `~/.local/bin` (outils de Vigie avant
+ceux de `/usr/bin`).
 
 **Collecte manuelle (30/11/2026)** : demande d'Anass, onglet « Collecte manuelle »
 (`/collecte`, `vigie/collecte.py` + `vigie/interface_collecte.py`). Il colle la sortie d'un

@@ -470,3 +470,41 @@ class KatanaNiktoNuclei(unittest.TestCase):
         self.assertEqual(commandes, ["nikto"])
         self.assertIn("https://github.com/sullo/nikto", appels[0])
         self.assertIn('exec perl "', lanceur)
+
+
+class WhatWebUbuntuCasse(unittest.TestCase):
+    """VM, 30/11/2026 : « /usr/bin/whatweb:257:in 'require_relative': cannot load such
+    file -- /usr/bin/lib/messages (LoadError) » (paquet Ubuntu sans son dossier lib/)."""
+
+    SORTIE = ("/usr/bin/whatweb:257:in 'require_relative': cannot load such file -- "
+              "/usr/bin/lib/messages (LoadError)\n\tfrom /usr/bin/whatweb:257:in '<main>'\n")
+
+    def test_message_en_francais(self):
+        from vigie import erreurs
+        phrases = erreurs.expliquer(self.SORTIE)
+        self.assertIn("mal installé", phrases[0])
+        self.assertFalse(any("planté pendant" in p for p in phrases))
+
+    def test_recette_depot_officiel_lance_par_ruby(self):
+        import os, tempfile
+        from unittest import mock
+        from vigie import recettes
+        appels = []
+
+        def faux_lancer(commande, **_):
+            appels.append(commande)
+            if commande[:2] == ["git", "clone"]:
+                os.makedirs(commande[-1])
+                open(os.path.join(commande[-1], "whatweb"), "w").close()
+            return True, "", ""
+        with tempfile.TemporaryDirectory() as dossier, \
+                mock.patch.object(recettes, "_lancer", side_effect=faux_lancer), \
+                mock.patch.object(recettes, "dossiers",
+                                  return_value=(dossier + "/o", dossier + "/bin")):
+            reussi, _, commandes = recettes.RECETTES["whatweb"][1]()
+            lanceur = open(dossier + "/bin/whatweb").read()
+        self.assertTrue(reussi)
+        self.assertEqual(commandes, ["whatweb"])
+        self.assertIn("https://github.com/urbanadventurer/WhatWeb", appels[0])
+        self.assertIn('exec ruby "', lanceur)
+        self.assertIn("/WhatWeb/whatweb", lanceur)
