@@ -305,6 +305,13 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None):
                                                partiel=bool(compte.get("depasse")))
     else:
         compte["traduction"] = _traduire(nom, compte.get("sortie", ""), prepa["cible"])
+        # Certains outils répondent « erreur » alors qu'ils ont un vrai résultat : SSLyze
+        # (site pas conforme aux recommandations Mozilla), Instaloader (compte inexistant).
+        # Si Vigie comprend la sortie, c'est un résultat, pas une panne (30/11/2026).
+        from . import lectures
+        if compte.get("code") and not compte.get("depasse") and \
+                lectures.comprend(vrai_nom, compte.get("sortie", ""), prepa["cible"]):
+            compte["code_outil"], compte["code"] = compte["code"], 0
     compte["explication"] = remarques + expliquer(vrai_nom, compte)
     return compte
 

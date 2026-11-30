@@ -398,6 +398,13 @@ dans le catalogue, un clic sur **n'importe quel nom** déplie sa phrase, puis l'
 (Lancer, Ouvrir). **AdGuard Home retiré de Vigie** (`registre.RETIRES`, plus dans « Ouvrir
 un outil », ni installé) : diag gratuit = **41** outils. Nikto/Katana : plus de
 `https://https://` quand la case contient une adresse complète.
+Retours VM du même jour : **Lighthouse** dit concrètement « protégé / pas protégé » (En
+place / Manque + risque, lu dans le détail `severity`) ; **Sherlock/Maigret** : « on trouve
+le pseudo sur N sites… ailleurs on ne le voit pas » ; un code d'erreur d'outil avec une
+sortie que `lectures.comprend()` sait lire = un résultat, pas une panne (SSLyze répond 1
+quand le site n'est pas conforme aux recommandations Mozilla ; Instaloader 1 quand le
+compte n'existe pas). Metagoofil reçoit `-u` (sinon il cherche `user_agents.txt` dans le
+dossier courant). PhoneInfoga : ligne vérifiée, numéro toujours mis en +33… (07…, 0033…).
 
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue

@@ -68,7 +68,7 @@ FICHES = {
     "user-scanner": _f("vérifie sur quels sites un pseudo est déjà pris", "pseudo",
                        ligne=["user-scanner", "-u", "{cible}"]),
     "instaloader": _f("télécharge les photos et infos publiques d'un compte Instagram",
-                      "pseudo"),
+                      "pseudo", ligne=["instaloader", "{cible}"]),
     "holehe": _f("vérifie sur quels sites une adresse e-mail a servi à créer un compte",
                  "email"),
     "ghunt": _f("cherche ce que Google montre publiquement sur une adresse Gmail",
@@ -80,12 +80,18 @@ FICHES = {
                    "il faut un identifiant de session Instagram (être connecté à un compte "
                    "Instagram), ce que Vigie ne fait pas"),
     "phoneinfoga": _f("dit à quel opérateur et à quel pays appartient un numéro de "
-                      "téléphone, et cherche ses traces publiques", "telephone"),
+                      "téléphone, et cherche ses traces publiques", "telephone",
+                      ligne=["phoneinfoga", "scan", "-n", "{cible}"]),
     # --- OSINT : domaines et sites ------------------------------------------
     "theharvester": _f("cherche les adresses e-mail et sous-domaines publics d'un domaine",
                        "domaine"),
+    # -u : sans lui, Metagoofil lit « user_agents.txt » dans le dossier où on le lance et
+    # s'arrête (« fichier introuvable ») hors de son dossier (Anass, 30/11/2026).
     "metagoofil": _f("cherche les documents publics (PDF, Word, Excel) d'un domaine",
-                     "domaine", ligne=["metagoofil", "-d", "{cible}", "-t", "pdf,doc,xls"]),
+                     "domaine", ligne=["metagoofil", "-d", "{cible}", "-t", "pdf,doc,xls",
+                                       "-l", "40", "-u", "Mozilla/5.0 (X11; Linux x86_64; "
+                                       "rv:128.0) Gecko/20100101 Firefox/128.0"],
+                     delai=10 * 60),
     "owasp amass": _f("liste les sous-domaines d'un domaine", "domaine"),
     "subfinder": _f("liste les sous-domaines d'un domaine à partir de sources publiques",
                     "domaine"),
@@ -602,9 +608,15 @@ def adapter_cible(nom, cible, fiche_outil):
     if attendu == "telephone":
         if genre == "telephone":
             chiffres = re.sub(r"[^\d+]", "", cible)
-            if re.fullmatch(r"0\d{9}", chiffres):
-                return "+33" + chiffres[1:], ("Numéro français : Vigie l'a écrit au "
-                                              "format international (+33…).")
+            if chiffres.startswith("00"):
+                chiffres = "+" + chiffres[2:]
+            if re.fullmatch(r"0\d{9}", chiffres) or re.fullmatch(r"0?[67]\d{8}", chiffres):
+                return "+33" + chiffres[-9:], ("Numéro français : Vigie l'a écrit au "
+                                               "format international (+33…).")
+            if not chiffres.startswith("+"):
+                # PhoneInfoga ne comprend que le format international (Anass, 30/11/2026 :
+                # « 07… » -> commande invalide).
+                chiffres = "+" + chiffres
             return chiffres, ""
         refus()
     if attendu in ("fichier", "dossier"):

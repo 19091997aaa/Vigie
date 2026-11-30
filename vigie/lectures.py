@@ -423,23 +423,61 @@ def _sslyze(sortie, cible):
     if "SCAN" not in texte.upper() and "Cipher Suites" not in texte:
         return None
     acceptes = []
-    for m in re.finditer(r"\* (SSL 2\.0|SSL 3\.0|TLS 1\.[0-3]) Cipher Suites:\s*\n\s*(.+)",
-                         texte):
-        if "accepted" in m.group(2).lower() and "rejected all" not in m.group(2).lower():
-            acceptes.append(m.group(1))
+    morceaux = re.split(r"\* (SSL 2\.0|SSL 3\.0|TLS 1\.[0-3]) Cipher Suites:", texte)
+    for version, section in zip(morceaux[1::2], morceaux[2::2]):
+        section = section.split("\n *")[0].lower()
+        if "server accepted" in section and "rejected all" not in section:
+            acceptes.append(version)
+    ordre = ["SSL 2.0", "SSL 3.0", "TLS 1.0", "TLS 1.1", "TLS 1.2", "TLS 1.3"]
+    acceptes.sort(key=ordre.index)
     vieux = [v for v in acceptes if v in _VIEUX_TLS]
     fin = re.search(r"Not After:\s*([0-9-]+)", texte)
     puces = [f"Versions du chiffrement acceptées : {', '.join(acceptes) or 'inconnues'}."]
     if fin:
         puces.append(f"Le certificat (cadenas) est valable jusqu'au {fin.group(1)}.")
-    if "certificate is not trusted" in texte.lower() or "FAILED" in texte:
-        puces.append("Au moins un contrôle du certificat a échoué (voir le détail).")
+    pas_confiance = "not trusted" in texte.lower()
+    if pas_confiance:
+        puces.append("Le certificat n'est pas reconnu par au moins un magasin de "
+                     "confiance (navigateur, téléphone) : voir le détail.")
+    raisons = _mozilla(texte)
+    if raisons:
+        puces.append("Ne suit pas toutes les recommandations de Mozilla : "
+                     + "; ".join(raisons) + ".")
     if vieux:
         return (f"Le site accepte encore des chiffrements dépassés ({', '.join(vieux)}).",
                 "Un attaquant bien placé pourrait lire les échanges : à désactiver chez "
                 "l'hébergeur.", puces)
+    if raisons:
+        return ("Le chiffrement du site (le cadenas HTTPS) est solide : aucune version "
+                "dépassée acceptée.", "Quelques réglages fins ne suivent pas les "
+                "recommandations de Mozilla : rien d'urgent, à voir avec l'hébergeur.",
+                puces)
     return ("Le chiffrement du site (le cadenas HTTPS) est à jour : aucune version "
             "dépassée acceptée.", "Rien à faire sur ce point.", puces)
+
+
+_MOZILLA = {"tls_versions": "vieilles versions du chiffrement acceptées",
+            "ciphers": "chiffrements trop faibles acceptés",
+            "tls_curves": "courbes de chiffrement non recommandées",
+            "certificate_types": "type de certificat non recommandé",
+            "certificate_curves": "type de certificat non recommandé",
+            "certificate_signatures": "signature du certificat non recommandée",
+            "maximum_certificate_lifespan": "certificat valable trop longtemps",
+            "ocsp_stapling": "vérification rapide du certificat (OCSP) absente",
+            "hsts": "connexion chiffrée non imposée (HSTS)"}
+
+
+def _mozilla(texte):
+    """SSLyze 5+ compare le site aux recommandations de Mozilla et répond « erreur » s'il
+    n'est pas conforme : ce n'est pas une panne, ce sont des remarques."""
+    if "not compliant" not in texte.lower():
+        return []
+    raisons = []
+    for cle in re.findall(r"\*\s*([a-z_]+):", texte.split("MOZILLA")[-1]):
+        quoi = _MOZILLA.get(cle, "réglage " + cle.replace("_", " "))
+        if quoi not in raisons:
+            raisons.append(quoi)
+    return raisons or ["réglages fins"]
 
 
 def _whatweb(sortie, cible):
@@ -458,23 +496,79 @@ def _whatweb(sortie, cible):
              else "Aucun numéro de version visible : c'est bien."), technos)
 
 
+# Lighthouse : les protections lues dans le DÉTAIL (champ « severity »), jamais la note
+# (règle apprise le 21/11/2026, voir modules/qualite_site.py).
+_PROTECTIONS_LH = {
+    "has-hsts": ("connexion chiffrée imposée (HSTS)",
+                 "sur un Wi-Fi public, un pirate peut ramener les visiteurs vers une version "
+                 "non chiffrée du site"),
+    "csp-xss": ("filet contre l'injection de code dans les pages (CSP)",
+                "si une faille laisse passer du code, rien ne l'empêche de s'exécuter chez "
+                "les visiteurs"),
+    "clickjacking-mitigation": ("protection contre l'affichage du site dans une page "
+                                "piégée", "un autre site peut afficher le vôtre en dessous "
+                                "et faire cliquer les visiteurs à leur insu"),
+    "origin-isolation": ("isolation des fenêtres ouvertes (COOP)",
+                         "une page piégée ouverte depuis le site peut interagir avec lui"),
+}
+
+
 def _lighthouse(sortie, cible):
     donnees = _json(sortie)
-    if not isinstance(donnees, dict) or "categories" not in donnees:
+    if not isinstance(donnees, dict) or ("categories" not in donnees
+                                         and "audits" not in donnees):
         return None
+    audits = donnees.get("audits") or {}
+    presentes, manquantes = [], []
+    for nom, (quoi, risque) in _PROTECTIONS_LH.items():
+        if nom not in audits:
+            continue
+        items = ((audits[nom].get("details") or {}).get("items") or [])
+        if any(item.get("severity") == "High" for item in items):
+            manquantes.append((quoi, risque))
+        else:
+            presentes.append(quoi)
+    https = (audits.get("is-on-https") or {}).get("score")
+    if https == 0:
+        manquantes.insert(0, ("tout le contenu chiffré (https)",
+                              "certaines images ou scripts arrivent en clair : un pirate "
+                              "sur le même Wi-Fi peut les remplacer"))
+    elif https is not None:
+        presentes.insert(0, "tout le contenu chiffré (https)")
     noms = {"performance": "vitesse", "accessibility": "accessibilité",
             "best-practices": "bonnes pratiques", "seo": "référencement Google"}
     notes = {}
     for cle, nom in noms.items():
-        cat = donnees["categories"].get(cle) or {}
+        cat = (donnees.get("categories") or {}).get(cle) or {}
         if isinstance(cat.get("score"), (int, float)):
             notes[nom] = round(cat["score"] * 100)
-    if not notes:
-        return None
-    faibles = [n for n, v in notes.items() if v < 50]
-    return ("Notes du site sur 100 : " + ", ".join(f"{n} {v}" for n, v in notes.items()) + ".",
-            (f"À améliorer en priorité : {', '.join(faibles)} (moins de 50)." if faibles
-             else "Aucune note sous 50 : le site est correct sur ces points."), [])
+    affichage = (audits.get("largest-contentful-paint") or {}).get("numericValue")
+    puces = [f"En place : {q}." for q in presentes]
+    puces += [f"Manque : {q}. Risque : {r}." for q, r in manquantes]
+    if affichage:
+        puces.append(f"La page d'accueil met {affichage / 1000:.1f} s à s'afficher"
+                     + (" (lent : des visiteurs partent avant)." if affichage > 4000
+                        else " (correct)."))
+    if notes:
+        puces.append("Notes de Google sur 100 : "
+                      + ", ".join(f"{n} {v}" for n, v in notes.items()) + ".")
+    if not presentes and not manquantes:
+        if not notes:
+            return None
+        faibles = [n for n, v in notes.items() if v < 50]
+        return ("Notes du site sur 100 : " + ", ".join(f"{n} {v}" for n, v in notes.items())
+                + ".", (f"À améliorer : {', '.join(faibles)} (moins de 50)." if faibles
+                        else "Aucune note sous 50 : le site est correct."), puces)
+    total = len(presentes) + len(manquantes)
+    if not manquantes:
+        return (f"Votre site est bien protégé : les {total} protections vérifiées par Chrome "
+                "sont en place.", "Rien à corriger côté protections ; "
+                + ("la vitesse est à surveiller." if affichage and affichage > 4000
+                   else "le site s'affiche correctement."), puces)
+    return (f"Votre site n'est pas complètement protégé : il lui manque "
+            f"{_pluriel(len(manquantes), 'protection')} sur {total}.",
+            f"Concrètement : {manquantes[0][1]}. Ce sont des réglages du serveur, à faire "
+            "ajouter par l'hébergeur ou le prestataire du site.", puces)
 
 
 def _pa11y(sortie, cible):
@@ -529,14 +623,27 @@ def _wpprobe(sortie, cible):
 
 # ---------------------------------------------------------------------------
 # Pseudos, e-mails, téléphones
+_PROFIL = re.compile(r"^\[\+\]\s*([^:]{1,60}):\s*(https?://\S+)")
+
+
 def _profils(sortie, cible):
+    """Sherlock, Maigret… : où l'on trouve ce pseudo, et où on ne le trouve pas."""
     from . import combos
-    profils = combos.profils(sortie)
-    if not profils:
+    trouves = {}
+    for ligne in _lignes(sortie):
+        m = _PROFIL.match(ligne)
+        if m:
+            trouves.setdefault(m.group(1).strip(), m.group(2).rstrip(".,;"))
+    if not trouves:
+        trouves = combos.profils(sortie)
+    if not trouves:
         return None
-    return (f"Le pseudo « {cible} » existe sur {_pluriel(len(profils), 'site')}.",
-            "Un même pseudo n'est pas forcément la même personne : à vérifier un par un "
-            "avant d'en tirer une conclusion.", sorted(profils))
+    noms = sorted(trouves, key=str.lower)
+    apercu = ", ".join(noms[:5]) + (" …" if len(noms) > 5 else "")
+    return (f"On trouve le pseudo « {cible} » sur {_pluriel(len(noms), 'site')} : {apercu}.",
+            "Sur tous les autres sites vérifiés, ce pseudo n'existe pas : on ne l'y voit "
+            "pas. Attention, un même pseudo peut appartenir à quelqu'un d'autre : ouvre "
+            "chaque lien pour vérifier.", [f"{n} : {trouves[n]}" for n in noms])
 
 
 def _holehe(sortie, cible):
@@ -581,7 +688,14 @@ def _phoneinfoga(sortie, cible):
 def _instaloader(sortie, cible):
     texte = _propre(sortie)
     if re.search(r"does not exist", texte, re.I):
-        return (f"Aucun compte Instagram « {cible} ».", "Rien à récupérer.", [])
+        return (f"Aucun compte Instagram ne s'appelle « {cible} ».",
+                "Rien de public à récupérer sous ce nom : vérifie l'orthographe du pseudo.",
+                [])
+    if re.search(r"login required|401 unauthorized|please wait a few minutes|"
+                 r"redirected to login", texte, re.I):
+        return ("Instagram a refusé de répondre sans être connecté à un compte.",
+                "Ce n'est pas une panne de Vigie : Instagram limite les visiteurs "
+                "anonymes. Réessaie plus tard ; le compte n'a pas pu être lu.", [])
     if re.search(r"private", texte, re.I):
         return (f"Le compte Instagram « {cible} » est privé.",
                 "Seules les infos de base sont publiques : c'est bien protégé.", [])
@@ -891,6 +1005,17 @@ RIEN = {
 def rien(nom):
     """La phrase qui dit ce que veut dire « rien trouvé » pour cet outil, ou ""."""
     return RIEN.get((nom or "").strip().lower(), "")
+
+
+def comprend(nom, sortie, cible=""):
+    """Vrai si Vigie sait lire cette sortie (une lecture écrite et qui a abouti)."""
+    lecture = LECTURES.get((nom or "").strip().lower())
+    if not lecture or not _lignes(sortie):
+        return False
+    try:
+        return bool(lecture(sortie, (cible or "").strip().lower()))
+    except Exception:
+        return False
 
 
 def resumer(nom, sortie, cible=""):

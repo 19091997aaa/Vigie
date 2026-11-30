@@ -110,3 +110,45 @@ class TestPasDeDoubleHttps(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRetoursDu30(unittest.TestCase):
+    """Retours d'Anass du 30/11/2026 sur la VM : Lighthouse, Sherlock, SSLyze,
+    Instaloader, Metagoofil, PhoneInfoga."""
+
+    def test_lighthouse_dit_ce_qui_protege_ou_pas(self):
+        donnees = {"categories": {"performance": {"score": 0.6}},
+                   "audits": {"has-hsts": {"details": {"items": [{"severity": "High"}]}},
+                              "clickjacking-mitigation": {"details": {"items": []}},
+                              "is-on-https": {"score": 1}}}
+        texte = lectures.resumer("Lighthouse", json.dumps(donnees), "exemple.fr")
+        self.assertIn("pas complètement protégé", texte)
+        self.assertIn("Manque : connexion chiffrée imposée (HSTS)", texte)
+        self.assertIn("En place : protection contre l'affichage", texte)
+
+    def test_sherlock_ou_on_le_trouve(self):
+        sortie = ("[*] Checking username anass on:\n[+] GitHub: https://github.com/anass\n"
+                  "[+] 7Cups: https://www.7cups.com/@anass\n[*] Search completed with 2 results")
+        texte = lectures.resumer("Sherlock", sortie, "anass")
+        self.assertTrue(texte.startswith("On trouve le pseudo « anass » sur 2 sites"))
+        self.assertIn("on ne l'y voit pas", texte)
+        self.assertNotIn("Checking", texte)
+
+    def test_sslyze_non_conforme_mozilla_n_est_pas_une_panne(self):
+        sortie = (" * TLS 1.3 Cipher Suites:\n     The server accepted the following 3 cipher"
+                  " suites:\n SCAN COMPLETED IN 2 S\n COMPLIANCE AGAINST MOZILLA TLS "
+                  "CONFIGURATION\n x:443: FAILED - Not compliant.\n    * ciphers: bla\n")
+        self.assertTrue(lectures.comprend("SSLyze", sortie, "x"))
+        self.assertIn("chiffrements trop faibles", lectures.resumer("SSLyze", sortie, "x"))
+
+    def test_instaloader_compte_inexistant(self):
+        texte = lectures.resumer("Instaloader", "Profile anass does not exist.", "anass")
+        self.assertIn("Aucun compte Instagram", texte)
+
+    def test_lignes_verifiees_et_numero_international(self):
+        _, args, verifiee = lancer_seul.ligne_lancement("Metagoofil", "exemple.fr")
+        self.assertIn("-u", args)                     # sinon il cherche user_agents.txt
+        self.assertTrue(lancer_seul.ligne_lancement("Instaloader", "x")[2])
+        fiche = fiches_outils.fiche("phoneinfoga")
+        for tape in ("07 12 34 56 78", "0033712345678", "712345678"):
+            self.assertEqual(fiches_outils.adapter_cible("P", tape, fiche)[0], "+33712345678")
