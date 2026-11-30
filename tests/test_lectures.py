@@ -59,6 +59,7 @@ class TestLectures(unittest.TestCase):
     def test_au_plus_deux_lignes_avant_les_puces(self):
         sortie = "\n".join(f"s{i}.exemple.fr" for i in range(20))
         texte = lectures.resumer("Subfinder", sortie, "exemple.fr")
+        texte = texte.split("\n" + lectures.TITRE_RISQUES)[0]
         phrases = [l for l in texte.splitlines() if not l.startswith(("•", "…"))]
         self.assertEqual(len(phrases), 2)
         self.assertEqual(sum(1 for l in texte.splitlines() if l.startswith("•")),
@@ -130,8 +131,8 @@ class TestRetoursDu30(unittest.TestCase):
         sortie = ("[*] Checking username anass on:\n[+] GitHub: https://github.com/anass\n"
                   "[+] 7Cups: https://www.7cups.com/@anass\n[*] Search completed with 2 results")
         texte = lectures.resumer("Sherlock", sortie, "anass")
-        self.assertTrue(texte.startswith("On trouve le pseudo « anass » sur 2 sites"))
-        self.assertIn("on ne l'y voit pas", texte)
+        self.assertTrue(texte.startswith("Ton pseudo « anass » est visible sur 2 sites"))
+        self.assertIn("Ton pseudo est là : GitHub", texte)
         self.assertNotIn("Checking", texte)
 
     def test_sslyze_non_conforme_mozilla_n_est_pas_une_panne(self):
@@ -152,3 +153,107 @@ class TestRetoursDu30(unittest.TestCase):
         fiche = fiches_outils.fiche("phoneinfoga")
         for tape in ("07 12 34 56 78", "0033712345678", "712345678"):
             self.assertEqual(fiches_outils.adapter_cible("P", tape, fiche)[0], "+33712345678")
+
+
+class TestRetoursDu30Soir(unittest.TestCase):
+    """dnsx, Holehe, user-scanner, LinkChecker, « ce qui peut se passer »."""
+
+    def test_dnsx_recoit_une_liste_de_noms(self):
+        commande, args, _ = lancer_seul.ligne_lancement("dnsx", "pavillon-noir.tech")
+        self.assertNotIn("-d", args)                  # -d exige une liste de mots
+        fichier = args[args.index("-l") + 1]
+        with open(fichier, encoding="utf-8") as f:
+            noms = f.read().split()
+        self.assertIn("pavillon-noir.tech", noms)
+        self.assertIn("www.pavillon-noir.tech", noms)
+
+    def test_holehe_ou_l_adresse_a_un_compte(self):
+        sortie = ("*****\n   a@b.fr\n*****\n[+] spotify.com a****@gmail.com\n"
+                  "[-] twitter.com\n[x] instagram.com\n\n[+] Email used, [-] Email not used,"
+                  " [x] Rate limit\n120 websites checked in 10 seconds")
+        texte = lectures.resumer("Holehe", sortie, "a@b.fr")
+        self.assertIn("a un compte sur 1 site : Spotify", texte)
+        self.assertNotIn("a****", texte)            # jamais l'adresse de secours
+        self.assertIn(lectures.TITRE_RISQUES, texte)
+        self.assertIn("-NP", lancer_seul.ligne_lancement("Holehe", "a@b.fr")[1])
+
+    def test_user_scanner_la_et_pas_la(self):
+        sortie = ("  [✔] GitHub [https://github.com/anass] (anass): Found\n"
+                  "  [✘] Facebook (anass): Not Found\n  [!] Reddit (anass): Error (x)")
+        texte = lectures.resumer("user-scanner", sortie, "anass")
+        self.assertIn("Ton pseudo est là : GitHub", texte)
+        self.assertIn("dont Facebook", texte)
+        self.assertNotIn("Not Found", texte)
+
+    def test_linkchecker_lien_casse_est_un_resultat(self):
+        sortie = "That's it. 52 links in 52 URLs checked. 0 warnings found. 1 error found."
+        self.assertTrue(lectures.comprend("LinkChecker", sortie, "x"))
+
+    def test_ce_qui_peut_se_passer_vient_des_consequences(self):
+        from vigie import consequences
+        donnees = {"domain": "x.fr", "spf": {"record": "v=spf1 ~all", "valid": True},
+                   "dmarc": {}}
+        texte = lectures.resumer("checkdmarc", json.dumps(donnees), "x.fr")
+        self.assertIn(consequences.CONSEQUENCES["dmarc"]["attaquant"], texte)
+        html = lectures.en_html(texte)
+        self.assertIn("class='risques'", html)
+
+
+class MessagesAnglaisReconnus(unittest.TestCase):
+    """Sorties réelles relevées le 30/11/2026 (SSLyze 7, Instaloader 4.16, PhoneInfoga
+    2.11, Metagoofil opsdisk) : chaque message doit être expliqué en français, et le
+    BON message (pas un faux « fichier introuvable » ou « certificat »)."""
+
+    def test_avertissement_sslyze_pas_un_probleme_de_certificat(self):
+        from vigie import erreurs
+        texte = ("trust_store.py:60: CryptographyDeprecationWarning: Parsed a serial "
+                 "number which wasn't positive\n"
+                 "  self._x509_store = Store(load_pem_x509_certificates(x))\n")
+        self.assertEqual(erreurs.expliquer(texte), [])
+
+    def test_instagram_introuvable_pas_un_fichier(self):
+        from vigie import erreurs
+        trouve = erreurs.expliquer("Profile pavillonnoir does not exist.")
+        self.assertEqual(len(trouve), 1)
+        self.assertIn("Instagram", trouve[0])
+
+    def test_metagoofil_sans_google(self):
+        from vigie import erreurs
+        texte = ("[-] EXCEPTION: <urlopen error Tunnel connection failed>\nTraceback "
+                 "(most recent call last):\nAttributeError: 'URLError' object has no "
+                 "attribute 'code'")
+        self.assertIn("Google", erreurs.expliquer(texte)[0])
+
+    def test_phoneinfoga_indicatif(self):
+        from vigie import erreurs
+        self.assertIn("+33", erreurs.expliquer("invalid country code")[0])
+
+    def test_numero_francais_incomplet_refuse_en_francais(self):
+        from vigie import fiches_outils
+        with self.assertRaises(fiches_outils.CibleInadaptee) as refus:
+            fiches_outils.adapter_cible("PhoneInfoga", "07 12 34 56 7",
+                                        {"cible": "telephone"})
+        self.assertIn("10 chiffres", str(refus.exception))
+
+    def test_message_inconnu_cite_la_ligne_cle(self):
+        from vigie import lancer_seul
+        phrases = lancer_seul.expliquer("Outil", {
+            "lance": True, "code": 3, "verifiee": True,
+            "sortie": "début\nError: quelque chose de bizarre\nfin"})
+        self.assertTrue(any("« Error: quelque chose de bizarre »" in p for p in phrases))
+
+    def test_motifs_generaux(self):
+        from vigie import erreurs
+        for texte in ("ssl.SSLError: [SSL: WRONG_VERSION_NUMBER] wrong version number",
+                      "ConnectionResetError: Connection reset by peer",
+                      "urllib.error.HTTPError: HTTP Error 503: Service Unavailable",
+                      "json.decoder.JSONDecodeError: Expecting value: line 1 column 1",
+                      "panic: runtime error: index out of range\ngoroutine 1 [running]:"):
+            self.assertTrue(erreurs.expliquer(texte), texte)
+        self.assertEqual(erreurs.expliquer("File \"x.py\", line 403, in f"), [])
+
+    def test_metagoofil_zero_document_honnete(self):
+        from vigie import lectures
+        texte = lectures.resumer("Metagoofil", "[*] Results: 0 .pdf files found\n[+] Done!",
+                                 "exemple.fr")
+        self.assertIn("pas une preuve", texte)

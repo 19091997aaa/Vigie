@@ -59,18 +59,21 @@ def _f(role, cible="aucune", mode="cible", prealable="", ligne=None, delai=None)
 # Clé = nom du registre en minuscules.
 FICHES = {
     # --- OSINT : pseudos, e-mails, téléphones -------------------------------
+    # --print-all : Sherlock dit aussi où le pseudo N'EST PAS (Anass, 30/11/2026 : « où
+    # on me voit, où on ne me voit pas »).
     "sherlock": _f("cherche sur quels sites (réseaux sociaux, forums…) un pseudo existe",
-                   "pseudo"),
+                   "pseudo", ligne=["sherlock", "{cible}", "--print-all", "--no-color"]),
     "maigret": _f("cherche un pseudo sur des milliers de sites et rassemble ce qui est "
                   "public sur la personne", "pseudo"),
     "social analyzer": _f("cherche un pseudo sur les réseaux sociaux et évalue si les "
                           "profils trouvés sont bien la même personne", "pseudo"),
     "user-scanner": _f("vérifie sur quels sites un pseudo est déjà pris", "pseudo",
-                       ligne=["user-scanner", "-u", "{cible}"]),
+                       ligne=["user-scanner", "-u", "{cible}", "-v", "--all"]),
     "instaloader": _f("télécharge les photos et infos publiques d'un compte Instagram",
                       "pseudo", ligne=["instaloader", "{cible}"]),
+    # -NP : jamais de demande de « mot de passe oublié » (elle préviendrait la personne).
     "holehe": _f("vérifie sur quels sites une adresse e-mail a servi à créer un compte",
-                 "email"),
+                 "email", ligne=["holehe", "{cible}", "--no-color", "--no-clear", "-NP"]),
     "ghunt": _f("cherche ce que Google montre publiquement sur une adresse Gmail",
                 "email", "compte",
                 "il faut d'abord se connecter une fois avec un compte Google "
@@ -155,7 +158,10 @@ FICHES = {
                        prealable="Google Chrome ou Firefox doit être installé"),
     "pa11y": _f("vérifie si un site est accessible aux personnes handicapées", "url",
                 prealable="Google Chrome ou Chromium doit être installé"),
-    "linkchecker": _f("cherche les liens cassés d'un site", "url"),
+    # Répond 1 dès qu'il trouve un lien cassé : c'est un résultat (lectures.comprend).
+    "linkchecker": _f("cherche les liens cassés d'un site", "url",
+                      ligne=["linkchecker", "--no-status", "--recursion-level=2",
+                             "--threads=4", "--timeout=10", "{cible}"], delai=6 * 60),
     "gowitness": _f("prend une capture d'écran d'un site", "url",
                     prealable="Google Chrome ou Chromium doit être installé"),
     "sslyze": _f("vérifie la qualité du chiffrement (cadenas HTTPS) d'un site", "domaine",
@@ -615,6 +621,12 @@ def adapter_cible(nom, cible, fiche_outil):
             if re.fullmatch(r"0\d{9}", chiffres) or re.fullmatch(r"0?[67]\d{8}", chiffres):
                 return "+33" + chiffres[-9:], ("Numéro français : Vigie l'a écrit au "
                                                "format international (+33…).")
+            if chiffres.startswith("0"):
+                # « 07 12 34 56 7 » : un chiffre en trop ou en moins. PhoneInfoga
+                # répondrait « invalid country code » : on le dit avant, en français.
+                refus(f"Un numéro français a 10 chiffres (06 12 34 56 78) ; celui-ci en a "
+                      f"{len(chiffres)}. Pour un numéro étranger, tape-le avec « + » et "
+                      "l'indicatif du pays (+32…, +41…).")
             if not chiffres.startswith("+"):
                 # PhoneInfoga ne comprend que le format international (Anass, 30/11/2026 :
                 # « 07… » -> commande invalide).
