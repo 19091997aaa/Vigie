@@ -1,0 +1,1210 @@
+{
+ "meta": {
+  "nom": "Vigie : scénarios et conséquences métier pour TPE",
+  "version": "1.0",
+  "date": "2026-11-30",
+  "regles": [
+   "Toujours « peut » : un scénario décrit ce qui est possible, jamais une attaque en cours.",
+   "Aucun montant d'amende inventé ; les cas réels viennent de la table des failles (fiabilité « forte » seulement à l'affichage).",
+   "Chaque scénario est relié aux constats de Vigie par leur clé (constats) ou par un motif du titre (motifs).",
+   "Les techniques sont des identifiants MITRE ATT&CK, détaillés dans attack.json."
+  ]
+ },
+ "scenarios": [
+  {
+   "id": "faux_rib",
+   "titre": "Une fausse facture envoyée à vos clients en votre nom",
+   "gravite": "critique",
+   "resume": "Un escroc peut envoyer à vos clients une facture à votre nom, avec son propre RIB.",
+   "recit": "Un escroc peut envoyer à vos clients un mail qui affiche votre vraie adresse, avec une facture à votre nom et un « nouveau RIB ». Le client paie l'escroc en croyant vous régler. Vous ne l'apprenez que quand vous relancez la facture impayée, souvent des semaines plus tard.",
+   "comment_ca_commence": "Votre domaine n'interdit pas (ou mal) les mails envoyés à votre nom par d'autres serveurs : n'importe qui peut les imiter.",
+   "ce_que_ca_coute": [
+    "L'argent versé par le client est rarement récupéré.",
+    "Le client peut vous reprocher de ne pas avoir protégé votre adresse, et refuser de payer une seconde fois.",
+    "La relation de confiance avec vos clients en prend un coup."
+   ],
+   "signes": [
+    "Un client dit avoir déjà payé une facture que vous n'avez pas reçue.",
+    "Un client vous demande de confirmer un changement de RIB que vous n'avez pas fait."
+   ],
+   "premiers_reflexes": [
+    "Appelez tout de suite votre banque pour demander le rappel des fonds : plus c'est rapide, plus il y a de chances de récupérer l'argent.",
+    "Portez plainte (commissariat ou gendarmerie) avec les mails et relevés en preuve : votre assureur l'exige, souvent sous 72 heures.",
+    "Prévenez vos clients par téléphone : aucun changement de RIB ne passe par mail.",
+    "Demandez de l'aide sur 17cyber.gouv.fr (Cybermalveillance.gouv.fr), le service public gratuit d'assistance."
+   ],
+   "prevention": [
+    "Configurer SPF, DKIM et DMARC en blocage sur votre domaine.",
+    "Écrire sur vos factures que votre RIB ne change jamais par mail."
+   ],
+   "techniques": [
+    "T1684.001",
+    "T1585.002",
+    "T1566.002"
+   ],
+   "constats": [
+    "spf",
+    "dmarc",
+    "dkim",
+    "mx",
+    "dmarc_pct",
+    "dmarc_rapports",
+    "spf_ptr"
+   ],
+   "motifs": [],
+   "failles": [
+    "F03",
+    "F04",
+    "F05",
+    "F06"
+   ],
+   "cas": [
+    "C05",
+    "C04",
+    "C07"
+   ]
+  },
+  {
+   "id": "faux_patron",
+   "titre": "Un faux ordre de virement « du patron »",
+   "gravite": "critique",
+   "resume": "Un escroc peut se faire passer pour vous et demander un virement urgent à votre comptable ou à un salarié.",
+   "recit": "Un escroc peut écrire (ou appeler) votre comptable ou votre assistante en se faisant passer pour vous : « opération confidentielle, virement urgent avant ce soir ». Il connaît votre nom, votre rôle et votre façon de parler grâce à ce qui est public. Sous la pression, le virement part.",
+   "comment_ca_commence": "Les informations publiques sur l'entreprise et le dirigeant (site, réseaux, numéros) et un domaine mail imitable rendent la demande crédible.",
+   "ce_que_ca_coute": [
+    "Le montant viré, souvent élevé, est rarement récupéré.",
+    "La fraude au faux ordre de virement n'est pas toujours couverte par l'assurance.",
+    "Le salarié piégé vit très mal l'événement."
+   ],
+   "signes": [
+    "Une demande de virement urgente et confidentielle, hors des habitudes.",
+    "Un mail « de vous » envoyé un vendredi soir ou pendant vos congés."
+   ],
+   "premiers_reflexes": [
+    "Appelez tout de suite votre banque pour demander le rappel des fonds : plus c'est rapide, plus il y a de chances de récupérer l'argent.",
+    "Portez plainte (commissariat ou gendarmerie) avec les mails et relevés en preuve : votre assureur l'exige, souvent sous 72 heures.",
+    "Demandez de l'aide sur 17cyber.gouv.fr (Cybermalveillance.gouv.fr), le service public gratuit d'assistance."
+   ],
+   "prevention": [
+    "Toujours une double validation, par téléphone à un numéro connu, pour tout virement inhabituel.",
+    "Dire à l'équipe qu'aucune demande urgente de virement ne passera par mail."
+   ],
+   "techniques": [
+    "T1591.004",
+    "T1589.002",
+    "T1684.001",
+    "T1566.004"
+   ],
+   "constats": [
+    "dmarc",
+    "spf",
+    "google_dirigeant",
+    "telephone_dirigeant",
+    "portables",
+    "assureur_personnel_sensibilise"
+   ],
+   "motifs": [],
+   "failles": [
+    "F29"
+   ],
+   "cas": [
+    "C07"
+   ]
+  },
+  {
+   "id": "domaine_sosie",
+   "titre": "Un nom de domaine qui imite le vôtre",
+   "gravite": "critique",
+   "resume": "Un domaine presque identique au vôtre peut servir à envoyer de faux mails ou à héberger un faux site.",
+   "recit": "Quelqu'un a enregistré (ou peut enregistrer) un domaine qui ressemble au vôtre à une lettre près. Depuis ce domaine, il peut écrire à vos clients et fournisseurs comme si c'était vous : l'adresse paraît juste au premier coup d'œil. S'il peut recevoir du courrier, il peut aussi entretenir une vraie conversation.",
+   "comment_ca_commence": "Les variantes de votre nom de domaine ne sont pas réservées et rien ne surveille leur apparition.",
+   "ce_que_ca_coute": [
+    "Fausses factures et faux RIB envoyés depuis l'adresse sosie.",
+    "Clients piégés sur un faux site à votre nom.",
+    "Temps et frais pour faire fermer le domaine."
+   ],
+   "signes": [
+    "Un client reçoit un mail « de vous » depuis une adresse un peu différente.",
+    "Un nouveau domaine proche du vôtre apparaît dans les annuaires."
+   ],
+   "premiers_reflexes": [
+    "Prévenez clients et fournisseurs de l'adresse exacte de vos mails.",
+    "Signalez le domaine à son hébergeur et à son registraire ; pour un .fr, la procédure Syreli de l'Afnic permet de le récupérer.",
+    "Portez plainte (commissariat ou gendarmerie) avec les mails et relevés en preuve : votre assureur l'exige, souvent sous 72 heures."
+   ],
+   "prevention": [
+    "Réserver les variantes les plus proches de votre domaine.",
+    "Faire surveiller l'apparition de nouveaux domaines sosies."
+   ],
+   "techniques": [
+    "T1583.001",
+    "T1585.002",
+    "T1566.002",
+    "T1684.001"
+   ],
+   "constats": [
+    "domaines_imitateurs"
+   ],
+   "motifs": [],
+   "failles": [
+    "F10",
+    "F11",
+    "F12"
+   ],
+   "cas": [
+    "C10"
+   ]
+  },
+  {
+   "id": "faux_site",
+   "titre": "Un faux site ou une fausse boutique à votre nom",
+   "gravite": "critique",
+   "resume": "Un faux site peut reprendre votre nom et votre image pour vendre, encaisser ou voler des données.",
+   "recit": "Un escroc peut copier votre site, ou créer une boutique à votre nom, sur un domaine qui vous imite. Des clients y commandent, paient ou laissent leurs coordonnées. Ils ne reçoivent rien et se retournent contre vous, qu'ils croient responsables.",
+   "comment_ca_commence": "Un domaine sosie libre ou déjà pris, et un nom d'entreprise facile à reprendre.",
+   "ce_que_ca_coute": [
+    "Clients escroqués qui vous accusent.",
+    "Avis négatifs et image abîmée.",
+    "Démarches longues pour faire fermer le faux site."
+   ],
+   "signes": [
+    "Des clients réclament une commande que vous n'avez jamais reçue.",
+    "Un site à votre nom apparaît dans Google."
+   ],
+   "premiers_reflexes": [
+    "Signalez le faux site à son hébergeur et sur internet-signalement.gouv.fr (Pharos).",
+    "Prévenez vos clients sur votre vrai site et vos réseaux.",
+    "Portez plainte (commissariat ou gendarmerie) avec les mails et relevés en preuve : votre assureur l'exige, souvent sous 72 heures."
+   ],
+   "prevention": [
+    "Réserver les variantes de votre domaine.",
+    "Surveiller les sites qui utilisent votre nom."
+   ],
+   "techniques": [
+    "T1583.001",
+    "T1598.003",
+    "T1684.001"
+   ],
+   "constats": [
+    "domaines_imitateurs",
+    "marque"
+   ],
+   "motifs": [],
+   "failles": [
+    "F13",
+    "F14"
+   ],
+   "cas": [
+    "C10",
+    "C11",
+    "C25",
+    "C26"
+   ]
+  },
+  {
+   "id": "faux_profil",
+   "titre": "Un faux profil à votre nom sur les réseaux",
+   "gravite": "haute",
+   "resume": "Un compte sur les réseaux sociaux peut imiter votre entreprise pour tromper vos clients.",
+   "recit": "Un escroc peut créer un compte Instagram, Facebook ou LinkedIn qui reprend votre nom et votre logo. Il contacte vos clients, propose de fausses promotions ou demande un paiement. Vos clients pensent parler avec vous.",
+   "comment_ca_commence": "Votre nom n'est pas réservé sur les principaux réseaux, ou un compte oublié n'est plus surveillé.",
+   "ce_que_ca_coute": [
+    "Clients escroqués au nom de votre entreprise.",
+    "Image abîmée, difficile à rattraper."
+   ],
+   "signes": [
+    "Un client parle d'un message reçu de « votre » compte.",
+    "Un compte avec votre logo que vous ne connaissez pas."
+   ],
+   "premiers_reflexes": [
+    "Signalez le compte à la plateforme (bouton « signaler », motif usurpation d'identité).",
+    "Prévenez vos abonnés depuis votre vrai compte.",
+    "Portez plainte (commissariat ou gendarmerie) avec les mails et relevés en preuve : votre assureur l'exige, souvent sous 72 heures."
+   ],
+   "prevention": [
+    "Réserver le nom de l'entreprise sur les principaux réseaux.",
+    "Faire certifier les comptes officiels quand c'est possible."
+   ],
+   "techniques": [
+    "T1593.001",
+    "T1585.001",
+    "T1684.001"
+   ],
+   "constats": [
+    "marque",
+    "instagram",
+    "comptes_pseudo"
+   ],
+   "motifs": [],
+   "failles": [
+    "F13"
+   ],
+   "cas": [
+    "C26"
+   ]
+  },
+  {
+   "id": "hameconnage_cible",
+   "titre": "Un mail piégé envoyé à vos salariés",
+   "gravite": "haute",
+   "resume": "Avec vos adresses et noms publics, un escroc peut écrire à vos salariés un mail piégé crédible.",
+   "recit": "Les adresses mail, les noms et les fonctions de vos salariés se trouvent en ligne. Un escroc peut leur écrire un mail sur mesure (« votre facture », « document partagé par votre client ») avec une pièce jointe ou un lien piégés. Un seul clic peut suffire à installer un logiciel espion ou à donner un mot de passe.",
+   "comment_ca_commence": "Des adresses et des noms faciles à trouver, et des salariés qui n'ont jamais vu de faux mail.",
+   "ce_que_ca_coute": [
+    "Poste infecté, porte d'entrée vers un rançongiciel.",
+    "Mot de passe de messagerie volé.",
+    "Données de l'entreprise copiées."
+   ],
+   "signes": [
+    "Un mail inattendu qui demande d'ouvrir un document ou de se reconnecter.",
+    "Un salarié signale un comportement bizarre de son poste après un clic."
+   ],
+   "premiers_reflexes": [
+    "Débranchez du réseau (câble, Wi-Fi) les appareils touchés, sans les éteindre : cela garde les traces utiles.",
+    "Changez le mot de passe du compte touché depuis un appareil sain, et activez la double authentification.",
+    "Appelez votre prestataire informatique, ou un prestataire labellisé ExpertCyber (liste sur cybermalveillance.gouv.fr).",
+    "Demandez de l'aide sur 17cyber.gouv.fr (Cybermalveillance.gouv.fr), le service public gratuit d'assistance."
+   ],
+   "prevention": [
+    "Entraîner l'équipe à reconnaître un faux mail.",
+    "Mettre en place un filtre anti-hameçonnage et la double authentification."
+   ],
+   "techniques": [
+    "T1589.002",
+    "T1589.003",
+    "T1566.001",
+    "T1566.002",
+    "T1204.002"
+   ],
+   "constats": [
+    "adresses_publiques",
+    "noms_documents",
+    "noms_documents_google",
+    "comptes_mail",
+    "assureur_personnel_sensibilise",
+    "assureur_antivirus_pare_feu"
+   ],
+   "motifs": [],
+   "failles": [],
+   "cas": [
+    "C23"
+   ]
+  },
+  {
+   "id": "vol_mot_de_passe_messagerie",
+   "titre": "Le mot de passe de votre messagerie volé",
+   "gravite": "critique",
+   "resume": "Une fausse page de connexion peut voler le mot de passe de votre messagerie ; sans double authentification, rien d'autre ne protège le compte.",
+   "recit": "Un salarié peut recevoir un lien vers une page qui ressemble à celle de votre messagerie (Microsoft 365, Gmail, OVH). S'il y tape son mot de passe, celui-ci part chez l'escroc. Sans double authentification, l'escroc peut alors entrer dans la boîte mail depuis n'importe où, sans que personne ne le remarque.",
+   "comment_ca_commence": "Une messagerie protégée par un mot de passe seul.",
+   "ce_que_ca_coute": [
+    "L'escroc lit tous les échanges : clients, factures, banque.",
+    "Faux mails envoyés depuis la vraie adresse.",
+    "Fuite de données à déclarer à la CNIL."
+   ],
+   "signes": [
+    "Connexions depuis un pays inhabituel dans l'historique du compte.",
+    "Des mails envoyés que personne n'a écrits.",
+    "Des demandes de validation reçues sans s'être connecté."
+   ],
+   "premiers_reflexes": [
+    "Changez le mot de passe du compte touché depuis un appareil sain, et activez la double authentification.",
+    "Déconnectez toutes les sessions ouvertes du compte.",
+    "Vérifiez les règles de transfert et les adresses de récupération du compte.",
+    "Si des données personnelles sont touchées, prévenez la CNIL dans les 72 heures (notifications.cnil.fr).",
+    "Demandez de l'aide sur 17cyber.gouv.fr (Cybermalveillance.gouv.fr), le service public gratuit d'assistance."
+   ],
+   "prevention": [
+    "Activer la double authentification sur toutes les messageries.",
+    "Préférer une application d'authentification au code reçu par mail ou SMS."
+   ],
+   "techniques": [
+    "T1598.003",
+    "T1557",
+    "T1539",
+    "T1078.004",
+    "T1621"
+   ],
+   "constats": [
+    "assureur_mfa_distance"
+   ],
+   "motifs": [],
+   "failles": [
+    "F07",
+    "F08",
+    "F02"
+   ],
+   "cas": [
+    "C06",
+    "C21"
+   ]
+  },
+  {
+   "id": "messagerie_espionnee",
+   "titre": "Votre messagerie espionnée pendant des semaines",
+   "gravite": "critique",
+   "resume": "Un escroc caché dans une boîte mail peut suivre vos échanges et intervenir au bon moment pour détourner un paiement.",
+   "recit": "Une fois dans une boîte mail, l'escroc peut poser une règle discrète qui lui copie les mails ou cache certaines réponses. Il attend une vraie facture, puis répond dans la conversation avec un « nouveau RIB ». Le client peut payer l'escroc, convaincu de parler avec vous.",
+   "comment_ca_commence": "Un mot de passe de messagerie volé et aucune double authentification.",
+   "ce_que_ca_coute": [
+    "Paiements détournés au milieu de vraies conversations.",
+    "Le client peut vous reprocher votre négligence devant un juge.",
+    "Toutes les données de la boîte sont exposées."
+   ],
+   "signes": [
+    "Des règles de transfert ou de tri que personne n'a créées.",
+    "Des réponses de clients qui n'arrivent plus."
+   ],
+   "premiers_reflexes": [
+    "Supprimez les règles de transfert inconnues et changez le mot de passe.",
+    "Changez le mot de passe du compte touché depuis un appareil sain, et activez la double authentification.",
+    "Prévenez les clients en cours d'échange, par téléphone.",
+    "Portez plainte (commissariat ou gendarmerie) avec les mails et relevés en preuve : votre assureur l'exige, souvent sous 72 heures.",
+    "Si des données personnelles sont touchées, prévenez la CNIL dans les 72 heures (notifications.cnil.fr)."
+   ],
+   "prevention": [
+    "Double authentification sur toutes les messageries.",
+    "Interdire le transfert automatique vers l'extérieur."
+   ],
+   "techniques": [
+    "T1586.002",
+    "T1114.003",
+    "T1534"
+   ],
+   "constats": [
+    "assureur_mfa_distance"
+   ],
+   "motifs": [],
+   "failles": [
+    "F09",
+    "F07"
+   ],
+   "cas": [
+    "C06"
+   ]
+  },
+  {
+   "id": "interception_connexion",
+   "titre": "Ce que tapent vos visiteurs peut être lu",
+   "gravite": "haute",
+   "resume": "Sur un Wi-Fi public, un attaquant peut lire ou modifier ce qui passe entre vos visiteurs et votre site.",
+   "recit": "Sans connexion correctement chiffrée, un attaquant placé sur le même Wi-Fi (hôtel, gare, salon professionnel) peut lire ou modifier ce que vos visiteurs saisissent : formulaire, identifiants, coordonnées. Il peut aussi les rediriger vers une copie du site.",
+   "comment_ca_commence": "Un site sans chiffrement correct (certificat, redirection, HSTS, protocoles anciens).",
+   "ce_que_ca_coute": [
+    "Identifiants et données de clients volés.",
+    "Alerte « Non sécurisé » qui fait fuir les visiteurs.",
+    "Manque de sécurité reprochable au titre du RGPD."
+   ],
+   "signes": [
+    "Le navigateur affiche « Non sécurisé » ou une alerte de certificat."
+   ],
+   "premiers_reflexes": [
+    "Faites corriger le chiffrement du site par votre hébergeur ou votre prestataire.",
+    "Si des identifiants ont pu fuir, faites changer les mots de passe concernés."
+   ],
+   "prevention": [
+    "Certificat valide, renouvelé automatiquement.",
+    "Redirection vers https et en-tête HSTS.",
+    "Protocoles anciens désactivés."
+   ],
+   "techniques": [
+    "T1557",
+    "T1539"
+   ],
+   "constats": [
+    "https",
+    "redirection_https",
+    "hsts",
+    "certificat",
+    "certificat_www",
+    "chiffrement",
+    "protocoles_anciens",
+    "chiffrements_faibles",
+    "contenu_mixte",
+    "technos_non_chiffre",
+    "mta_sts",
+    "tls_rpt"
+   ],
+   "motifs": [],
+   "failles": [
+    "F17",
+    "F18"
+   ],
+   "cas": []
+  },
+  {
+   "id": "detournement_dns",
+   "titre": "L'adresse de votre site ou de vos mails détournée",
+   "gravite": "haute",
+   "resume": "En falsifiant l'annuaire d'Internet (DNS), un attaquant peut envoyer vos visiteurs ou vos mails ailleurs.",
+   "recit": "Le DNS est l'annuaire qui dit où se trouvent votre site et votre messagerie. Sans protection, ou si le compte chez votre registraire est mal protégé, un attaquant peut modifier ces adresses : vos visiteurs arrivent sur son serveur et vos mails peuvent passer par lui.",
+   "comment_ca_commence": "Un domaine sans DNSSEC, un compte registraire sans double authentification, ou des enregistrements DNS oubliés.",
+   "ce_que_ca_coute": [
+    "Visiteurs envoyés sur un faux site.",
+    "Mails interceptés.",
+    "Site et messagerie coupés le temps de corriger."
+   ],
+   "signes": [
+    "Le site affiche soudain un contenu étrange ou une alerte de certificat.",
+    "Des mails n'arrivent plus."
+   ],
+   "premiers_reflexes": [
+    "Connectez-vous chez votre registraire et vérifiez vos enregistrements DNS.",
+    "Changez le mot de passe du compte touché depuis un appareil sain, et activez la double authentification.",
+    "Appelez votre prestataire informatique, ou un prestataire labellisé ExpertCyber (liste sur cybermalveillance.gouv.fr)."
+   ],
+   "prevention": [
+    "Activer DNSSEC.",
+    "Double authentification sur le compte du registraire.",
+    "Faire le ménage dans les enregistrements DNS."
+   ],
+   "techniques": [
+    "T1557",
+    "T1590.002",
+    "T1584.001"
+   ],
+   "constats": [
+    "dnssec",
+    "dns_complet"
+   ],
+   "motifs": [],
+   "failles": [],
+   "cas": []
+  },
+  {
+   "id": "sous_domaine_oublie",
+   "titre": "Un sous-domaine oublié repris par un escroc",
+   "gravite": "haute",
+   "resume": "Une adresse en .votredomaine.fr qui pointe vers un service abandonné peut être reprise par n'importe qui.",
+   "recit": "Un ancien sous-domaine (blog, boutique, test) pointe encore vers un service que vous n'utilisez plus. Un escroc peut ouvrir un compte sur ce service et y publier ce qu'il veut, sous VOTRE nom de domaine : fausse page de connexion, faux site, contenu choquant. Les visiteurs n'ont aucun moyen de voir la différence.",
+   "comment_ca_commence": "Des sous-domaines oubliés, visibles dans les registres publics de certificats et de DNS.",
+   "ce_que_ca_coute": [
+    "Pages piégées hébergées sous votre propre nom.",
+    "Image abîmée, et parfois vol d'identifiants de vos clients."
+   ],
+   "signes": [
+    "Un sous-domaine affiche une page inconnue ou une erreur du service."
+   ],
+   "premiers_reflexes": [
+    "Supprimez l'enregistrement DNS du sous-domaine abandonné.",
+    "Appelez votre prestataire informatique, ou un prestataire labellisé ExpertCyber (liste sur cybermalveillance.gouv.fr)."
+   ],
+   "prevention": [
+    "Tenir la liste des sous-domaines utilisés et supprimer les autres."
+   ],
+   "techniques": [
+    "T1596.001",
+    "T1596.003",
+    "T1584.001"
+   ],
+   "constats": [
+    "alias_orphelins",
+    "sous_domaines",
+    "sous_domaines_amass",
+    "liens_domaines_morts",
+    "sites_annexes",
+    "adresses_muettes"
+   ],
+   "motifs": [],
+   "failles": [],
+   "cas": []
+  },
+  {
+   "id": "site_pirate",
+   "titre": "Votre site piraté par une faille connue",
+   "gravite": "haute",
+   "resume": "Des robots cherchent en permanence les sites dont les logiciels ne sont pas à jour, et peuvent les pirater.",
+   "recit": "Votre site montre les logiciels qu'il utilise et leurs versions. Des robots balaient Internet jour et nuit à la recherche de versions qui ont une faille connue. Quand ils en trouvent une, ils peuvent prendre la main sur le site : changer le RIB affiché, ajouter des pages piégées, voler les données des clients ou afficher un message de pirate.",
+   "comment_ca_commence": "Un CMS, des extensions ou un serveur pas à jour, et des versions visibles de l'extérieur.",
+   "ce_que_ca_coute": [
+    "Paiements détournés si un RIB ou un module de paiement est modifié.",
+    "Fichier clients volé, à déclarer à la CNIL.",
+    "Site bloqué ou signalé dangereux par Google."
+   ],
+   "signes": [
+    "Pages ou utilisateurs inconnus dans l'administration du site.",
+    "Google ou le navigateur signale le site comme dangereux."
+   ],
+   "premiers_reflexes": [
+    "Mettez le site hors ligne ou en maintenance le temps de vérifier.",
+    "Appelez votre prestataire informatique, ou un prestataire labellisé ExpertCyber (liste sur cybermalveillance.gouv.fr).",
+    "Changez tous les mots de passe d'administration du site.",
+    "Si des données personnelles sont touchées, prévenez la CNIL dans les 72 heures (notifications.cnil.fr)."
+   ],
+   "prevention": [
+    "Mises à jour automatiques du CMS et des extensions.",
+    "Masquer les versions affichées.",
+    "Supprimer les extensions inutilisées."
+   ],
+   "techniques": [
+    "T1595.002",
+    "T1592.002",
+    "T1190",
+    "T1491.002"
+   ],
+   "constats": [
+    "versions_visibles",
+    "bibliotheques",
+    "cms",
+    "technos_whatweb"
+   ],
+   "motifs": [
+    "\\bCVE-\\d{4}-\\d+",
+    "wordpress|wp-content",
+    "injection|faille connue"
+   ],
+   "failles": [
+    "F16",
+    "F22"
+   ],
+   "cas": [
+    "C12"
+   ]
+  },
+  {
+   "id": "site_piege_visiteurs",
+   "titre": "Votre site utilisé pour piéger vos propres visiteurs",
+   "gravite": "moyenne",
+   "resume": "Un site mal protégé peut servir à afficher du contenu piégé à vos clients.",
+   "recit": "Sans les protections de base du navigateur, un attaquant peut glisser sur votre site un script ou une fausse fenêtre (fausse mise à jour, faux formulaire de paiement). Vos visiteurs font confiance à votre adresse et tombent dans le piège.",
+   "comment_ca_commence": "Des en-têtes de protection absents (CSP, nosniff, cadre) ou des scripts tiers non contrôlés.",
+   "ce_que_ca_coute": [
+    "Clients infectés ou volés depuis votre site.",
+    "Site signalé dangereux par Google."
+   ],
+   "signes": [
+    "Des visiteurs signalent des fenêtres ou demandes inhabituelles sur votre site."
+   ],
+   "premiers_reflexes": [
+    "Appelez votre prestataire informatique, ou un prestataire labellisé ExpertCyber (liste sur cybermalveillance.gouv.fr).",
+    "Vérifiez les scripts et extensions ajoutés récemment."
+   ],
+   "prevention": [
+    "Ajouter les en-têtes de protection (CSP, nosniff, X-Frame-Options).",
+    "Limiter les scripts venant d'autres sites."
+   ],
+   "techniques": [
+    "T1189",
+    "T1584.001"
+   ],
+   "constats": [
+    "csp",
+    "nosniff",
+    "cadre",
+    "coop"
+   ],
+   "motifs": [
+    "cross.site|XSS|clickjacking"
+   ],
+   "failles": [],
+   "cas": []
+  },
+  {
+   "id": "bureau_distance_expose",
+   "titre": "Un accès à distance ouvert à tout Internet",
+   "gravite": "critique",
+   "resume": "Un bureau à distance ou un VPN visible depuis Internet peut être essayé en permanence par des robots.",
+   "recit": "Un accès de télétravail (bureau à distance Windows, VPN, prise en main) répond à tout Internet. Des robots le trouvent en quelques heures dans les moteurs qui recensent Internet et essaient des milliers de mots de passe. Un seul mot de passe faible suffit : l'attaquant entre, circule dans le réseau et peut lancer un rançongiciel.",
+   "comment_ca_commence": "Un port d'accès à distance (3389, VPN) ouvert sur Internet, protégé par un simple mot de passe.",
+   "ce_que_ca_coute": [
+    "Rançongiciel : activité arrêtée des jours ou des semaines.",
+    "Vol de données et chantage.",
+    "Coûts de remise en route très élevés."
+   ],
+   "signes": [
+    "Beaucoup d'échecs de connexion dans les journaux.",
+    "Des comptes Windows bloqués sans raison."
+   ],
+   "premiers_reflexes": [
+    "Fermez l'accès sur la box ou le pare-feu en attendant de le sécuriser.",
+    "Appelez votre prestataire informatique, ou un prestataire labellisé ExpertCyber (liste sur cybermalveillance.gouv.fr).",
+    "Prévenez votre assureur au plus vite (contrat cyber ou multirisque)."
+   ],
+   "prevention": [
+    "Ne jamais exposer le bureau à distance directement : passer par un VPN avec double authentification.",
+    "Mots de passe longs et blocage après plusieurs échecs."
+   ],
+   "techniques": [
+    "T1596.005",
+    "T1133",
+    "T1110.001",
+    "T1021.001",
+    "T1486"
+   ],
+   "constats": [
+    "assureur_vpn_distance"
+   ],
+   "motifs": [
+    "\\b(ports?|portes?)\\b[^.]*?\\b(3389|5900)\\b",
+    "bureau à distance|\\bRDP\\b|\\bVNC\\b"
+   ],
+   "failles": [
+    "F19"
+   ],
+   "cas": [
+    "C21",
+    "C19"
+   ]
+  },
+  {
+   "id": "partage_expose",
+   "titre": "Vos fichiers partagés visibles sur Internet",
+   "gravite": "critique",
+   "resume": "Un partage de fichiers ou un NAS qui répond sur Internet peut être vidé ou chiffré.",
+   "recit": "Un partage Windows (SMB) ou un NAS (Synology, QNAP…) répond à tout Internet. Les robots connaissent les failles de ces appareils et les essaient en permanence. Un attaquant peut copier vos fichiers, puis les chiffrer, sauvegardes comprises si elles sont sur le même appareil.",
+   "comment_ca_commence": "Un NAS ou un partage de fichiers accessible depuis l'extérieur.",
+   "ce_que_ca_coute": [
+    "Fichiers volés puis chiffrés.",
+    "Sauvegardes perdues si elles sont sur le NAS.",
+    "Fuite de données à déclarer."
+   ],
+   "signes": [
+    "Fichiers renommés ou illisibles sur le NAS.",
+    "Une note de rançon dans un dossier."
+   ],
+   "premiers_reflexes": [
+    "Débranchez du réseau (câble, Wi-Fi) les appareils touchés, sans les éteindre : cela garde les traces utiles.",
+    "Appelez votre prestataire informatique, ou un prestataire labellisé ExpertCyber (liste sur cybermalveillance.gouv.fr).",
+    "Prévenez votre assureur au plus vite (contrat cyber ou multirisque).",
+    "Si des données personnelles sont touchées, prévenez la CNIL dans les 72 heures (notifications.cnil.fr)."
+   ],
+   "prevention": [
+    "Couper l'accès Internet direct du NAS ; passer par un VPN.",
+    "Mises à jour du NAS.",
+    "Une sauvegarde hors du NAS, débranchée."
+   ],
+   "techniques": [
+    "T1596.005",
+    "T1133",
+    "T1190",
+    "T1005",
+    "T1486"
+   ],
+   "constats": [],
+   "motifs": [
+    "\\b(ports?|portes?)\\b[^.]*?\\b(445|139|5000|5001|2049)\\b",
+    "\\bSMB\\b|\\bNAS\\b|partage de fichiers"
+   ],
+   "failles": [
+    "F20"
+   ],
+   "cas": [
+    "C19"
+   ]
+  },
+  {
+   "id": "administration_exposee",
+   "titre": "Une page d'administration visible de tous",
+   "gravite": "haute",
+   "resume": "Une page d'administration (site, box, caméra, base de données) visible de tout Internet peut être forcée.",
+   "recit": "Une page d'administration (hébergement, box, caméra, base de données) répond depuis Internet. Les robots peuvent y essayer les mots de passe par défaut et les failles connues. S'ils entrent, ils ont la main sur l'équipement : vol de données, espionnage, porte d'entrée vers le reste.",
+   "comment_ca_commence": "Une interface d'administration ou une base de données ouverte sur Internet.",
+   "ce_que_ca_coute": [
+    "Prise de contrôle de l'équipement.",
+    "Données volées ou effacées.",
+    "Porte d'entrée vers le réseau."
+   ],
+   "signes": [
+    "Changements de réglages que personne n'a faits.",
+    "Mot de passe d'administration qui ne marche plus."
+   ],
+   "premiers_reflexes": [
+    "Coupez l'accès externe à cette page.",
+    "Changez le mot de passe d'administration (jamais celui d'origine).",
+    "Appelez votre prestataire informatique, ou un prestataire labellisé ExpertCyber (liste sur cybermalveillance.gouv.fr)."
+   ],
+   "prevention": [
+    "Réserver l'administration au réseau interne ou au VPN.",
+    "Changer tous les mots de passe par défaut."
+   ],
+   "techniques": [
+    "T1596.005",
+    "T1110.001",
+    "T1190",
+    "T1078"
+   ],
+   "constats": [
+    "moteurs_exposition"
+   ],
+   "motifs": [
+    "administration|cPanel|phpmyadmin|webmin",
+    "\\b(ports?|portes?)\\b[^.]*?\\b(2082|2083|2086|2087|8080|8443|10000|3306|1433|5432|27017|6379|21|23)\\b",
+    "base de données|Telnet|\\bFTP\\b"
+   ],
+   "failles": [
+    "F21",
+    "F22"
+   ],
+   "cas": []
+  },
+  {
+   "id": "mot_de_passe_devine",
+   "titre": "Un mot de passe deviné",
+   "gravite": "critique",
+   "resume": "Des mots de passe simples ou réutilisés peuvent se deviner : l'attaquant se connecte alors comme un salarié.",
+   "recit": "Des robots peuvent essayer les mots de passe les plus courants (« Entreprise2024! », le nom de la société…) sur vos comptes de messagerie et d'accès à distance. Quand l'un marche, l'attaquant se connecte comme un salarié normal : rien ne sonne.",
+   "comment_ca_commence": "Des mots de passe courts, partagés ou réutilisés, sans double authentification.",
+   "ce_que_ca_coute": [
+    "Accès à la messagerie et aux fichiers.",
+    "Point de départ d'un rançongiciel ou d'une fraude au virement."
+   ],
+   "signes": [
+    "Comptes bloqués après trop d'essais.",
+    "Connexions à des heures ou depuis des pays inhabituels."
+   ],
+   "premiers_reflexes": [
+    "Changez le mot de passe du compte touché depuis un appareil sain, et activez la double authentification.",
+    "Vérifiez qu'aucun autre compte n'utilise le même mot de passe.",
+    "Appelez votre prestataire informatique, ou un prestataire labellisé ExpertCyber (liste sur cybermalveillance.gouv.fr)."
+   ],
+   "prevention": [
+    "Gestionnaire de mots de passe pour toute l'équipe.",
+    "Double authentification partout où c'est possible."
+   ],
+   "techniques": [
+    "T1110.001",
+    "T1110.003",
+    "T1078"
+   ],
+   "constats": [
+    "assureur_mdp_complexes"
+   ],
+   "motifs": [],
+   "failles": [
+    "F26"
+   ],
+   "cas": [
+    "C21"
+   ]
+  },
+  {
+   "id": "rancongiciel",
+   "titre": "Un rançongiciel bloque toute l'entreprise",
+   "gravite": "critique",
+   "resume": "Un rançongiciel peut rendre tous les fichiers illisibles ; sans sauvegarde à part, tout s'arrête.",
+   "recit": "Une fois entré (mail piégé, accès à distance, mot de passe deviné), l'attaquant peut prendre le temps d'effacer les sauvegardes qu'il trouve, puis chiffrer tous les fichiers. Plus de devis, plus de factures, plus de comptabilité. Il demande une rançon et menace souvent de publier les données volées.",
+   "comment_ca_commence": "Des sauvegardes branchées au réseau ou jamais testées, des postes pas à jour, aucun plan prévu.",
+   "ce_que_ca_coute": [
+    "Activité arrêtée des jours ou des semaines.",
+    "Données perdues si la sauvegarde ne marche pas.",
+    "Certaines petites entreprises ne s'en relèvent pas."
+   ],
+   "signes": [
+    "Fichiers renommés et illisibles.",
+    "Une note de rançon sur les écrans ou dans les dossiers."
+   ],
+   "premiers_reflexes": [
+    "Débranchez du réseau (câble, Wi-Fi) les appareils touchés, sans les éteindre : cela garde les traces utiles.",
+    "Ne payez pas la rançon sans avoir demandé conseil : rien ne garantit le retour des données.",
+    "Demandez de l'aide sur 17cyber.gouv.fr (Cybermalveillance.gouv.fr), le service public gratuit d'assistance.",
+    "Prévenez votre assureur au plus vite (contrat cyber ou multirisque).",
+    "Portez plainte (commissariat ou gendarmerie) avec les mails et relevés en preuve : votre assureur l'exige, souvent sous 72 heures.",
+    "Si des données personnelles sont touchées, prévenez la CNIL dans les 72 heures (notifications.cnil.fr)."
+   ],
+   "prevention": [
+    "Une sauvegarde débranchée ou hors ligne, testée régulièrement.",
+    "Mises à jour automatiques.",
+    "Un plan écrit : qui appeler, quoi débrancher."
+   ],
+   "techniques": [
+    "T1204.002",
+    "T1490",
+    "T1486",
+    "T1021.001"
+   ],
+   "constats": [
+    "assureur_sauvegarde_testee",
+    "assureur_continuite_testee",
+    "assureur_maj_30j",
+    "assureur_antivirus_pare_feu"
+   ],
+   "motifs": [],
+   "failles": [
+    "F27",
+    "F28",
+    "F24"
+   ],
+   "cas": [
+    "C20",
+    "C21",
+    "C19",
+    "C30",
+    "C31",
+    "C16"
+   ]
+  },
+  {
+   "id": "vol_de_donnees",
+   "titre": "Vos données clients volées puis publiées",
+   "gravite": "critique",
+   "resume": "Un attaquant peut copier le fichier clients, la paie ou les contrats, puis menacer de les publier.",
+   "recit": "Après être entré, l'attaquant copie discrètement les fichiers qui ont de la valeur : fichier clients, paie, contrats, pièces d'identité. Il les envoie sur Internet, puis demande de l'argent pour ne pas les publier. Même si vous refusez, les données peuvent se retrouver en vente.",
+   "comment_ca_commence": "Des données importantes non chiffrées, accessibles depuis tous les postes.",
+   "ce_que_ca_coute": [
+    "Déclaration obligatoire à la CNIL et parfois aux personnes touchées.",
+    "Clients perdus, image abîmée.",
+    "Risque de sanction pour manque de sécurité (RGPD)."
+   ],
+   "signes": [
+    "Des envois de gros volumes vers Internet.",
+    "Un message de chantage."
+   ],
+   "premiers_reflexes": [
+    "Si des données personnelles sont touchées, prévenez la CNIL dans les 72 heures (notifications.cnil.fr).",
+    "Portez plainte (commissariat ou gendarmerie) avec les mails et relevés en preuve : votre assureur l'exige, souvent sous 72 heures.",
+    "Demandez de l'aide sur 17cyber.gouv.fr (Cybermalveillance.gouv.fr), le service public gratuit d'assistance.",
+    "Prévenez votre assureur au plus vite (contrat cyber ou multirisque)."
+   ],
+   "prevention": [
+    "Chiffrer les données sensibles.",
+    "Limiter qui a accès à quoi."
+   ],
+   "techniques": [
+    "T1005",
+    "T1567"
+   ],
+   "constats": [
+    "assureur_donnees_chiffrees",
+    "assureur_droits_admin"
+   ],
+   "motifs": [],
+   "failles": [],
+   "cas": [
+    "C13",
+    "C22"
+   ]
+  },
+  {
+   "id": "documents_bavards",
+   "titre": "Vos documents publics en disent trop",
+   "gravite": "moyenne",
+   "resume": "Les fichiers publiés en ligne peuvent contenir des noms, des logiciels ou des positions GPS.",
+   "recit": "Les PDF, documents Word et photos publiés en ligne peuvent garder des informations cachées : nom de l'auteur, identifiant Windows, logiciel utilisé et sa version, parfois la position GPS de la photo. Un escroc peut s'en servir pour savoir à qui écrire, quel prétexte utiliser et quelle faille essayer.",
+   "comment_ca_commence": "Des documents publiés sans retirer leurs informations cachées.",
+   "ce_que_ca_coute": [
+    "Mails piégés plus crédibles.",
+    "Identifiants devinés à partir des noms.",
+    "Adresse d'un domicile révélée par une photo."
+   ],
+   "signes": [
+    "Rien de visible : c'est de la préparation."
+   ],
+   "premiers_reflexes": [
+    "Retirez ou nettoyez les documents concernés.",
+    "Prévenez les personnes nommées d'être prudentes."
+   ],
+   "prevention": [
+    "Nettoyer les informations cachées avant de publier (« Inspecter le document » dans Word)."
+   ],
+   "techniques": [
+    "T1594",
+    "T1593.002",
+    "T1589.003",
+    "T1592.002"
+   ],
+   "constats": [
+    "noms_documents",
+    "noms_documents_google",
+    "logiciels_documents",
+    "logiciels_documents_google",
+    "gps",
+    "documents_google",
+    "archives_documents",
+    "metadonnees"
+   ],
+   "motifs": [],
+   "failles": [],
+   "cas": []
+  },
+  {
+   "id": "archives_oubliees",
+   "titre": "D'anciennes pages et fichiers encore accessibles",
+   "gravite": "moyenne",
+   "resume": "Des archives publiques peuvent garder d'anciennes pages et fichiers de votre site, parfois sensibles.",
+   "recit": "Des sites d'archives gardent des copies d'anciennes versions de votre site. On peut y retrouver des pages d'administration, des fichiers de sauvegarde ou de configuration, d'anciens documents internes. Un attaquant peut les fouiller pour trouver des accès oubliés.",
+   "comment_ca_commence": "D'anciens fichiers sensibles publiés un jour, et parfois encore en ligne.",
+   "ce_que_ca_coute": [
+    "Mots de passe ou réglages révélés.",
+    "Accès oubliés réutilisés."
+   ],
+   "signes": [
+    "Rien de visible."
+   ],
+   "premiers_reflexes": [
+    "Vérifiez que les fichiers sensibles listés ne sont plus en ligne.",
+    "Changez les mots de passe qu'ils pourraient contenir.",
+    "Appelez votre prestataire informatique, ou un prestataire labellisé ExpertCyber (liste sur cybermalveillance.gouv.fr)."
+   ],
+   "prevention": [
+    "Ne jamais publier de sauvegarde ou de fichier de configuration sur le site."
+   ],
+   "techniques": [
+    "T1594",
+    "T1593.002"
+   ],
+   "constats": [
+    "archives_sensibles",
+    "archives_documents",
+    "archives"
+   ],
+   "motifs": [],
+   "failles": [],
+   "cas": []
+  },
+  {
+   "id": "arnaque_telephone",
+   "titre": "Un faux support ou un faux banquier au téléphone",
+   "gravite": "haute",
+   "resume": "Avec vos numéros publics, un escroc peut appeler en se faisant passer pour le support, la banque ou un fournisseur.",
+   "recit": "Votre numéro et celui du dirigeant sont publics. Un escroc peut appeler en se présentant comme votre banque (« opération suspecte, donnez-moi le code reçu »), votre prestataire informatique (« installez ce logiciel pour la mise à jour ») ou un fournisseur. La voix rassure et la pression fait le reste.",
+   "comment_ca_commence": "Des numéros de téléphone professionnels et personnels faciles à trouver.",
+   "ce_que_ca_coute": [
+    "Codes bancaires ou d'accès donnés.",
+    "Logiciel de prise en main installé par l'escroc.",
+    "Virements validés sans le vouloir."
+   ],
+   "signes": [
+    "Un appel qui presse et demande un code, un virement ou l'installation d'un logiciel."
+   ],
+   "premiers_reflexes": [
+    "Appelez tout de suite votre banque pour demander le rappel des fonds : plus c'est rapide, plus il y a de chances de récupérer l'argent.",
+    "Désinstallez tout logiciel de prise en main installé à la demande de l'appelant, et faites vérifier le poste.",
+    "Portez plainte (commissariat ou gendarmerie) avec les mails et relevés en preuve : votre assureur l'exige, souvent sous 72 heures.",
+    "Demandez de l'aide sur 17cyber.gouv.fr (Cybermalveillance.gouv.fr), le service public gratuit d'assistance."
+   ],
+   "prevention": [
+    "Règle d'équipe : on ne donne jamais un code au téléphone, on rappelle au numéro officiel."
+   ],
+   "techniques": [
+    "T1591.004",
+    "T1566.004",
+    "T1684.001"
+   ],
+   "constats": [
+    "telephone_dirigeant",
+    "portables",
+    "numeros_phoneinfoga"
+   ],
+   "motifs": [],
+   "failles": [],
+   "cas": []
+  },
+  {
+   "id": "dirigeant_cible",
+   "titre": "Le dirigeant visé personnellement",
+   "gravite": "moyenne",
+   "resume": "Ce qui est public sur le dirigeant peut servir à préparer une arnaque sur mesure.",
+   "recit": "Comptes sur les réseaux, adresse mail personnelle, pseudo, photos : tout ce qui est public sur le dirigeant peut aider un escroc à se faire passer pour lui ou à le piéger lui-même, avec un message qui parle de sa vie réelle.",
+   "comment_ca_commence": "Beaucoup d'informations publiques reliant la personne du dirigeant à l'entreprise.",
+   "ce_que_ca_coute": [
+    "Fraude au président plus crédible.",
+    "Comptes personnels du dirigeant piratés puis utilisés contre l'entreprise."
+   ],
+   "signes": [
+    "Messages très personnalisés venant d'inconnus."
+   ],
+   "premiers_reflexes": [
+    "Faites le ménage dans les comptes publics inutilisés.",
+    "Changez le mot de passe du compte touché depuis un appareil sain, et activez la double authentification."
+   ],
+   "prevention": [
+    "Séparer comptes personnels et professionnels.",
+    "Régler les comptes personnels en privé."
+   ],
+   "techniques": [
+    "T1593.001",
+    "T1589.002",
+    "T1591.004"
+   ],
+   "constats": [
+    "google_dirigeant",
+    "comptes_mail",
+    "comptes_pseudo",
+    "instagram"
+   ],
+   "motifs": [],
+   "failles": [],
+   "cas": []
+  },
+  {
+   "id": "mails_non_livres",
+   "titre": "Vos vrais mails classés en indésirables",
+   "gravite": "basse",
+   "resume": "Des réglages mail incomplets peuvent faire arriver vos factures et devis dans les indésirables de vos clients.",
+   "recit": "Sans signature ni règles claires, les messageries de vos clients se méfient de vos mails. Vos devis, factures et relances peuvent finir en indésirables, sans que personne ne vous prévienne.",
+   "comment_ca_commence": "Des réglages SPF, DKIM ou DMARC incomplets.",
+   "ce_que_ca_coute": [
+    "Factures payées en retard.",
+    "Devis jamais lus, clients perdus."
+   ],
+   "signes": [
+    "Des clients disent ne pas avoir reçu vos mails."
+   ],
+   "premiers_reflexes": [
+    "Demandez à votre prestataire de vérifier SPF, DKIM et DMARC."
+   ],
+   "prevention": [
+    "Signer vos mails (DKIM) et publier des règles DMARC."
+   ],
+   "techniques": [],
+   "constats": [
+    "dkim",
+    "spf_ptr",
+    "dmarc_pct",
+    "mx"
+   ],
+   "motifs": [],
+   "failles": [],
+   "cas": []
+  },
+  {
+   "id": "prestataire_pirate",
+   "titre": "Piraté à travers un prestataire ou un logiciel",
+   "gravite": "haute",
+   "resume": "Le piratage d'un prestataire ou d'une plateforme que vous utilisez peut toucher vos données.",
+   "recit": "Votre prestataire informatique, votre logiciel de facturation ou la plateforme de votre expert-comptable ont accès à vos données. S'ils sont piratés, l'attaquant peut atteindre leurs clients, dont vous, sans que vous ayez commis la moindre erreur.",
+   "comment_ca_commence": "Des accès donnés à des tiers sans savoir comment ils sont protégés.",
+   "ce_que_ca_coute": [
+    "Données de l'entreprise exposées.",
+    "Faux mails crédibles utilisant les données volées."
+   ],
+   "signes": [
+    "Un prestataire annonce un incident.",
+    "Des mails frauduleux reprennent de vraies informations sur vos échanges."
+   ],
+   "premiers_reflexes": [
+    "Demandez au prestataire ce qui a été touché et ce qu'il fait.",
+    "Changez le mot de passe du compte touché depuis un appareil sain, et activez la double authentification.",
+    "Prévenez vos clients de rester vigilants sur les changements de RIB."
+   ],
+   "prevention": [
+    "Demander aux prestataires leurs mesures de sécurité.",
+    "Limiter leurs accès au strict nécessaire."
+   ],
+   "techniques": [
+    "T1199"
+   ],
+   "constats": [],
+   "motifs": [],
+   "failles": [
+    "F34"
+   ],
+   "cas": [
+    "C13",
+    "C16"
+   ]
+  },
+  {
+   "id": "poste_non_a_jour",
+   "titre": "Un poste pas à jour qui ouvre tout le réseau",
+   "gravite": "haute",
+   "resume": "Un ordinateur sans mises à jour, utilisé avec des droits d'administrateur, peut faire tomber tout le réseau.",
+   "recit": "Un poste qui n'a pas ses mises à jour garde des failles connues de tous. Si le salarié travaille avec des droits d'administrateur, un seul fichier piégé ouvert peut suffire pour que l'attaquant prenne la main sur ce poste, puis sur les autres.",
+   "comment_ca_commence": "Des mises à jour en retard et des comptes administrateurs pour tout le monde.",
+   "ce_que_ca_coute": [
+    "Infection de tout le réseau.",
+    "Point de départ d'un rançongiciel."
+   ],
+   "signes": [
+    "Poste lent, alertes de l'antivirus, programmes inconnus."
+   ],
+   "premiers_reflexes": [
+    "Débranchez du réseau (câble, Wi-Fi) les appareils touchés, sans les éteindre : cela garde les traces utiles.",
+    "Appelez votre prestataire informatique, ou un prestataire labellisé ExpertCyber (liste sur cybermalveillance.gouv.fr)."
+   ],
+   "prevention": [
+    "Mises à jour automatiques.",
+    "Comptes sans droits d'administrateur pour le travail courant."
+   ],
+   "techniques": [
+    "T1204.002",
+    "T1078",
+    "T1021.001"
+   ],
+   "constats": [
+    "assureur_maj_30j",
+    "assureur_droits_admin"
+   ],
+   "motifs": [],
+   "failles": [
+    "F23",
+    "F24",
+    "F25"
+   ],
+   "cas": []
+  },
+  {
+   "id": "materiel_vole",
+   "titre": "Un ordinateur ou un téléphone perdu ou volé",
+   "gravite": "moyenne",
+   "resume": "Un appareil perdu sans chiffrement peut donner accès à tout ce qu'il contient.",
+   "recit": "Un ordinateur portable oublié dans un train, un téléphone volé : si leur contenu n'est pas chiffré et s'ils ne peuvent pas être effacés à distance, celui qui les trouve accède aux fichiers, aux mails et aux comptes ouverts.",
+   "comment_ca_commence": "Des appareils non chiffrés et sans gestion à distance.",
+   "ce_que_ca_coute": [
+    "Fuite de données à déclarer à la CNIL.",
+    "Comptes de l'entreprise utilisés par un inconnu."
+   ],
+   "signes": [
+    "Un appareil manquant."
+   ],
+   "premiers_reflexes": [
+    "Effacez l'appareil à distance si c'est possible.",
+    "Changez le mot de passe du compte touché depuis un appareil sain, et activez la double authentification.",
+    "Si des données personnelles sont touchées, prévenez la CNIL dans les 72 heures (notifications.cnil.fr).",
+    "Portez plainte (commissariat ou gendarmerie) avec les mails et relevés en preuve : votre assureur l'exige, souvent sous 72 heures."
+   ],
+   "prevention": [
+    "Chiffrer les disques (BitLocker, FileVault) et les téléphones.",
+    "Activer l'effacement à distance."
+   ],
+   "techniques": [
+    "T1005"
+   ],
+   "constats": [
+    "assureur_donnees_chiffrees"
+   ],
+   "motifs": [],
+   "failles": [
+    "F32"
+   ],
+   "cas": []
+  },
+  {
+   "id": "crise_sans_plan",
+   "titre": "Une attaque mal gérée faute de plan",
+   "gravite": "haute",
+   "resume": "Le jour d'une attaque, sans procédure écrite, on peut perdre des heures et effacer des preuves.",
+   "recit": "Le jour où une attaque arrive, chaque heure compte : qui appeler, quoi débrancher, quand prévenir l'assureur et la CNIL. Sans plan écrit, on improvise, on éteint les mauvais appareils, on oublie un délai. L'arrêt dure plus longtemps et l'assureur peut réduire l'indemnisation.",
+   "comment_ca_commence": "Aucune procédure d'incident écrite, aucune mesure de sécurité documentée.",
+   "ce_que_ca_coute": [
+    "Arrêt plus long, donc plus coûteux.",
+    "Délais légaux manqués (plainte, CNIL).",
+    "Indemnisation réduite si les déclarations à l'assureur ne collent pas."
+   ],
+   "signes": [
+    "Personne ne sait qui appeler quand un problème arrive."
+   ],
+   "premiers_reflexes": [
+    "Demandez de l'aide sur 17cyber.gouv.fr (Cybermalveillance.gouv.fr), le service public gratuit d'assistance.",
+    "Prévenez votre assureur au plus vite (contrat cyber ou multirisque)."
+   ],
+   "prevention": [
+    "Une fiche réflexe d'une page : numéros utiles, quoi débrancher, délais à tenir.",
+    "Garder par écrit les mesures en place."
+   ],
+   "techniques": [],
+   "constats": [
+    "assureur_continuite_testee",
+    "assureur_charte_informatique"
+   ],
+   "motifs": [],
+   "failles": [
+    "F30",
+    "F31"
+   ],
+   "cas": [
+    "C22"
+   ]
+  }
+ ]
+}

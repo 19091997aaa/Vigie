@@ -3,7 +3,7 @@ import html
 import json
 import os
 
-from . import __version__, consequences, failles, scenarios
+from . import __version__, connaissances, consequences, failles, scenarios
 from .modeles import CRITIQUE, IMPORTANT, INFO, OK, fusionner, note, trier
 
 LIBELLES = {CRITIQUE: "Critique", IMPORTANT: "Important", INFO: "À savoir", OK: "Correct"}
@@ -87,7 +87,34 @@ def _texte_consequences(fiche, retrait):
             sources = ", ".join(cas["sources"])
             lignes.append(f"{retrait}  · Cas réel : {cas['titre']} ({cas['pays']}) — "
                           f"{cas['resume']}" + (f" (Source : {sources})" if sources else ""))
+    deja = {c["titre"] for c in (faille or {}).get("cas", [])}
+    for scenario in fiche.get("scenarios", []):
+        lignes.append(f"{retrait}- Scénario possible : {scenario['titre']}. {scenario['recit']}")
+        if scenario.get("premiers_reflexes"):
+            lignes.append(f"{retrait}  · Si ça arrive : " + " ".join(scenario["premiers_reflexes"]))
+        for cas in scenario.get("cas", [])[:2]:
+            if cas["titre"] not in deja:
+                deja.add(cas["titre"])
+                sources = ", ".join(cas["sources"])
+                lignes.append(f"{retrait}  · Cas réel : {cas['titre']} — {cas['resume']}"
+                              + (f" (Source : {sources})" if sources else ""))
+    if fiche.get("techniques"):
+        lignes.append(f"{retrait}- Techniques d'attaque (MITRE ATT&CK) : "
+                      + " ; ".join(f"{t['id']} {t['nom']}" for t in fiche["techniques"]))
     return lignes
+
+
+def _cite_attack(rapport):
+    """Le rapport cite-t-il au moins une technique ATT&CK (scénarios ou constats) ?"""
+    if any(s.get("techniques") for s in rapport.get("scenarios") or []):
+        return True
+    return any(_consequences(c).get("techniques")
+               for bloc in rapport["blocs"].values() for c in bloc["constats"])
+
+
+def _texte_attack():
+    mention = connaissances.attribution()
+    return [f"Références : {mention['texte']} {mention['copyright']}", ""]
 
 
 def _texte_cadre():
@@ -134,6 +161,8 @@ def en_texte(rapport, public="technique"):
         for scenario in rapport["scenarios"]:
             lignes.append(f"- {scenario['titre']}")
             lignes.append(f"  {scenario['texte']}")
+            if scenario.get("reflexes"):
+                lignes.append("  Si ça arrive : " + " ".join(scenario["reflexes"]))
         lignes.append("")
     if public == "executif" and _a_consequences(rapport):
         lignes.append("LES CONSÉQUENCES, POINT PAR POINT :")
@@ -166,6 +195,8 @@ def en_texte(rapport, public="technique"):
             lignes.append("")
     if _a_consequences(rapport):
         lignes += _texte_cadre()
+    if _cite_attack(rapport):
+        lignes += _texte_attack()
     if public == "executif":
         lignes += ["Le détail de chaque point et les contrôles non réalisés figurent dans "
                    "le rapport technique joint.", ""]
@@ -367,6 +398,7 @@ h2 .scoreb { flex:none; font-size:12px; font-weight:800; letter-spacing:0; color
 .menace .cas:first-of-type { border-top:0; }
 .menace .cas h3 { font-size:16px; margin:0 0 5px; color:#1b2330; }
 .menace .cas p { margin:0; color:#43362f; font-size:14.5px; }
+.menace .cas p.reflexes { margin-top:6px; font-size:13.5px; color:#1d4f30; }
 footer { padding:22px 40px 30px; font-size:12.5px; color:var(--gris);
   border-top:1px solid var(--trait); background:#fbfcfe; }
 .perimetre { margin-top:16px; font-size:13px; color:#c3cede; }
@@ -430,6 +462,14 @@ footer { padding:22px 40px 30px; font-size:12.5px; color:var(--gris);
 .faille { margin-top:14px; padding-top:10px; border-top:1px dashed var(--trait); }
 .faille .faille-titre { font-size:13px; font-weight:800; color:var(--navy); margin:0 0 6px; }
 .p-tech .qui { font-size:12.5px; color:var(--gris); margin:0 0 4px; }
+.scenario { margin-top:14px; padding:10px 14px; background:#fdf6f5; border:1px solid #f0cfca;
+  border-radius:10px; }
+.scenario .scenario-titre { font-size:13px; font-weight:800; color:#8a1d16; margin:0 0 4px; }
+.scenario p { margin:0 0 6px; } .scenario ul { margin:2px 0; padding-left:18px; }
+.csq dt.reflexes { color:#1d6b3a; }
+.attack { font-size:12px; color:var(--gris); margin:10px 0 0; }
+.attack a { color:var(--gris); }
+.mention-attack { margin:8px 40px; font-size:11.5px; color:var(--gris); }
 .conseq-liste .csq-carte h3 { font-size:16px; }
 .cadre-legal { margin:24px 40px 8px; padding:18px 22px; background:#fbfaf6;
   border:1px solid #eadfc4; border-radius:12px; font-size:14px; }
@@ -532,8 +572,13 @@ def _menace(rapport):
     if not scenarios_:
         return ""
     e = html.escape
-    cas = "".join(f'<div class="cas"><h3>{e(s["titre"])}</h3><p>{e(s["texte"])}</p></div>'
-                  for s in scenarios_)
+    def _reflexes(s):
+        if not s.get("reflexes"):
+            return ""
+        return ('<p class="reflexes"><b>Si ça arrive :</b> '
+                + " ".join(e(r) for r in s["reflexes"]) + "</p>")
+    cas = "".join(f'<div class="cas"><h3>{e(s["titre"])}</h3><p>{e(s["texte"])}</p>'
+                  f'{_reflexes(s)}</div>' for s in scenarios_)
     return (f'<section class="menace"><h2>Ce qu\'un escroc pourrait faire</h2>'
             f'<p class="sous">Scénarios réels, rendus possibles par ce qui a été trouvé '
             f'ci-dessous. Rien ne dit qu\'une attaque est en cours — c\'est ce qui est '
@@ -623,7 +668,46 @@ def _html_consequences(fiche):
         lignes += (f'<dt class="exemple">Exemple réel</dt><dd>{e(exemple["texte"])} '
                    f'<span class="src">Source : <a href="{e(exemple["url"])}">'
                    f'{e(exemple["source"])}</a></span></dd>')
-    return f'<dl class="csq">{lignes}</dl>' + _html_faille(fiche.get("faille"))
+    deja = {c["titre"] for c in (fiche.get("faille") or {}).get("cas", [])}
+    return (f'<dl class="csq">{lignes}</dl>' + _html_faille(fiche.get("faille"))
+            + _html_scenarios(fiche.get("scenarios"), deja) + _html_techniques(fiche.get("techniques")))
+
+
+def _html_scenarios(liste, deja=()):
+    """Le scénario métier (base de connaissances) : récit, ce que ça coûte, premiers réflexes."""
+    if not liste:
+        return ""
+    e = html.escape
+    deja = set(deja)
+    blocs = []
+    for s in liste:
+        couts = "".join(f"<li>{e(c)}</li>" for c in s.get("ce_que_ca_coute", []))
+        reflexes = "".join(f"<li>{e(r)}</li>" for r in s.get("premiers_reflexes", []))
+        cas = ""
+        for c in s.get("cas", [])[:2]:
+            if c["titre"] in deja:
+                continue
+            deja.add(c["titre"])
+            liens = " ".join(f'<a href="{e(u)}">source</a>' for u in c["sources"])
+            cas += (f'<dt class="exemple">Cas réel</dt><dd><b>{e(c["titre"])}</b> : '
+                    f'{e(c["resume"])} <span class="src">{liens}</span></dd>')
+        blocs.append(
+            f'<div class="scenario"><p class="scenario-titre">Scénario possible · {e(s["titre"])}</p>'
+            f'<p>{e(s.get("recit", ""))}</p><dl class="csq">'
+            + (f'<dt>Ce que ça peut coûter</dt><dd><ul>{couts}</ul></dd>' if couts else "")
+            + (f'<dt class="reflexes">Si ça arrive</dt><dd><ul>{reflexes}</ul></dd>' if reflexes else "")
+            + cas + '</dl></div>')
+    return "".join(blocs)
+
+
+def _html_techniques(liste):
+    """Une ligne discrète : les techniques MITRE ATT&CK correspondantes (pour le prestataire)."""
+    if not liste:
+        return ""
+    e = html.escape
+    liens = " · ".join(f'<a href="{e(t["url"])}" title="{e(t["nom_officiel"])}">{e(t["id"])}</a> '
+                       f'{e(t["nom"])}' for t in liste)
+    return f'<p class="attack">Techniques d\'attaque (MITRE ATT&amp;CK) : {liens}</p>'
 
 
 def _html_faille(faille):
@@ -672,15 +756,25 @@ def _onglets(constat, numero):
             f'<p>{e(correction)}</p></div></div>')
 
 
-def _cadre_legal(rapport):
-    """Le cadre légal et assurance, une seule fois (plafonds donnés avec leur contexte)."""
-    if not _a_consequences(rapport):
+def _mention_attack(rapport):
+    """La mention MITRE (licence ATT&CK), une fois, si le rapport cite une technique."""
+    if not _cite_attack(rapport):
         return ""
+    mention = connaissances.attribution()
+    return (f'<p class="mention-attack">{html.escape(mention["texte"])} '
+            f'{html.escape(mention["copyright"])}</p>')
+
+
+def _cadre_legal(rapport):
+    """Le cadre légal et assurance, une seule fois (plafonds donnés avec leur contexte),
+    suivi de la mention MITRE ATT&CK quand le rapport cite une technique."""
+    if not _a_consequences(rapport):
+        return _mention_attack(rapport)
     e = html.escape
     cadre = consequences.CADRE_GENERAL
     points = "".join(f"<li>{e(point)}</li>" for point in cadre["points"])
     return (f'<section class="cadre-legal"><h2>{e(cadre["titre"])}</h2><ul>{points}</ul>'
-            f'<p class="note">{e(cadre["note"])}</p></section>')
+            f'<p class="note">{e(cadre["note"])}</p></section>' + _mention_attack(rapport))
 
 
 def _conseq_executif(rapport):

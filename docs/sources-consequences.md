@@ -32,3 +32,22 @@ sur les sources ci-dessous. Vérifiées le 24/11/2026. Si une loi change, corrig
 
 Règle : un exemple n'entre dans le rapport que s'il est public, daté et sourcé. Jamais
 de nom de particulier.
+
+## Base de connaissances : scénarios et MITRE ATT&CK (30/11/2026)
+
+`vigie/donnees_connaissances/` (lue par `vigie/connaissances.py`) :
+
+- `scenarios.json` : 28 scénarios métier pour TPE, écrits pour Vigie. Les « premiers
+  réflexes » suivent les consignes publiques de Cybermalveillance.gouv.fr (17cyber.gouv.fr),
+  de la CNIL (notification sous 72 h, RGPD art. 33) et de l'Afnic (procédure Syreli pour
+  récupérer un .fr). Les cas réels sont ceux de la table des failles
+  (`donnees_failles/`) : seuls les cas de fiabilité « forte » sont affichés.
+- `attack.json` : 42 techniques de MITRE ATT&CK Enterprise (sur ~700), nom et résumé en
+  français écrits par Vigie, un exemple réel traduit par technique (« procedure example »
+  d'ATT&CK, avec sa source d'origine). Mise à jour : `python3 chantier/attack.py`.
+  Licence : réutilisation libre avec la mention « © The MITRE Corporation. This work is
+  reproduced and distributed with the permission of The MITRE Corporation. », affichée dans
+  tout rapport qui cite une technique. https://attack.mitre.org/resources/legal-and-branding/terms-of-use/
+- Jeux de traces Splunk attack_data (licence Apache 2.0) : seulement le nombre de jeux, le
+  lien et une description traduite d'un jeu par technique. Aucune trace n'est copiée.
+  https://github.com/splunk/attack_data
