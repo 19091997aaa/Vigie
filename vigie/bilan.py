@@ -48,8 +48,9 @@ def cle_cible(cible):
 
 
 def enregistrer(dossier, outil, cible, sortie, erreurs="", depuis="", garde="passif",
-                commande="", reussi=True):
-    """Garde un lancement pour le bilan. Renvoie le chemin du fichier écrit."""
+                commande="", reussi=True, en_plus=None):
+    """Garde un lancement pour le bilan. Renvoie le chemin du fichier écrit.
+    `en_plus` : champs gardés avec (titre et capture d'un bloc de la collecte manuelle)."""
     if not dossier:
         return ""
     quand = datetime.datetime.now()
@@ -64,6 +65,8 @@ def enregistrer(dossier, outil, cible, sortie, erreurs="", depuis="", garde="pas
     donnees = {"outil": outil, "cible": cible, "quand": quand.isoformat(timespec="seconds"),
                "depuis": depuis, "garde": garde or "passif", "commande": commande,
                "reussi": bool(reussi), "sortie": sortie or "", "erreurs": erreurs or ""}
+    for cle, valeur in (en_plus or {}).items():
+        donnees.setdefault(cle, valeur)
     with open(chemin, "w", encoding="utf-8") as fichier:
         json.dump(donnees, fichier, ensure_ascii=False)
     return chemin
@@ -352,6 +355,23 @@ def _whatweb(sortie, cible):
             yield ("techno", nom.lower(), INFO, texte)
 
 
+# Une faille connue citée par un outil que Vigie ne sait pas encore lire (sortie collée à
+# la main : ARTEX, Unlighthouse…) : gardée « pour info », à vérifier à la relecture.
+_CVE = re.compile(r"\bCVE-(\d{4})-(\d{4,7})\b", re.I)
+
+
+def _cves(sortie, cible):
+    vus = []
+    for annee, numero in _CVE.findall(sortie or ""):
+        code = f"CVE-{annee}-{numero}"
+        if code not in vus:
+            vus.append(code)
+    for code in vus[:30]:
+        yield ("faille", code.lower(), INFO,
+               f"Faille connue citée : {code} (à vérifier : Vigie ne lit pas encore cet "
+               "outil en détail)")
+
+
 def _pseudos(sortie, cible):
     for site, url in combos.profils(sortie).items():
         yield ("compte", site, INFO, f"{site} : {url}")
@@ -387,6 +407,8 @@ def trouvailles(lancement, cible):
     lecteur = LECTEURS.get(outil)
     if lecteur:
         resultat += list(lecteur(sortie_propre, cible))
+    else:
+        resultat += list(_cves(sortie_propre, cible))
     if outil not in _SANS_ADRESSES and "@" not in cible:
         domaine = cle_cible(cible)
         for nom in combos.sous_domaines(domaine, sortie_propre) - {domaine}:
