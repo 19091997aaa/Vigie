@@ -399,7 +399,8 @@ def page_resultat(ident):
                 bloc.append(f"<div class='{classe}'>"
                             + "".join(f"<p>{e(p)}</p>" for p in x["explication"]) + "</div>")
             if x.get("resultat"):
-                bloc.append(f"<pre>{e(x['resultat'])}</pre>")
+                from . import lectures
+                bloc.append(lectures.en_html(x["resultat"]))
             if x.get("brut") or x.get("commande"):
                 detail = (f"Commande : {x['commande']}\n\n" if x.get("commande") else "") \
                     + (x.get("brut") or "")

@@ -158,7 +158,6 @@ INTERFACES = {
                     note="Au premier démarrage, Gophish donne un mot de passe de départ "
                          "(affiché ici s'il est trouvé)."),
     "Pi-hole": _web("http://127.0.0.1/admin", _service("pihole-FTL")),
-    "AdGuard Home": _web("http://127.0.0.1:3000", _service("AdGuardHome")),
     "Wazuh": _web("https://127.0.0.1", _service("wazuh-dashboard"), _compose("wazuh-docker"),
                   _compose("wazuh"), attente=180),
     "Uptime Kuma": _web("http://127.0.0.1:3001", _docker("uptime-kuma"),

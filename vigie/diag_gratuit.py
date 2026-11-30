@@ -1,6 +1,6 @@
-"""Les 42 outils de la famille « diagnostic gratuit » : lequel tourne, lequel non, pourquoi.
+"""Les 41 outils de la famille « diagnostic gratuit » : lequel tourne, lequel non, pourquoi.
 
-Demande d'Anass (24/11/2026) : que les 42 outils du diagnostic gratuit soient
+Demande d'Anass (24/11/2026) : que les outils du diagnostic gratuit soient
 utilisés, quitte à ce que le contrôle soit plus long, pour apprendre à les faire
 marcher ensemble. Aucun outil n'est passé sous silence : chacun a une ligne dans le
 rapport, avec ce qui s'est passé en français.
@@ -54,7 +54,6 @@ OUTILS = {
     "Holehe": {"module": "comptes_mail", "commande": "holehe"},
     "GHunt": {"module": "google_dirigeant", "commande": "ghunt"},
     # --- Jamais lancés automatiquement : la raison s'affiche dans le rapport ---
-    "AdGuard Home": {"raison": SERVICE_DNS},
     "Pi-hole": {"raison": SERVICE_DNS},
     "Web-Check": {"raison": "c'est une application web à ouvrir dans le navigateur, pas une "
                             "commande. Elle contient aussi un scan de ports (actif), interdit "
@@ -84,12 +83,12 @@ OUTILS = {
 }
 
 def noms_famille():
-    """Les noms des outils classés « diagnostic gratuit » dans le catalogue (42)."""
+    """Les noms des outils classés « diagnostic gratuit » dans le catalogue (41 : AdGuard Home retiré le 30/11/2026)."""
     return sorted(o["nom"] for o in registre.charger() if o["famille"] == "diag")
 
 
 def bilan(deroule, installe=None):
-    """Une ligne par outil des 42 : {"outil", "etat", "texte", "duree"}.
+    """Une ligne par outil des 41 : {"outil", "etat", "texte", "duree"}.
 
     deroule : la liste rapport["deroule"] (un élément par contrôle lancé).
     installe : fonction nom_catalogue -> bool (par défaut : outils.disponible).

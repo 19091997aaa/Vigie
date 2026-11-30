@@ -82,8 +82,9 @@ AVERTISSEMENTS = {
 
 
 def _role(nom):
-    fiche = fiches_outils.FICHES.get(nom.lower())
-    if fiche and fiche.get("role"):
+    """« À quoi ça sert », pour tous les outils (fiche complète ou fiches_outils.ROLES)."""
+    fiche = fiches_outils.fiche(nom, graphiques._fiche(nom))
+    if fiche.get("role") and fiche["role"] != "outil du catalogue":
         return "Ça " + fiche["role"] + "."
     return (graphiques._fiche(nom) or {}).get("categorie", "")
 

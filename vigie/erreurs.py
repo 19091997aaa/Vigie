@@ -77,6 +77,14 @@ MOTIFS = [
      "automatiquement, par sécurité."),
     (r"permission denied",
      "Permission refusée : l'outil n'a pas le droit de lire ou d'écrire à cet endroit."),
+    (r"given phone number is not valid|invalid country code|not a number",
+     "Le numéro n'est pas compris : tape-le au format international, avec l'indicatif "
+     "du pays (par exemple +33612345678)."),
+    (r"Profile \S+ does not exist",
+     "Aucun compte Instagram ne porte ce nom : vérifie l'orthographe du pseudo."),
+    (r"user_agents\.txt",
+     "Metagoofil cherche sa liste de navigateurs (user_agents.txt) hors de son dossier : "
+     "Vigie lui en donne un désormais, relance-le."),
     (r"no such file or directory|file not found|cannot open|does not exist",
      "L'outil cherche un fichier ou un dossier qui n'existe pas (sa configuration, ses "
      "règles, ou le fichier donné)."),

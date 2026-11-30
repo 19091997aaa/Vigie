@@ -1586,13 +1586,13 @@ class TestRegistre(unittest.TestCase):
     def test_charge_les_220_outils_trouves(self):
         from vigie import registre
         tout = registre.charger()
-        self.assertEqual(len(tout), 220)          # 222 - 2 introuvables
+        self.assertEqual(len(tout), 219)          # 222 - 2 introuvables - AdGuard Home
         self.assertTrue(all("famille" in o for o in tout))
 
     def test_familles_bien_reparties(self):
         from vigie import registre
         g = registre.par_famille()
-        self.assertEqual(len(g["diag"]), 42)
+        self.assertEqual(len(g["diag"]), 41)   # AdGuard Home retiré le 30/11/2026
         self.assertEqual(len(g["gate"]), 66)
 
     def test_outils_offensifs_exigent_autorisation(self):
@@ -1730,7 +1730,7 @@ class TestInterfaceOutils(unittest.TestCase):
         with mock.patch.object(presence, "etat", return_value={"Sherlock": True}):
             p = interface_outils.page()
         self.assertIn("m-installe'>installé", p)
-        self.assertIn("<b>1</b> outil sur\n216 est installé", p)
+        self.assertIn("<b>1</b> outil sur\n215 est installé", p)
         self.assertIn("— 1 installé</h2>", p)
         self.assertIn("✓ Sherlock", p)
         premier = re.search(r"<optgroup label='Diagnostic[^']*'><option value='([^']+)'", p)
@@ -1742,9 +1742,12 @@ class TestInterfaceOutils(unittest.TestCase):
         # est lançable depuis le 30/11/2026 (sans fenêtre, zap.py).
         from vigie import interface_outils
         p = interface_outils.page()
-        self.assertRegex(p, r"<li>Aircrack-ng<span class='marque m-main'>hors Vigie</span>")
-        # Les noms sont cliquables depuis le 28/11/2026 (lien ou bouton autour du nom).
-        self.assertRegex(p, r"<li><[^>]*>Burp Suite Community</(a|button)>(</form>)?"
+        self.assertRegex(p, r"<summary [^>]*>Aircrack-ng</summary>.*?</details>"
+                            r"<span class='marque m-main'>hors Vigie</span>")
+        # Tous les noms se déplient au clic (30/11/2026) : à quoi sert l'outil, puis
+        # l'action possible (ouvrir, lancer).
+        self.assertRegex(p, r"<summary [^>]*>Burp Suite Community</summary>"
+                            r"<p class='role-outil'>Ça [^<]+</p>.*?</details>"
                             r"<span class='marque m-ouvrir'>à ouvrir</span>")
         self.assertRegex(p, r"<summary [^>]*>OWASP ZAP</summary>")
         # Lançable : la case cible et le bouton s'ouvrent sous le nom (28/11/2026).
@@ -2066,10 +2069,11 @@ class TestExplicationsEnFrancais(unittest.TestCase):
         self.assertEqual(type_de("deux mots"), "texte")
 
     def test_service_explique_au_lieu_de_lancer(self):
-        # Cas réel du 24/11/2026 : AdGuard Home lancé sur un pseudo.
+        # Cas réel du 24/11/2026 : AdGuard Home lancé sur un pseudo (retiré de Vigie le
+        # 30/11/2026) ; Pi-hole est le même genre de service.
         from vigie import lancer_seul
         with self.assertRaises(lancer_seul.Refus) as refus:
-            lancer_seul.preparer("AdGuard Home", "eldjango30")
+            lancer_seul.preparer("Pi-hole", "eldjango30")
         self.assertIn("service", str(refus.exception))
         self.assertIn("eldjango30", str(refus.exception))
 
@@ -2191,7 +2195,7 @@ class TestExplicationsEnFrancais(unittest.TestCase):
         self.assertIn("data-aide=", p)
         self.assertIn("Cible : un pseudo", p)
         with self.assertRaises(interface_outils.lancer_seul.Refus):
-            interface_outils.lancer("nom=AdGuard+Home&cible=eldjango30")
+            interface_outils.lancer("nom=Pi-hole&cible=eldjango30")
 
 
 # ---------------------------------------------------------------------------
@@ -2208,7 +2212,7 @@ class DiagComplet(Base):
         from vigie import diag_gratuit
         from vigie.modules import COMPLET
         self.assertEqual(sorted(diag_gratuit.OUTILS), diag_gratuit.noms_famille())
-        self.assertEqual(len(diag_gratuit.OUTILS), 42)
+        self.assertEqual(len(diag_gratuit.OUTILS), 41)
         for nom, fiche in diag_gratuit.OUTILS.items():
             if "raison" in fiche:
                 self.assertTrue(len(fiche["raison"]) > 40, nom)
@@ -2239,7 +2243,7 @@ class DiagComplet(Base):
         ]
         lignes = {l["outil"]: l for l in diag_gratuit.bilan(
             deroule, installe=lambda commande: commande != "gau")}
-        self.assertEqual(len(lignes), 42)
+        self.assertEqual(len(lignes), 41)
         self.assertEqual(lignes["Subfinder"]["etat"], "lance")
         self.assertEqual(lignes["Subfinder"]["duree"], 12.0)
         self.assertEqual(lignes["dnsx"]["etat"], "non_realise")
@@ -2387,14 +2391,14 @@ class DiagComplet(Base):
         with mock.patch.object(outils, "trouver", return_value=None):
             r = cli.lancer(Cible("ex.fr", "Essai"), ["mail", "photos", "pseudos_societe"],
                            date="2026-11-24")
-        self.assertEqual(len(r["outils_diag"]), 42)
+        self.assertEqual(len(r["outils_diag"]), 41)
         page = rapport.en_html(r)
-        self.assertIn("Les 42 outils du diagnostic gratuit", page)
+        self.assertIn("Les 41 outils du diagnostic gratuit", page)
         self.assertIn("Pi-hole", page)
         self.assertIn("Pas lançable ici", page)
         texte = rapport.en_texte(r)
         self.assertIn("Robin — Écarté par la règle légale", texte)
-        self.assertNotIn("Les 42 outils", rapport.en_html(r, public="executif"))
+        self.assertNotIn("Les 41 outils", rapport.en_html(r, public="executif"))
         # Le diagnostic rapide ne change pas.
         r = cli.lancer(Cible("ex.fr"), ["mail"], date="2026-11-24")
         self.assertNotIn("outils_diag", r)
@@ -4067,13 +4071,15 @@ class TestNomsCliquables(unittest.TestCase):
                                return_value={"Uptime Kuma": True}):
             page = interface_outils.page()
         # Lançable : on tape la cible juste sous le nom et ça part (même route).
-        sherlock = re.search(r"<summary [^>]*>Sherlock</summary><form method='post' "
+        sherlock = re.search(r"<summary [^>]*>Sherlock</summary><p class='role-outil'>"
+                             r"Ça cherche[^<]+</p><form method='post' "
                              r"action='/outil/lancer'>(.*?)</form>", page)
         self.assertTrue(sherlock)
         self.assertIn("name='nom' value='Sherlock'", sherlock.group(1))
         self.assertIn("name='cible' required", sherlock.group(1))
         self.assertIn("href='/ouvrir?outil=Burp%20Suite%20Community'", page)  # pas installé
-        self.assertIn("<li>Aircrack-ng<span", page)                       # à la main
+        self.assertRegex(page, r"<summary [^>]*>Aircrack-ng</summary><p class='role-outil'>"
+                               r"Ça teste la solidité")                    # hors Vigie
         self.assertIn('id="lancer"', page)
         self.assertIn('get("outil")', page)                              # présélection
 

@@ -134,7 +134,7 @@ délai par contrôle, un plantage n'arrête plus le diagnostic). `vigie/indices.
 domaine les entrées des outils (réseaux sociaux du site, nom de la société, numéros —
 jamais écrits). `vigie/modules/complet.py` = les nouveaux branchements.
 `vigie/diag_gratuit.py` = une ligne par outil des 42 dans le rapport technique, y compris
-ceux qui ne peuvent pas tourner (AdGuard Home, Pi-hole, Web-Check, Datashare, Flowsint,
+ceux qui ne peuvent pas tourner (Pi-hole, Web-Check, Datashare, Flowsint,
 InVID, geo-sleuth, IVRE, auto-archiver, Toutatis) et **Robin, écarté (dark web)**.
 
 **Fiabilité du diag complet (24/11/2026, 1er complet sur la VM Ubuntu, 58/100)** :
@@ -398,6 +398,27 @@ autant d'images et de volumes), **retour arrière automatique** si ça rate, et 
 alors l'ancien dossier est vidé. Le disque est ajouté à `/etc/fstab` (UUID, `nofail`) s'il
 n'y est pas, et Docker attend son montage (`RequiresMountsFor`). L'installeur Linux l'appelle
 quand on lui donne le dossier du disque dédié.
+
+**Lecture simple des résultats (30/11/2026)** : demande d'Anass (« checkdmarc me sort des
+lignes de code », « dnstwist dit DNS-A, DNS-MX »). `vigie/lectures.py` : chaque résultat
+d'un outil lancé seul (Lancer un outil, Combos) = **2 lignes en français** (ce qu'il y a ou
+pas, puis ce que ça veut dire) + quelques puces, jamais de sortie brute (elle reste dans
+« Détail technique »). Une lecture par outil lançable (`LECTURES`), `RIEN` = ce que veut dire
+« rien trouvé » outil par outil (gau sans archives = normal pour un site récent). Un outil
+sans lecture dit seulement « N lignes, voir le détail ». SpiderFoot et ZAP gardent leur
+lecteur. **« À quoi ça sert » pour tous les outils** : `fiches_outils.ROLES` complète les
+fiches (rôle seul, ne change rien au lancement ; un test vérifie que les 219 en ont un) ;
+dans le catalogue, un clic sur **n'importe quel nom** déplie sa phrase, puis l'action
+(Lancer, Ouvrir). **AdGuard Home retiré de Vigie** (`registre.RETIRES`, plus dans « Ouvrir
+un outil », ni installé) : diag gratuit = **41** outils. Nikto/Katana : plus de
+`https://https://` quand la case contient une adresse complète.
+Retours VM du même jour : **Lighthouse** dit concrètement « protégé / pas protégé » (En
+place / Manque + risque, lu dans le détail `severity`) ; **Sherlock/Maigret** : « on trouve
+le pseudo sur N sites… ailleurs on ne le voit pas » ; un code d'erreur d'outil avec une
+sortie que `lectures.comprend()` sait lire = un résultat, pas une panne (SSLyze répond 1
+quand le site n'est pas conforme aux recommandations Mozilla ; Instaloader 1 quand le
+compte n'existe pas). Metagoofil reçoit `-u` (sinon il cherche `user_agents.txt` dans le
+dossier courant). PhoneInfoga : ligne vérifiée, numéro toujours mis en +33… (07…, 0033…).
 
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue

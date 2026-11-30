@@ -80,7 +80,7 @@ def lancer(cible, noms_modules, chemin_autorisation=None, date=None, suivi=None,
         etape = {"module": nom, "nom": MODULES[nom]["nom"], "etat": etat,
                  "detail": detail, "duree": round(duree, 1)}
         # Un contrôle fait par Vigie lui-même parce que l'outil a planté (dnsrecon,
-        # 26/11/2026) : le bilan des 42 outils doit montrer la panne, pas « lancé ».
+        # 26/11/2026) : le bilan des 41 outils doit montrer la panne, pas « lancé ».
         panne = (resultat[1] or {}).get("panne") if resultat and isinstance(resultat[1], dict) else None
         if panne:
             etape["panne"] = panne
@@ -143,7 +143,7 @@ def lancer(cible, noms_modules, chemin_autorisation=None, date=None, suivi=None,
                                   constats, brut, non_realises, trace)
     resultat["deroule"] = deroule
     if any(nom not in PAR_DEFAUT for nom in noms_modules):
-        # Diagnostic complet : une ligne par outil des 42, même ceux qui n'ont pas tourné.
+        # Diagnostic complet : une ligne par outil des 41, même ceux qui n'ont pas tourné.
         from . import diag_gratuit
         resultat["outils_diag"] = diag_gratuit.bilan(deroule)
     return resultat
@@ -204,9 +204,9 @@ def main(arguments=None):
     diag.add_argument("--societe", default="", help="nom de la société, pour le rapport")
     diag.add_argument("--modules", default=",".join(PAR_DEFAUT),
                       help="liste séparée par des virgules, « tous », ou « complet » "
-                           "(les 42 outils du diagnostic gratuit, plus long)")
+                           "(les 41 outils du diagnostic gratuit, plus long)")
     diag.add_argument("--complet", action="store_true",
-                      help="diagnostic complet : les 42 outils du diagnostic gratuit")
+                      help="diagnostic complet : les 41 outils du diagnostic gratuit")
     diag.add_argument("--pseudo", action="append", default=[],
                       help="pseudo du dirigeant, donné par lui (répétable)")
     diag.add_argument("--mail", action="append", default=[],

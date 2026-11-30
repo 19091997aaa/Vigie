@@ -1159,6 +1159,8 @@ _PAS_ICI = {
     "uptime kuma": CHEZ_CLIENT,
     "vaultwarden": CHEZ_CLIENT,
     "pi-hole": CHEZ_CLIENT,
+    "adguard home": "retiré de Vigie (filtre DNS permanent pour un réseau, pas un outil "
+                    "de diagnostic)",
     "osquery": CHEZ_CLIENT,
     "falco": CHEZ_CLIENT,
     "pfsense ce": CHEZ_CLIENT + " (c'est un pare-feu complet)",
