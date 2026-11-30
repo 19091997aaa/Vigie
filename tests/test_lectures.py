@@ -470,3 +470,42 @@ class KatanaNiktoNuclei(unittest.TestCase):
         self.assertEqual(commandes, ["nikto"])
         self.assertIn("https://github.com/sullo/nikto", appels[0])
         self.assertIn('exec perl "', lanceur)
+
+
+class UserScannerRelance(unittest.TestCase):
+    """Anass, 30/11/2026 : « 170 sites n'ont pas répondu » avec user-scanner."""
+    SORTIE = ("  [✔] Github [https://github.com/anass] (anass): Found\n"
+              "  [!] Etsy [https://www.etsy.com/people/anass] (anass): Error (timed out)\n"
+              "  [~] Hackerone (anass): Skipped (Connection timed out)\n"
+              "  [!] X (Twitter) (anass): Error (403)\n"
+              "  [✘] Gitlab [https://gitlab.com/anass] (anass): Not Found\n")
+
+    def test_seuls_les_muets_sont_relances(self):
+        self.assertEqual(lectures.user_scanner_muets(self.SORTIE), ["etsy", "hackerone", "x"])
+
+    def test_le_second_passage_l_emporte(self):
+        sortie = self.SORTIE + ("# 2e essai\n  [✘] Etsy [https://www.etsy.com/people/anass]"
+                                " (anass): Not Found\n  [✔] Hackerone [https://hackerone.com/"
+                                "anass] (anass): Found\n")
+        trouves, absents, muets = lectures.presence(sortie)
+        self.assertIn("Hackerone", trouves)
+        self.assertIn("Etsy", absents)
+        self.assertEqual(muets, 1)                          # seul X reste sans réponse
+
+    def test_lancer_relance_une_fois_plus_doucement(self):
+        from unittest import mock
+        appels = []
+
+        def faux(commande, arguments, delai, **options):
+            appels.append(arguments)
+            return {"lance": True, "code": 0, "sortie": self.SORTIE if len(appels) == 1
+                    else "  [✘] Etsy (anass): Not Found\n", "erreurs": ""}
+        with mock.patch.object(lancer_seul, "_lancer_commande", side_effect=faux), \
+                mock.patch.object(lancer_seul.shutil if hasattr(lancer_seul, "shutil")
+                                  else __import__("shutil"), "which", return_value="/x"):
+            compte = lancer_seul.lancer("user-scanner", "anass")
+        self.assertEqual(len(appels), 2)
+        self.assertIn("-t", appels[0])
+        self.assertEqual(appels[1][appels[1].index("-m") + 1], "etsy,hackerone,x")
+        self.assertIn("2e essai", compte["sortie"])
+

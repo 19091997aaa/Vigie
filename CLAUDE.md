@@ -516,6 +516,13 @@ Rien de lisible = « on ne peut pas conclure ». Affiché en tête de la page du
 (« La conclusion »), le détail dessous. Nouveau combo **« Protection des e-mails d'un domaine »**
 (id `messagerie`, checkdmarc + dnstwist, passif). Un nouveau combo = sa question dans
 `QUESTIONS` ; une nouvelle clé de lecture = sa gravité (`GRAVITE`), son titre et son action.
+Combo « Comptes d'un pseudo » : **user-scanner ajouté** (Sherlock, Maigret, user-scanner, Social
+Analyzer) ; la conclusion réunit les comptes de tous les outils sans doublon (`verdict._comptes` :
+« GitHub » = « Github » = github.com). **user-scanner « 170 sites n'ont pas répondu »** : par
+défaut il interroge ~200 sites à la fois, 5 s de patience, aucun 2e essai. Ligne : `-t 15 -C 20` ;
+puis `lancer_seul._relancer_user_scanner` relance UNE fois, seulement les sites muets
+(`lectures.user_scanner_muets`, `-m`, 20 s, 5 à la fois) ; la dernière réponse claire l'emporte.
+Les sites qui bloquent les robots resteront muets (normal) ; une ligne « Error » n'est jamais un compte.
 
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue

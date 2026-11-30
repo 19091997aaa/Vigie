@@ -310,6 +310,18 @@ def conclure(combo, cible, sorties):
         # Les lectures sans clés mais avec des niveaux (Nmap, Nuclei : « dont 1 grave »)
         # sont couvertes par le lecteur du bilan ci-dessus.
 
+    # Pseudo : les comptes de TOUS les outils, réunis sans doublon (« GitHub » de Sherlock
+    # = « Github » de user-scanner = github.com de Maigret), en une seule phrase.
+    if combo.get("cible") == "pseudo" and "comptes_pseudo" in problemes:
+        sites = _comptes(sorties, lus)
+        if sites:
+            noms = [s["nom"] for s in sites]
+            recoupes = sum(1 for s in sites if len(s["outils"]) > 1)
+            problemes["comptes_pseudo"]["titre"] = (
+                f"Le pseudo est visible sur {len(sites)} site{'s' if len(sites) > 1 else ''}"
+                f" (sans doublon) : {', '.join(noms[:12])}" + (" …" if len(noms) > 12 else "")
+                + (f". {recoupes} vu{'s' if recoupes > 1 else ''} par plusieurs outils"
+                   if recoupes and len(lus) > 1 else ""))
     liste = sorted(problemes.values(), key=lambda p: (ORDRE[p["niveau"]], -len(p["outils"]),
                                                        p["titre"]))
     if not lus and not vides:
@@ -348,6 +360,29 @@ def conclure(combo, cible, sorties):
             "fiabilite": fiabilite}
 
 
+def _comptes(sorties, lus):
+    """[{"nom", "outils"}] : les sites où le pseudo est vu, un par site, tous outils."""
+    import urllib.parse
+    from . import combos
+    par_site = {}
+    for s in sorties:
+        if s["outil"] not in lus:
+            continue
+        trouves, _, _ = lectures.presence(s.get("sortie") or "")
+        if not trouves:
+            trouves = combos.profils(s.get("sortie") or "")
+        for nom, url in trouves.items():
+            hote = (urllib.parse.urlsplit(url).hostname or "").lower() if url else ""
+            hote = hote[4:] if hote.startswith("www.") else hote
+            cle = (hote.split(".")[-2] if hote.count(".") >= 1 else "") or \
+                re.sub(r"[^a-z0-9]", "", nom.lower().split(" ")[0].split(".")[0])
+            joli = nom if "." not in nom else nom.split(".")[0].capitalize()
+            site = par_site.setdefault(cle, {"nom": joli, "outils": []})
+            if s["outil"] not in site["outils"]:
+                site["outils"].append(s["outil"])
+    return sorted(par_site.values(), key=lambda x: (-len(x["outils"]), x["nom"].lower()))
+
+
 def _desaccords(combo, liste, lectures_par_outil, pannes, lus, sorties):
     """Ce qui ne colle pas entre les outils, dit simplement."""
     phrases = []
@@ -367,7 +402,8 @@ def _desaccords(combo, liste, lectures_par_outil, pannes, lus, sorties):
                            "confirmer à la relecture.")
     if combo.get("cible") in ("pseudo", "email"):
         from . import combos
-        comptes = {s["outil"]: len(combos.profils(s.get("sortie") or ""))
+        comptes = {s["outil"]: len(lectures.presence(s.get("sortie") or "")[0]
+                                   or combos.profils(s.get("sortie") or ""))
                    for s in sorties if s.get("reussi") and s["outil"] in lus
                    and s["outil"].lower() != "theharvester"}
         if len(comptes) > 1 and len(set(comptes.values())) > 1:

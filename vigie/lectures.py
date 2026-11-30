@@ -873,8 +873,12 @@ _USER_SCANNER = re.compile(r"^\[(✔|✘|!|~)\]\s+(.+?)(?:\s+\[(https?://[^\]]+)
 
 
 def presence(sortie):
-    """({site: adresse} où le pseudo est, [sites où il n'est pas], nb sans réponse)."""
-    trouves, absents, muets = {}, [], 0
+    """({site: adresse} où le pseudo est, [sites où il n'est pas], nb sans réponse).
+
+    Une même sortie peut contenir deux passages de user-scanner (Vigie relance une fois
+    les sites qui n'ont pas répondu, lancer_seul._relancer_user_scanner) : la DERNIÈRE
+    réponse claire d'un site l'emporte sur une erreur du premier passage."""
+    trouves, absents, muets = {}, [], set()
     for ligne in _lignes(sortie):
         m = _PROFIL.match(ligne)
         if m:
@@ -887,13 +891,35 @@ def presence(sortie):
         m = _USER_SCANNER.match(ligne)
         if m:
             signe, site, url, etat = m.groups()
+            site = site.strip()
             if etat in ("Found", "Registered"):
-                trouves.setdefault(site.strip(), url or "")
+                trouves.setdefault(site, url or "")
+                muets.discard(site)
             elif etat in ("Not Found", "Not Registered"):
-                absents.append(site.strip())
-            else:
-                muets += 1
-    return trouves, absents, muets
+                absents.append(site)
+                muets.discard(site)
+            elif site not in trouves and site not in absents:
+                muets.add(site)
+    return trouves, absents, len(muets)
+
+
+def user_scanner_muets(sortie):
+    """Les modules user-scanner à relancer : les sites en erreur ou trop lents (pas ceux
+    qui ont répondu). Nom du module = nom du site en minuscules, « . » -> « _ »."""
+    trouves, absents, _ = presence(sortie)
+    vus = {s.lower() for s in list(trouves) + absents}
+    modules = []
+    for ligne in _lignes(sortie):
+        m = _USER_SCANNER.match(ligne)
+        if m and m.group(4) in ("Error", "Skipped"):
+            site = m.group(2).strip()
+            if site.lower() in vus:
+                continue
+            module = "x" if site.lower().startswith("x (") else \
+                site.lower().replace(".", "_")
+            if re.match(r"^[a-z0-9_]+$", module) and module not in modules:
+                modules.append(module)
+    return modules
 
 
 def _profils(sortie, cible):
@@ -926,7 +952,9 @@ def _profils(sortie, cible):
              for n in noms]
     if muets:
         puces.append(f"{_pluriel(muets, 'site')} n'{'ont' if muets > 1 else 'a'} pas "
-                     "répondu (bloqué ou en panne) : on ne sait pas.")
+                     "répondu, même au 2e essai (ils bloquent les robots ou sont en "
+                     "panne) : on ne sait pas. Dans le combo, Sherlock et Maigret "
+                     "vérifient la plupart de ces sites.")
     return (f"Ton pseudo « {cible} » est visible sur {_pluriel(len(noms), 'site')} : {apercu}.",
             l2, puces, ["comptes_pseudo"])
 

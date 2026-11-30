@@ -86,9 +86,10 @@ COMBOS = [
              "faut des clés payantes de ces services, et Vigie ne sait pas encore le lancer."},
     {"id": "pseudos", "titre": "Comptes d'un pseudo", "genre": "personne",
      "cible": "pseudo",
-     "but": "Sur quels sites un pseudo a un compte. Trois outils, car chacun en rate : "
-            "ensemble, ils se recoupent.",
-     "etapes": [("Sherlock", "cible"), ("Maigret", "cible"), ("Social Analyzer", "cible")]},
+     "but": "Sur quels sites un pseudo a un compte. Quatre outils, car chacun en rate : "
+            "ensemble, ils se recoupent, et Vigie en tire une seule réponse sans doublon.",
+     "etapes": [("Sherlock", "cible"), ("Maigret", "cible"), ("user-scanner", "cible"),
+                ("Social Analyzer", "cible")]},
     {"id": "email", "titre": "Une adresse e-mail", "genre": "personne",
      "cible": "email",
      "but": "Sur quels sites l'adresse est inscrite (Holehe), et combien d'adresses "
@@ -239,7 +240,11 @@ def profils(texte):
     """{site : adresse du profil} pour les profils trouvés (une ligne « [+] » ou une URL)."""
     trouves = {}
     for ligne in _SANS_COULEUR.sub("", texte or "").splitlines():
-        if "[-]" in ligne or "not found" in ligne.lower():
+        bas = ligne.lower()
+        # Sherlock « [-] », user-scanner « [✘] / [!] / [~] » : pas de compte, ou pas de
+        # réponse. Seules les lignes « trouvé » donnent un profil.
+        if "[-]" in ligne or "not found" in bas or re.match(r"^\s*\[(✘|!|~)\]", ligne) \
+                or re.search(r":\s*(error|skipped|not registered|available)\b", bas):
             continue
         for url in _URL.findall(ligne):
             url = url.rstrip(".,;:")

@@ -114,6 +114,22 @@ class AutresCombos(unittest.TestCase):
                              [_ok("Sherlock", s1), _ok("Maigret", s2)])
         self.assertTrue(any("chacun vérifie sa propre liste" in d for d in c["desaccords"]))
 
+    def test_pseudo_trois_outils_un_seul_bilan(self):
+        sherlock = ("[+] GitHub: https://github.com/anass\n"
+                    "[+] Reddit: https://www.reddit.com/user/anass\n")
+        maigret = "[+] GitHub: https://github.com/anass\n"
+        scanner = ("  [✔] Github [https://github.com/anass] (anass): Found\n"
+                   "  [✔] Twitch [https://www.twitch.tv/anass] (anass): Found\n"
+                   "  [!] Etsy [https://www.etsy.com/people/anass] (anass): Error (403)\n"
+                   "  [✘] Gitlab [https://gitlab.com/anass] (anass): Not Found\n")
+        c = verdict.conclure(combos.PAR_ID["pseudos"], "anass", [
+            _ok("Sherlock", sherlock), _ok("Maigret", maigret), _ok("user-scanner", scanner)])
+        titre = c["problemes"][0]["titre"]
+        self.assertIn("visible sur 3 sites", titre)          # GitHub une seule fois
+        self.assertNotIn("Etsy", titre)                       # erreur = pas un compte
+        self.assertNotIn("Gitlab", titre)
+        self.assertIn("1 vu par plusieurs outils", titre)
+
     def test_contradiction_entre_outils(self):
         from tests.test_lectures import KatanaNiktoNuclei
         zap_vide = json.dumps({"site": [{"alerts": []}]})
