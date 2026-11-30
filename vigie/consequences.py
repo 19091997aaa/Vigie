@@ -17,7 +17,7 @@ Un seul endroit : ce fichier. Une clé = la même clé que le constat (`Constat.
 """
 import re
 
-from . import failles
+from . import connaissances, failles
 from .modeles import OK
 
 # --- Morceaux réutilisés (textes vérifiés, voir docs/sources-consequences.md) --------
@@ -551,7 +551,8 @@ def cle_effective(constat):
 def pour(constat, autorise=False):
     """Les conséquences d'un constat (dictionnaire), ou {} s'il est correct ou inconnu.
     Ne renvoie que les rubriques remplies, dans l'ordre de RUBRIQUES, plus la fiche de la
-    table des failles F01-F34 (« faille ») quand le constat y correspond. `autorise` = le
+    table des failles F01-F34 (« faille ») quand le constat y correspond, plus « scenarios »
+    et « techniques » de la base de connaissances (connaissances.pour). `autorise` = le
     client a signé l'autorisation (sinon les failles de case C restent cachées)."""
     if constat.get("niveau") == OK:
         return {}
@@ -571,4 +572,11 @@ def pour(constat, autorise=False):
     faille = failles.pour(dict(constat, cle=cle), autorise)
     if faille:
         resultat["faille"] = faille
+    # La base de connaissances (connaissances.py) : le scénario métier que ce constat rend
+    # possible (récit, coûts, premiers réflexes, cas réels forts) et les techniques MITRE
+    # ATT&CK correspondantes. Un seul scénario par constat, pour rester lisible : la
+    # section « Ce qu'un escroc pourrait faire » les réunit tous. Elle reconnaît aussi les
+    # constats sans clé fixe (ports Nmap, failles Nuclei, alertes ZAP du bilan) par un
+    # motif de leur titre.
+    resultat.update(connaissances.pour(dict(constat, cle=cle), maximum=1))
     return resultat

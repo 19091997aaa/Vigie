@@ -1,0 +1,916 @@
+{
+ "meta": {
+  "source": "MITRE ATT&CK, Enterprise",
+  "version": "20.1",
+  "date_donnees": "2026-11-05",
+  "mis_a_jour_le": "2026-11-30",
+  "url": "https://attack.mitre.org",
+  "attribution": "© The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation.",
+  "licence_fr": "MITRE ATT&CK® est une marque déposée de The MITRE Corporation. Extraits traduits et résumés en français par Vigie ; la base complète et les textes originaux sont sur https://attack.mitre.org.",
+  "splunk": "Jeux de traces : splunk/attack_data (licence Apache 2.0), https://github.com/splunk/attack_data"
+ },
+ "tactiques": {
+  "reconnaissance": "Repérage",
+  "resource-development": "Préparation",
+  "initial-access": "Entrée",
+  "execution": "Exécution",
+  "persistence": "Maintien",
+  "privilege-escalation": "Prise de droits",
+  "stealth": "Discrétion",
+  "defense-impairment": "Neutraliser les défenses",
+  "credential-access": "Vol d'identifiants",
+  "discovery": "Découverte",
+  "lateral-movement": "Déplacement",
+  "collection": "Collecte",
+  "command-and-control": "Commande à distance",
+  "exfiltration": "Sortie de données",
+  "impact": "Dégâts"
+ },
+ "techniques": {
+  "T1589.002": {
+   "nom_fr": "Collecter les adresses e-mail",
+   "resume_fr": "L'attaquant rassemble les adresses mail de l'entreprise (site, documents, annuaires) pour savoir à qui envoyer ses pièges.",
+   "exemples": [
+    {
+     "ref": "relationship--c2b48ab4-6a4f-4252-a40c-7f870276b5a7",
+     "texte_fr": "LAPSUS$ a rassemblé les adresses mail des salariés, y compris personnelles, pour les piéger et entrer chez leurs employeurs.",
+     "qui": "LAPSUS$",
+     "fiche_qui": "https://attack.mitre.org/groups/G1004",
+     "texte_officiel": "LAPSUS$ has gathered employee email addresses, including personal accounts, for social engineering and initial access efforts.",
+     "source": "https://www.microsoft.com/security/blog/2022/03/22/dev-0537-criminal-actor-targeting-organizations-for-data-exfiltration-and-destruction/"
+    }
+   ],
+   "nom_officiel": "Gather Victim Identity Information: Email Addresses",
+   "tactiques": [
+    "reconnaissance"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1589/002",
+   "splunk": {
+    "jeux": 2,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1589.002"
+   }
+  },
+  "T1589.003": {
+   "nom_fr": "Collecter les noms des salariés",
+   "resume_fr": "L'attaquant relève les noms des personnes de l'entreprise pour écrire des mails crédibles ou deviner des identifiants.",
+   "exemples": [
+    {
+     "ref": "relationship--53608455-3b90-45b1-9006-da343efa52d4",
+     "texte_fr": "Silent Librarian a dressé des listes de noms de personnes travaillant dans les organisations visées.",
+     "qui": "Silent Librarian",
+     "fiche_qui": "https://attack.mitre.org/groups/G0122",
+     "texte_officiel": "Silent Librarian has collected lists of names for individuals from targeted organizations.",
+     "source": "https://www.justice.gov/usao-sdny/press-release/file/1045781/download"
+    }
+   ],
+   "nom_officiel": "Gather Victim Identity Information: Employee Names",
+   "tactiques": [
+    "reconnaissance"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1589/003"
+  },
+  "T1591.004": {
+   "nom_fr": "Repérer qui fait quoi",
+   "resume_fr": "L'attaquant cherche qui décide, qui paie et qui gère l'informatique, pour viser la bonne personne avec le bon prétexte.",
+   "exemples": [
+    {
+     "ref": "relationship--ecce47d4-c937-4feb-8ebf-4e2eb496725d",
+     "texte_fr": "HEXANE a repéré les dirigeants, les ressources humaines et le service informatique de ses victimes pour mieux les cibler ensuite.",
+     "qui": "HEXANE",
+     "fiche_qui": "https://attack.mitre.org/groups/G1001",
+     "texte_officiel": "HEXANE has identified executives, HR, and IT staff at victim organizations for further targeting.",
+     "source": "https://www.clearskysec.com/siamesekitten/"
+    }
+   ],
+   "nom_officiel": "Gather Victim Org Information: Identify Roles",
+   "tactiques": [
+    "reconnaissance"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1591/004"
+  },
+  "T1593.001": {
+   "nom_fr": "Fouiller les réseaux sociaux",
+   "resume_fr": "L'attaquant lit les réseaux sociaux de l'entreprise et du dirigeant pour préparer une arnaque sur mesure.",
+   "exemples": [
+    {
+     "ref": "relationship--c854c48c-f9b0-4e41-904d-df7fe6700e7f",
+     "texte_fr": "EXOTIC LILY a copié des informations publiées sur les réseaux sociaux pour se faire passer pour des personnes réelles.",
+     "qui": "EXOTIC LILY",
+     "fiche_qui": "https://attack.mitre.org/groups/G1011",
+     "texte_officiel": "EXOTIC LILY has copied data from social media sites to impersonate targeted individuals.",
+     "source": "https://blog.google/threat-analysis-group/exposing-initial-access-broker-ties-conti/"
+    }
+   ],
+   "nom_officiel": "Search Open Websites/Domains: Social Media",
+   "tactiques": [
+    "reconnaissance"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1593/001"
+  },
+  "T1593.002": {
+   "nom_fr": "Chercher dans les moteurs de recherche",
+   "resume_fr": "L'attaquant utilise Google et les autres moteurs pour trouver des documents, des pages oubliées ou des informations sur ses cibles.",
+   "exemples": [],
+   "nom_officiel": "Search Open Websites/Domains: Search Engines",
+   "tactiques": [
+    "reconnaissance"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1593/002"
+  },
+  "T1594": {
+   "nom_fr": "Fouiller le site de la victime",
+   "resume_fr": "L'attaquant lit le site de l'entreprise (pages, documents, formulaires) pour connaître ses activités, ses contacts et ses outils.",
+   "exemples": [
+    {
+     "ref": "relationship--93450717-845e-4cd8-b1ac-3a842251a331",
+     "texte_fr": "EXOTIC LILY a utilisé les formulaires de contact des sites de ses victimes pour leur faire parvenir des mails piégés.",
+     "qui": "EXOTIC LILY",
+     "fiche_qui": "https://attack.mitre.org/groups/G1011",
+     "texte_officiel": "EXOTIC LILY has used contact forms on victim websites to generate phishing e-mails.",
+     "source": "https://blog.google/threat-analysis-group/exposing-initial-access-broker-ties-conti/"
+    }
+   ],
+   "nom_officiel": "Search Victim-Owned Websites",
+   "tactiques": [
+    "reconnaissance"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1594"
+  },
+  "T1596.001": {
+   "nom_fr": "Lire les données DNS publiques",
+   "resume_fr": "L'attaquant consulte les annuaires publics du DNS pour lister les sous-domaines et services d'une entreprise.",
+   "exemples": [],
+   "nom_officiel": "Search Open Technical Databases: DNS/Passive DNS",
+   "tactiques": [
+    "reconnaissance"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1596/001"
+  },
+  "T1596.003": {
+   "nom_fr": "Lire les certificats publics",
+   "resume_fr": "Chaque certificat de site est inscrit dans un registre public : l'attaquant y retrouve les sous-domaines, même oubliés.",
+   "exemples": [],
+   "nom_officiel": "Search Open Technical Databases: Digital Certificates",
+   "tactiques": [
+    "reconnaissance"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1596/003"
+  },
+  "T1596.005": {
+   "nom_fr": "Chercher dans les moteurs qui recensent Internet",
+   "resume_fr": "Des moteurs (Shodan, Censys…) listent les machines visibles sur Internet : l'attaquant y trouve en quelques secondes les accès ouverts d'une entreprise.",
+   "exemples": [
+    {
+     "ref": "relationship--e356237a-e0dc-4712-92ae-a99d6744871a",
+     "texte_fr": "Volt Typhoon a utilisé FOFA, Shodan et Censys, des moteurs qui recensent les machines visibles sur Internet, pour trouver les équipements exposés de ses victimes.",
+     "qui": "Volt Typhoon",
+     "fiche_qui": "https://attack.mitre.org/groups/G1017",
+     "texte_officiel": "Volt Typhoon has used FOFA, Shodan, and Censys to search for exposed victim infrastructure.",
+     "source": "https://www.cisa.gov/sites/default/files/2024-03/aa24-038a_csa_prc_state_sponsored_actors_compromise_us_critical_infrastructure_3.pdf"
+    }
+   ],
+   "nom_officiel": "Search Open Technical Databases: Scan Databases",
+   "tactiques": [
+    "reconnaissance"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1596/005"
+  },
+  "T1590.002": {
+   "nom_fr": "Relever la configuration DNS",
+   "resume_fr": "L'attaquant lit les réglages DNS de l'entreprise (messagerie, serveurs, protections) pour repérer les points faibles.",
+   "exemples": [],
+   "nom_officiel": "Gather Victim Network Information: DNS",
+   "tactiques": [
+    "reconnaissance"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1590/002",
+   "splunk": {
+    "jeux": 1,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1590.002"
+   }
+  },
+  "T1592.002": {
+   "nom_fr": "Repérer les logiciels utilisés",
+   "resume_fr": "L'attaquant relève les logiciels et leurs versions (site, serveur) pour savoir quelles failles connues essayer.",
+   "exemples": [
+    {
+     "ref": "relationship--9fc2e926-e5a9-4c56-8d7c-cdef9dd7f7ab",
+     "texte_fr": "Andariel a placé un script sur des sites piratés pour relever le navigateur, la langue et les versions de logiciels de leurs visiteurs.",
+     "qui": "Andariel",
+     "fiche_qui": "https://attack.mitre.org/groups/G0138",
+     "texte_officiel": "Andariel has inserted a malicious script within compromised websites to collect potential victim information such as browser type, system language, Flash Player version, and other data.",
+     "source": "https://www.trendmicro.com/en_us/research/18/g/new-andariel-reconnaissance-tactics-hint-at-next-targets.html"
+    }
+   ],
+   "nom_officiel": "Gather Victim Host Information: Software",
+   "tactiques": [
+    "reconnaissance"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1592/002"
+  },
+  "T1595.002": {
+   "nom_fr": "Balayer Internet à la recherche de failles",
+   "resume_fr": "Des robots testent en permanence des milliers de sites et de serveurs pour trouver ceux qui ont une faille connue.",
+   "exemples": [
+    {
+     "ref": "relationship--54b73912-002f-43ca-b8a2-7439aff45aab",
+     "texte_fr": "APT28 a mené des balayages à grande échelle pour trouver des serveurs vulnérables.",
+     "qui": "APT28",
+     "fiche_qui": "https://attack.mitre.org/groups/G0007",
+     "texte_officiel": "APT28 has performed large-scale scans in an attempt to find vulnerable servers.",
+     "source": "https://documents.trendmicro.com/assets/white_papers/wp-pawn-storm-in-2019.pdf"
+    }
+   ],
+   "nom_officiel": "Active Scanning: Vulnerability Scanning",
+   "tactiques": [
+    "reconnaissance"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1595/002"
+  },
+  "T1583.001": {
+   "nom_fr": "Acheter un nom de domaine qui imite",
+   "resume_fr": "L'attaquant achète un nom de domaine qui ressemble à celui de sa cible (une lettre changée, un tiret en plus) pour tromper.",
+   "exemples": [
+    {
+     "ref": "relationship--0dcab59a-f989-4109-a667-d6b98898274b",
+     "texte_fr": "TA505 a enregistré des noms de domaine imitant des services connus, comme Dropbox, pour diffuser des logiciels malveillants.",
+     "qui": "TA505",
+     "fiche_qui": "https://attack.mitre.org/groups/G0092",
+     "texte_officiel": "TA505 has registered domains to impersonate services such as Dropbox to distribute malware.",
+     "source": "https://www.fsec.or.kr/user/bbs/fsec/163/344/bbsDataView/1382.do?page=1&column=&search=&searchSDate=&searchEDate=&bbsDataCategory="
+    }
+   ],
+   "nom_officiel": "Acquire Infrastructure: Domains",
+   "tactiques": [
+    "resource-development"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1583/001"
+  },
+  "T1585.001": {
+   "nom_fr": "Créer de faux comptes sur les réseaux sociaux",
+   "resume_fr": "L'attaquant crée des profils qui imitent une entreprise ou une personne pour gagner la confiance de ses cibles.",
+   "exemples": [],
+   "nom_officiel": "Establish Accounts: Social Media Accounts",
+   "tactiques": [
+    "resource-development"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1585/001"
+  },
+  "T1585.002": {
+   "nom_fr": "Créer des adresses e-mail pour l'arnaque",
+   "resume_fr": "L'attaquant crée des adresses mail (gratuites ou sur un domaine sosie) pour se faire passer pour quelqu'un d'autre.",
+   "exemples": [
+    {
+     "ref": "relationship--bc156b29-534a-4156-b188-8f4a426a0e6c",
+     "texte_fr": "Indrik Spider a créé des adresses mail pour échanger avec ses victimes de rançongiciel, y compris pour le paiement et le déchiffrement.",
+     "qui": "Indrik Spider",
+     "fiche_qui": "https://attack.mitre.org/groups/G0119",
+     "texte_officiel": "Indrik Spider has created email accounts to communicate with their ransomware victims, to include providing payment and decryption details.",
+     "source": "https://www.crowdstrike.com/blog/big-game-hunting-the-evolution-of-indrik-spider-from-dridex-wire-fraud-to-bitpaymer-targeted-ransomware/"
+    }
+   ],
+   "nom_officiel": "Establish Accounts: Email Accounts",
+   "tactiques": [
+    "resource-development"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1585/002"
+  },
+  "T1586.002": {
+   "nom_fr": "Utiliser une boîte mail piratée",
+   "resume_fr": "L'attaquant envoie ses pièges depuis une vraie boîte mail piratée : le mail vient d'une adresse connue et passe tous les contrôles.",
+   "exemples": [
+    {
+     "ref": "relationship--d8eae2c0-acc2-4bc5-9eb2-ea7550ff6989",
+     "texte_fr": "TA577 a envoyé des mails piégés depuis des boîtes mail piratées, en répondant dans de vraies conversations en cours.",
+     "qui": "TA577",
+     "fiche_qui": "https://attack.mitre.org/groups/G1037",
+     "texte_officiel": "TA577 has sent thread hijacked messages from compromised emails.",
+     "source": "https://www.proofpoint.com/us/blog/threat-insight/latrodectus-spider-bytes-ice"
+    }
+   ],
+   "nom_officiel": "Compromise Accounts: Email Accounts",
+   "tactiques": [
+    "resource-development"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1586/002"
+  },
+  "T1584.001": {
+   "nom_fr": "Prendre le contrôle d'un nom de domaine",
+   "resume_fr": "L'attaquant s'empare d'un domaine ou d'un sous-domaine légitime (oublié, mal configuré) pour y héberger ses pièges.",
+   "exemples": [
+    {
+     "ref": "relationship--63bce642-8e12-44c1-a805-e7390aef23e7",
+     "texte_fr": "Mustard Tempest exploite un réseau mondial de sites piratés qui renvoient leurs visiteurs vers une fausse page de mise à jour du navigateur.",
+     "qui": "Mustard Tempest",
+     "fiche_qui": "https://attack.mitre.org/groups/G1020",
+     "texte_officiel": "Mustard Tempest operates a global network of compromised websites that redirect into a traffic distribution system (TDS) to select victims for a fake browser update page.",
+     "source": "https://www.proofpoint.com/us/blog/threat-insight/part-1-socgholish-very-real-threat-very-fake-update"
+    }
+   ],
+   "nom_officiel": "Compromise Infrastructure: Domains",
+   "tactiques": [
+    "resource-development"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1584/001"
+  },
+  "T1566.001": {
+   "nom_fr": "Mail piégé avec pièce jointe",
+   "resume_fr": "Un mail ciblé contient une pièce jointe piégée (facture, devis, document) : l'ouvrir installe un logiciel malveillant.",
+   "exemples": [
+    {
+     "ref": "relationship--0e1bf920-fd5a-4859-bf55-62e5f9817289",
+     "texte_fr": "Le groupe criminel FIN6 a visé ses victimes avec des mails contenant des pièces jointes piégées.",
+     "qui": "FIN6",
+     "fiche_qui": "https://attack.mitre.org/groups/G0037",
+     "texte_officiel": "FIN6 has targeted victims with e-mails containing malicious attachments.",
+     "source": "https://usa.visa.com/dam/VCOM/global/support-legal/documents/fin6-cybercrime-group-expands-threat-To-ecommerce-merchants.pdf"
+    }
+   ],
+   "splunk_exemple": {
+    "dossier": "macro",
+    "texte_fr": "traces d'un poste Windows sur lequel un document Office piégé a été ouvert"
+   },
+   "nom_officiel": "Phishing: Spearphishing Attachment",
+   "tactiques": [
+    "initial-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1566/001",
+   "splunk": {
+    "jeux": 12,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1566.001"
+   }
+  },
+  "T1566.002": {
+   "nom_fr": "Mail piégé avec lien",
+   "resume_fr": "Un mail ciblé contient un lien vers une fausse page ou un fichier piégé.",
+   "exemples": [
+    {
+     "ref": "relationship--34319090-f87a-431b-a6c1-38d8494495b6",
+     "texte_fr": "FIN7 a mené de vastes campagnes de mails piégés avec des liens, dont un lien vers un faux domaine imitant un outil connu (« ip-sccanner »).",
+     "qui": "FIN7",
+     "fiche_qui": "https://attack.mitre.org/groups/G0046",
+     "texte_officiel": "FIN7 has conducted broad phishing campaigns using malicious links. Additionally, FIN7 has sent spearphishing emails containing a typosquatted link to “ip-sccanner[.]com.”",
+     "source": "https://blogs.blackberry.com/en/2024/04/fin7-targets-the-united-states-automotive-industry"
+    }
+   ],
+   "splunk_exemple": {
+    "dossier": "atomic_red_team",
+    "texte_fr": "trafic d'un faux site de connexion (Evilginx2) qui se place entre la victime et le vrai site"
+   },
+   "nom_officiel": "Phishing: Spearphishing Link",
+   "tactiques": [
+    "initial-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1566/002",
+   "splunk": {
+    "jeux": 2,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1566.002"
+   }
+  },
+  "T1566.004": {
+   "nom_fr": "Appel téléphonique piégé",
+   "resume_fr": "L'attaquant appelle en se faisant passer pour le support informatique, la banque ou un fournisseur, pour faire installer un outil ou obtenir un code.",
+   "exemples": [
+    {
+     "ref": "relationship--7e7ac48f-8e12-4e44-8187-4cf4a3b515d2",
+     "texte_fr": "Storm-1811 a appelé ses victimes en se faisant passer pour le support informatique, pour leur faire télécharger et lancer des outils lui donnant l'accès.",
+     "qui": "Storm-1811",
+     "fiche_qui": "https://attack.mitre.org/groups/G1046",
+     "texte_officiel": "Storm-1811 has initiated voice calls with victims posing as IT support to prompt users to download and execute scripts and other tools for initial access.",
+     "source": "https://www.microsoft.com/en-us/security/blog/2024/05/15/threat-actors-misusing-quick-assist-in-social-engineering-attacks-leading-to-ransomware/"
+    }
+   ],
+   "nom_officiel": "Phishing: Spearphishing Voice",
+   "tactiques": [
+    "initial-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1566/004"
+  },
+  "T1598.003": {
+   "nom_fr": "Fausse page de connexion",
+   "resume_fr": "Un lien mène à une copie de page de connexion (messagerie, banque) : ce qui y est tapé part chez l'attaquant.",
+   "exemples": [
+    {
+     "ref": "relationship--167c9690-53fa-4f54-a86c-971b70b62c82",
+     "texte_fr": "Scattered Spider a utilisé des domaines imitant les pages de connexion d'entreprises pour piéger les salariés et récupérer leurs identifiants.",
+     "qui": "Scattered Spider",
+     "fiche_qui": "https://attack.mitre.org/groups/G1015",
+     "texte_officiel": "Scattered Spider has used domains mirroring corporate login portals to socially engineer victims into providing credentials.",
+     "source": "https://blog.checkpoint.com/research/exposing-scattered-spider-new-indicators-highlight-growing-threat-to-enterprises-and-aviation/"
+    }
+   ],
+   "nom_officiel": "Phishing for Information: Spearphishing Link",
+   "tactiques": [
+    "reconnaissance"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1598/003"
+  },
+  "T1684.001": {
+   "nom_fr": "Se faire passer pour quelqu'un",
+   "resume_fr": "L'attaquant se fait passer pour le dirigeant, un fournisseur, un client ou le support informatique pour obtenir un virement, un code ou un accès.",
+   "exemples": [
+    {
+     "ref": "relationship--ca441f47-97e7-4cc3-91af-a75d3aa45f72",
+     "texte_fr": "LAPSUS$ a appelé le support informatique de ses victimes en se faisant passer pour de vrais salariés, avec des informations collectées avant, pour obtenir l'accès à des comptes importants.",
+     "qui": "LAPSUS$",
+     "fiche_qui": "https://attack.mitre.org/groups/G1004",
+     "texte_officiel": "LAPSUS$ has called victims' help desk and impersonated legitimate users with previously gathered information in order to gain access to privileged accounts.",
+     "source": "https://www.microsoft.com/security/blog/2022/03/22/dev-0537-criminal-actor-targeting-organizations-for-data-exfiltration-and-destruction/"
+    }
+   ],
+   "nom_officiel": "Social Engineering: Impersonation",
+   "tactiques": [
+    "stealth"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1684/001"
+  },
+  "T1190": {
+   "nom_fr": "Exploiter une faille d'un site ou d'un serveur",
+   "resume_fr": "L'attaquant utilise une faille connue d'un logiciel visible sur Internet (site, extension, serveur de messagerie) pour entrer.",
+   "exemples": [
+    {
+     "ref": "relationship--198a9aa2-5d98-46c2-b43b-0191786049e7",
+     "texte_fr": "FIN7 est entré chez des organisations en exploitant une faille connue de Microsoft Exchange (CVE-2021-31207).",
+     "qui": "FIN7",
+     "fiche_qui": "https://attack.mitre.org/groups/G0046",
+     "texte_officiel": "FIN7 has compromised targeted organizations through exploitation of CVE-2021-31207 in Exchange.",
+     "source": "https://www.microsoft.com/en-us/security/blog/2022/05/09/ransomware-as-a-service-understanding-the-cybercrime-gig-economy-and-how-to-protect-yourself/"
+    }
+   ],
+   "splunk_exemple": {
+    "dossier": "wordpress",
+    "texte_fr": "journal d'un serveur web attaqué par une faille d'une extension WordPress (Bricks Builder, CVE-2024-25600)"
+   },
+   "nom_officiel": "Exploit Public-Facing Application",
+   "tactiques": [
+    "initial-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1190",
+   "splunk": {
+    "jeux": 35,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1190"
+   }
+  },
+  "T1189": {
+   "nom_fr": "Piéger les visiteurs d'un site",
+   "resume_fr": "Un site piraté (ou piégé) infecte ou trompe ses propres visiteurs, souvent avec une fausse mise à jour.",
+   "exemples": [
+    {
+     "ref": "relationship--9a255458-7c76-4705-98f1-e2602ebc7795",
+     "texte_fr": "Mustard Tempest a infecté des visiteurs de sites, souvent avec de fausses mises à jour du navigateur comme appât.",
+     "qui": "Mustard Tempest",
+     "fiche_qui": "https://attack.mitre.org/groups/G1020",
+     "texte_officiel": "Mustard Tempest has used drive-by downloads for initial infection, often using fake browser updates as a lure.",
+     "source": "https://www.proofpoint.com/us/blog/threat-insight/part-1-socgholish-very-real-threat-very-fake-update"
+    }
+   ],
+   "nom_officiel": "Drive-by Compromise",
+   "tactiques": [
+    "initial-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1189",
+   "splunk": {
+    "jeux": 3,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1189"
+   }
+  },
+  "T1133": {
+   "nom_fr": "Entrer par un accès à distance",
+   "resume_fr": "L'attaquant entre par un accès prévu pour le télétravail (VPN, bureau à distance) avec un mot de passe volé ou deviné.",
+   "exemples": [
+    {
+     "ref": "relationship--79b0a6bc-4061-468c-ac1b-eef3dc3fb419",
+     "texte_fr": "Wizard Spider est entré dans des réseaux d'entreprise avec des identifiants volés de leur VPN.",
+     "qui": "Wizard Spider",
+     "fiche_qui": "https://attack.mitre.org/groups/G0102",
+     "texte_officiel": "Wizard Spider has accessed victim networks by using stolen credentials to access the corporate VPN infrastructure.",
+     "source": "https://www.fireeye.com/blog/threat-research/2020/10/kegtap-and-singlemalt-with-a-ransomware-chaser.html"
+    }
+   ],
+   "splunk_exemple": {
+    "dossier": "rdp",
+    "texte_fr": "traces Windows d'une connexion par bureau à distance"
+   },
+   "nom_officiel": "External Remote Services",
+   "tactiques": [
+    "persistence",
+    "initial-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1133",
+   "splunk": {
+    "jeux": 2,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1133"
+   }
+  },
+  "T1199": {
+   "nom_fr": "Passer par un prestataire",
+   "resume_fr": "L'attaquant pirate un prestataire (informatique, logiciel, comptable) pour atteindre ses clients.",
+   "exemples": [
+    {
+     "ref": "relationship--1567be6a-0231-4605-b92b-ae1bc5e1bb4e",
+     "texte_fr": "GOLD SOUTHFIELD a piraté des infogérants (prestataires informatiques) pour installer des logiciels malveillants chez leurs clients.",
+     "qui": "GOLD SOUTHFIELD",
+     "fiche_qui": "https://attack.mitre.org/groups/G0115",
+     "texte_officiel": "GOLD SOUTHFIELD has breached Managed Service Providers (MSP's) to deliver malware to MSP customers.",
+     "source": "https://www.secureworks.com/research/revil-sodinokibi-ransomware"
+    }
+   ],
+   "nom_officiel": "Trusted Relationship",
+   "tactiques": [
+    "initial-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1199",
+   "splunk": {
+    "jeux": 1,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1199"
+   }
+  },
+  "T1078": {
+   "nom_fr": "Se connecter avec un vrai compte",
+   "resume_fr": "Avec un identifiant volé, l'attaquant se connecte comme un salarié normal : rien ne paraît anormal.",
+   "exemples": [
+    {
+     "ref": "relationship--18723832-1945-437e-a750-08b2557e88f8",
+     "texte_fr": "Scattered Spider a utilisé des identifiants volés pour entrer chez ses victimes.",
+     "qui": "Scattered Spider",
+     "fiche_qui": "https://attack.mitre.org/groups/G1015",
+     "texte_officiel": "Scattered Spider has used compromised credentials for initial access.",
+     "source": "https://cloud.google.com/blog/topics/threat-intelligence/defending-vsphere-from-unc3944"
+    }
+   ],
+   "nom_officiel": "Valid Accounts",
+   "tactiques": [
+    "stealth",
+    "persistence",
+    "privilege-escalation",
+    "initial-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1078",
+   "splunk": {
+    "jeux": 26,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1078"
+   }
+  },
+  "T1078.004": {
+   "nom_fr": "Se connecter à un compte en ligne",
+   "resume_fr": "Avec un mot de passe volé, l'attaquant entre dans les services en ligne (messagerie Microsoft 365, Google, stockage) depuis n'importe où.",
+   "exemples": [
+    {
+     "ref": "relationship--ec5caf8f-0fb8-4c3b-bd31-08804ff2214e",
+     "texte_fr": "LAPSUS$ a utilisé des identifiants volés pour accéder aux services en ligne (cloud) d'une organisation.",
+     "qui": "LAPSUS$",
+     "fiche_qui": "https://attack.mitre.org/groups/G1004",
+     "texte_officiel": "LAPSUS$ has used compromised credentials to access cloud assets within a target organization.",
+     "source": "https://www.microsoft.com/security/blog/2022/03/22/dev-0537-criminal-actor-targeting-organizations-for-data-exfiltration-and-destruction/"
+    }
+   ],
+   "splunk_exemple": {
+    "dossier": "okta_single_factor_auth",
+    "texte_fr": "connexion à un compte en ligne protégé par un mot de passe seul (sans double authentification)"
+   },
+   "nom_officiel": "Valid Accounts: Cloud Accounts",
+   "tactiques": [
+    "stealth",
+    "persistence",
+    "privilege-escalation",
+    "initial-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1078/004",
+   "splunk": {
+    "jeux": 10,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1078.004"
+   }
+  },
+  "T1110.001": {
+   "nom_fr": "Deviner un mot de passe",
+   "resume_fr": "Des robots essaient des mots de passe courants sur un compte jusqu'à trouver le bon.",
+   "exemples": [
+    {
+     "ref": "relationship--0c76bb94-1a6e-4ec6-9faa-2b444d80002c",
+     "texte_fr": "Le logiciel malveillant Emotet utilise une liste de mots de passe courants pour deviner ceux des comptes.",
+     "qui": "Emotet",
+     "fiche_qui": "https://attack.mitre.org/software/S0367",
+     "texte_officiel": "Emotet has been observed using a hard coded list of passwords to brute force user accounts.",
+     "source": "https://www.binarydefense.com/resources/blog/emotet-evolves-with-new-wi-fi-spreader/"
+    }
+   ],
+   "splunk_exemple": {
+    "dossier": "rdp_brute_sysmon",
+    "texte_fr": "traces Windows d'une attaque qui essaie des mots de passe sur le bureau à distance"
+   },
+   "nom_officiel": "Brute Force: Password Guessing",
+   "tactiques": [
+    "credential-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1110/001",
+   "splunk": {
+    "jeux": 6,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1110.001"
+   }
+  },
+  "T1110.003": {
+   "nom_fr": "Essayer un mot de passe courant sur tous les comptes",
+   "resume_fr": "L'attaquant essaie quelques mots de passe très courants sur beaucoup de comptes à la fois, pour passer sous les alarmes.",
+   "exemples": [
+    {
+     "ref": "relationship--67e281a2-0bbc-4a6e-a9a7-3f22649f9d14",
+     "texte_fr": "Ember Bear a essayé des mots de passe courants sur de nombreux comptes de messagerie web Outlook (OWA) pour trouver des identifiants valides.",
+     "qui": "Ember Bear",
+     "fiche_qui": "https://attack.mitre.org/groups/G1003",
+     "texte_officiel": "Ember Bear has conducted password spraying against Outlook Web Access (OWA) infrastructure to identify valid user names and passwords.",
+     "source": "https://www.cisa.gov/sites/default/files/2024-09/aa24-249a-russian-military-cyber-actors-target-us-and-global-critical-infrastructure.pdf"
+    }
+   ],
+   "splunk_exemple": {
+    "dossier": "o365_distributed_spray",
+    "texte_fr": "journal Microsoft 365 d'une attaque qui essaie un même mot de passe sur trente comptes, depuis plusieurs adresses"
+   },
+   "nom_officiel": "Brute Force: Password Spraying",
+   "tactiques": [
+    "credential-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1110/003",
+   "splunk": {
+    "jeux": 27,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1110.003"
+   }
+  },
+  "T1557": {
+   "nom_fr": "Se placer au milieu de la connexion",
+   "resume_fr": "L'attaquant se glisse entre la victime et le site (Wi-Fi public, DNS détourné, faux site relais) pour lire ou modifier ce qui passe.",
+   "exemples": [
+    {
+     "ref": "relationship--f5f42525-f682-400c-ac85-477a7063c4d9",
+     "texte_fr": "Sea Turtle a modifié des enregistrements DNS chez des prestataires pour détourner le trafic vers ses serveurs et capturer des identifiants au passage.",
+     "qui": "Sea Turtle",
+     "fiche_qui": "https://attack.mitre.org/groups/G1041",
+     "texte_officiel": "Sea Turtle modified DNS records at service providers to redirect traffic from legitimate resources to Sea Turtle-controlled servers to enable adversary-in-the-middle attacks for credential capture.",
+     "source": "https://blog.talosintelligence.com/seaturtle/"
+    }
+   ],
+   "nom_officiel": "Adversary-in-the-Middle",
+   "tactiques": [
+    "credential-access",
+    "collection"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1557"
+  },
+  "T1539": {
+   "nom_fr": "Voler la session ouverte",
+   "resume_fr": "L'attaquant vole la « preuve de connexion » (cookie) d'un compte déjà ouvert : plus besoin du mot de passe ni du code.",
+   "exemples": [
+    {
+     "ref": "relationship--55409bd6-f45c-479c-9557-d8efff292789",
+     "texte_fr": "Star Blizzard a utilisé EvilGinx pour voler les cookies de session de victimes attirées sur de faux sites de connexion.",
+     "qui": "Star Blizzard",
+     "fiche_qui": "https://attack.mitre.org/groups/G1033",
+     "texte_officiel": "Star Blizzard has used EvilGinx to steal the session cookies of victims directed to phishing domains.",
+     "source": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-341a"
+    }
+   ],
+   "nom_officiel": "Steal Web Session Cookie",
+   "tactiques": [
+    "credential-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1539",
+   "splunk": {
+    "jeux": 1,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1539"
+   }
+  },
+  "T1621": {
+   "nom_fr": "Harceler de demandes de validation",
+   "resume_fr": "L'attaquant, qui a déjà le mot de passe, envoie des dizaines de demandes de validation sur le téléphone de la victime, en espérant un « oui » par lassitude.",
+   "exemples": [
+    {
+     "ref": "relationship--a72a96fc-c76e-4c55-9ea6-4315246c15db",
+     "texte_fr": "LAPSUS$ a inondé des utilisateurs de demandes de validation, en espérant que l'un d'eux finisse par accepter.",
+     "qui": "LAPSUS$",
+     "fiche_qui": "https://attack.mitre.org/groups/G1004",
+     "texte_officiel": "LAPSUS$ has spammed target users with MFA prompts in the hope that the legitimate user will grant necessary approval.",
+     "source": "https://www.microsoft.com/security/blog/2022/03/22/dev-0537-criminal-actor-targeting-organizations-for-data-exfiltration-and-destruction/"
+    }
+   ],
+   "nom_officiel": "Multi-Factor Authentication Request Generation",
+   "tactiques": [
+    "credential-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1621",
+   "splunk": {
+    "jeux": 13,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1621"
+   }
+  },
+  "T1204.002": {
+   "nom_fr": "Faire ouvrir un fichier piégé",
+   "resume_fr": "L'attaque ne marche que si quelqu'un ouvre le fichier ou active son contenu : tout repose sur le clic.",
+   "exemples": [
+    {
+     "ref": "relationship--354551e4-c6aa-495a-aba5-b7437c485d34",
+     "texte_fr": "TA551 a demandé aux victimes d'activer les macros de pièces jointes piégées pour installer un logiciel malveillant.",
+     "qui": "TA551",
+     "fiche_qui": "https://attack.mitre.org/groups/G0127",
+     "texte_officiel": "TA551 has prompted users to enable macros within spearphishing attachments to install malware.",
+     "source": "https://unit42.paloaltonetworks.com/ta551-shathak-icedid/"
+    }
+   ],
+   "nom_officiel": "User Execution: Malicious File",
+   "tactiques": [
+    "execution"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1204/002",
+   "splunk": {
+    "jeux": 7,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1204.002"
+   }
+  },
+  "T1534": {
+   "nom_fr": "Piéger les collègues depuis l'intérieur",
+   "resume_fr": "Depuis une boîte mail piratée, l'attaquant écrit aux collègues, qui font confiance à l'expéditeur.",
+   "exemples": [
+    {
+     "ref": "relationship--1d4ecf70-a573-4a8d-889d-c0f296399977",
+     "texte_fr": "MuddyWater a utilisé des boîtes mail déjà piratées dans l'organisation visée pour envoyer des mails piégés à d'autres personnes de la même organisation.",
+     "qui": "MuddyWater",
+     "fiche_qui": "https://attack.mitre.org/groups/G0069",
+     "texte_officiel": "MuddyWater has used compromised mailboxes within target organizations to send spearphishing emails.",
+     "source": "https://falconfeeds.io/blogs/the-digital-redoubt-irans-national-information-network-cyber-conflict"
+    }
+   ],
+   "nom_officiel": "Internal Spearphishing",
+   "tactiques": [
+    "lateral-movement"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1534"
+  },
+  "T1021.001": {
+   "nom_fr": "Circuler avec le bureau à distance",
+   "resume_fr": "Une fois entré, l'attaquant passe d'un poste à l'autre avec le bureau à distance de Windows.",
+   "exemples": [
+    {
+     "ref": "relationship--43fabcba-66b6-45dc-b905-926f0a0a2bba",
+     "texte_fr": "Wizard Spider a utilisé le bureau à distance (RDP) pour circuler dans le réseau et lancer son rançongiciel à la main.",
+     "qui": "Wizard Spider",
+     "fiche_qui": "https://attack.mitre.org/groups/G0102",
+     "texte_officiel": "Wizard Spider has used RDP for lateral movement and to deploy ransomware interactively.",
+     "source": "https://us-cert.cisa.gov/ncas/alerts/aa20-302a"
+    }
+   ],
+   "nom_officiel": "Remote Services: Remote Desktop Protocol",
+   "tactiques": [
+    "lateral-movement"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1021/001",
+   "splunk": {
+    "jeux": 11,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1021.001"
+   }
+  },
+  "T1114.003": {
+   "nom_fr": "Détourner les mails avec une règle de transfert",
+   "resume_fr": "Dans une boîte piratée, l'attaquant pose une règle qui lui copie ou cache certains mails (factures, alertes) : il suit tout, sans être vu.",
+   "exemples": [
+    {
+     "ref": "relationship--1251a031-96c4-4188-8bb3-15e02979d61e",
+     "texte_fr": "Scattered Spider a redirigé les mails qui avertissaient les utilisateurs d'une activité suspecte sur leur compte.",
+     "qui": "Scattered Spider",
+     "fiche_qui": "https://attack.mitre.org/groups/G1015",
+     "texte_officiel": "Scattered Spider has redirected emails notifying users of suspicious account activity.",
+     "source": "https://www.crowdstrike.com/en-us/blog/crowdstrike-services-observes-scattered-spider-escalate-attacks/"
+    }
+   ],
+   "splunk_exemple": {
+    "dossier": "o365_email_forwarding_rule_created",
+    "texte_fr": "journal Microsoft 365 au moment où une règle de transfert est créée dans une boîte mail"
+   },
+   "nom_officiel": "Email Collection: Email Forwarding Rule",
+   "tactiques": [
+    "collection"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1114/003",
+   "splunk": {
+    "jeux": 3,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1114.003"
+   }
+  },
+  "T1005": {
+   "nom_fr": "Voler les fichiers des ordinateurs",
+   "resume_fr": "L'attaquant copie les fichiers (clients, paie, devis) présents sur les postes et serveurs.",
+   "exemples": [
+    {
+     "ref": "relationship--0b33093f-14c3-485e-8d82-f04ebcbe6d01",
+     "texte_fr": "LAPSUS$ a sorti des fichiers sensibles, des informations et des identifiants de ses victimes pour les faire chanter ou les publier.",
+     "qui": "LAPSUS$",
+     "fiche_qui": "https://attack.mitre.org/groups/G1004",
+     "texte_officiel": "LAPSUS$ uploaded sensitive files, information, and credentials from a targeted organization for extortion or public release.",
+     "source": "https://www.microsoft.com/security/blog/2022/03/22/dev-0537-criminal-actor-targeting-organizations-for-data-exfiltration-and-destruction/"
+    }
+   ],
+   "nom_officiel": "Data from Local System",
+   "tactiques": [
+    "collection"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1005",
+   "splunk": {
+    "jeux": 2,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1005"
+   }
+  },
+  "T1567": {
+   "nom_fr": "Envoyer les données volées sur Internet",
+   "resume_fr": "Les fichiers volés partent vers un service en ligne d'envoi ou de stockage, discrètement.",
+   "exemples": [
+    {
+     "ref": "relationship--d0c16df8-1610-4737-a807-cc431169f6cd",
+     "texte_fr": "BlackByte a utilisé des sites d'envoi de fichiers (anonymfiles.com, file.io) pour sortir les données de ses victimes.",
+     "qui": "BlackByte",
+     "fiche_qui": "https://attack.mitre.org/groups/G1043",
+     "texte_officiel": "BlackByte has used services such as `anonymfiles.com` and `file.io` to exfiltrate victim data.",
+     "source": "https://www.picussecurity.com/resource/ttps-used-by-blackbyte-ransomware-targeting-critical-infrastructure"
+    }
+   ],
+   "nom_officiel": "Exfiltration Over Web Service",
+   "tactiques": [
+    "exfiltration"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1567",
+   "splunk": {
+    "jeux": 5,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1567"
+   }
+  },
+  "T1486": {
+   "nom_fr": "Chiffrer les fichiers (rançongiciel)",
+   "resume_fr": "Le rançongiciel rend tous les fichiers illisibles et une rançon est demandée pour les rendre.",
+   "exemples": [
+    {
+     "ref": "relationship--05a9fa5f-7273-4c4e-846c-1b04754208c6",
+     "texte_fr": "INC Ransom a utilisé son rançongiciel pour chiffrer les données de ses victimes.",
+     "qui": "INC Ransom",
+     "fiche_qui": "https://attack.mitre.org/groups/G1032",
+     "texte_officiel": "INC Ransom has used INC Ransomware to encrypt victim's data.",
+     "source": "https://www.secureworks.com/blog/gold-ionic-deploys-inc-ransomware"
+    }
+   ],
+   "splunk_exemple": {
+    "dossier": "sam_sam_note",
+    "texte_fr": "traces Windows de l'apparition d'un fichier de rançon d'un rançongiciel connu (SamSam)"
+   },
+   "nom_officiel": "Data Encrypted for Impact",
+   "tactiques": [
+    "impact"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1486",
+   "splunk": {
+    "jeux": 5,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1486"
+   }
+  },
+  "T1490": {
+   "nom_fr": "Détruire les sauvegardes",
+   "resume_fr": "Avant de chiffrer, l'attaquant efface les copies de secours et points de restauration pour empêcher la remise en route.",
+   "exemples": [
+    {
+     "ref": "relationship--1a549ce9-124b-4a88-997f-c52b3a39a6bc",
+     "texte_fr": "Storm-0501 a supprimé des instantanés, des points de restauration, des espaces de stockage et des services de sauvegarde pour empêcher la remise en route.",
+     "qui": "Storm-0501",
+     "fiche_qui": "https://attack.mitre.org/groups/G1053",
+     "texte_officiel": "Storm-0501 has deleted snapshots, restore points, storage accounts, and backup services to prevent remediation and restoration. Storm-0501 has also impacted Azure resources through the targeting of `Microsoft.Compute/snapshots/delete`, `Microsoft.Compute/restorePointCollections/delete`, `Microsoft.Storage/storageAccounts/delete`, and `Microsoft.RecoveryServices/Vaults/backupFabrics/protectionContainers/delete`.",
+     "source": "https://www.microsoft.com/en-us/security/blog/2025/08/27/storm-0501s-evolving-techniques-lead-to-cloud-based-ransomware/"
+    }
+   ],
+   "splunk_exemple": {
+    "dossier": "shadowcopy_del",
+    "texte_fr": "traces Windows de l'effacement des copies de secours, comme le fait le rançongiciel DarkSide"
+   },
+   "nom_officiel": "Inhibit System Recovery",
+   "tactiques": [
+    "impact"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1490",
+   "splunk": {
+    "jeux": 6,
+    "url": "https://github.com/splunk/attack_data/tree/master/datasets/attack_techniques/T1490"
+   }
+  },
+  "T1491.002": {
+   "nom_fr": "Défigurer le site",
+   "resume_fr": "L'attaquant remplace les pages du site par son propre message, visible de tous.",
+   "exemples": [
+    {
+     "ref": "relationship--9fd468a1-e0ef-4371-b7fd-93f81900f069",
+     "texte_fr": "Sandworm Team a défiguré environ 15 000 sites d'organisations publiques et privées géorgiennes en 2019.",
+     "qui": "Sandworm Team",
+     "fiche_qui": "https://attack.mitre.org/groups/G0034",
+     "texte_officiel": "Sandworm Team defaced approximately 15,000 websites belonging to Georgian government, non-government, and private sector organizations in 2019.",
+     "source": "https://www.justice.gov/opa/press-release/file/1328521/download"
+    }
+   ],
+   "nom_officiel": "Defacement: External Defacement",
+   "tactiques": [
+    "impact"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1491/002"
+  }
+ }
+}

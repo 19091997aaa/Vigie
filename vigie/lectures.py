@@ -1224,7 +1224,7 @@ def ce_qui_peut_se_passer(cles):
     (DMARC absent ≠ DMARC en surveillance)."""
     from . import consequences
     from .modeles import IMPORTANT
-    phrases = []
+    phrases, scenarios = [], []
     for cle in cles or []:
         cle, titre = cle if isinstance(cle, tuple) else (cle, "")
         fiche = consequences.pour({"cle": cle, "titre": titre, "niveau": IMPORTANT})
@@ -1232,7 +1232,15 @@ def ce_qui_peut_se_passer(cles):
             texte = fiche.get(rubrique)
             if texte and texte not in phrases:
                 phrases.append(texte)
-    return phrases
+        # Le scénario métier de la base de connaissances (connaissances.py), un par problème.
+        for scenario in fiche.get("scenarios", [])[:1]:
+            texte = f"Scénario possible : {scenario['titre']}. {scenario['resume']}"
+            if texte not in scenarios:
+                scenarios.append(texte)
+    return phrases + scenarios[:MAX_SCENARIOS]
+
+
+MAX_SCENARIOS = 2
 
 
 def en_html(texte):

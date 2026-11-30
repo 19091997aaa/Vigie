@@ -453,6 +453,22 @@ machine (`PUPPETEER_EXECUTABLE_PATH`, `CHROME_PATH`) ; sans Chrome, refus clair 
 lancement (Firefox ne convient pas). **WhatWeb** lancé seul reçoit le même correctif Ruby
 (`RUBYOPT`) que le diagnostic. (theHarvester, httpx et Subfinder : voir la PR #68.)
 
+**Base de connaissances (30/11/2026)** : demande d'Anass, « quand Vigie trouve un problème, un
+scénario clair + les conséquences pour un dirigeant, sans charger des Go ». `vigie/connaissances.py`
++ `vigie/donnees_connaissances/` (~100 Ko) : **28 scénarios métier** TPE (faux RIB, faux ordre
+de virement, domaine sosie, faux site, messagerie espionnée, rançongiciel, RDP/NAS exposés…)
+avec récit, coûts, signes, **premiers réflexes** (banque, plainte, 17cyber, CNIL 72 h) et
+prévention, reliés aux constats (clés, ou `motifs` du titre pour les ports Nmap / Nuclei / ZAP
+du bilan), aux failles Fxx et aux cas réels forts ; **42 techniques MITRE ATT&CK** seulement
+(nom et résumé en français, un exemple réel traduit, lien vers les traces Splunk attack_data),
+rafraîchies par `chantier/attack.py`. Branché sans nouvelle table : `consequences.pour` ajoute
+`scenarios` + `techniques` (onglet Conséquences, rapport fusionné, bilan, collecte manuelle),
+`scenarios.scenarios_pour` ajoute les scénarios de la base (critique/important seulement,
+6 max) et les « Si ça arrive », `lectures.ce_qui_peut_se_passer` ajoute « Scénario possible ».
+Interrogeable : `connaissances.pour(constat)`, `pour_constats(liste)`, `scenario(id)`,
+`technique(id)`, `chercher(mot)`, `par_faille(Fxx)`. Mention MITRE obligatoire dans tout rapport
+qui cite une technique (`connaissances.attribution()`, faite par `rapport.py`).
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section
