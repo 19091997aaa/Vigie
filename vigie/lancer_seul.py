@@ -223,6 +223,8 @@ def preparer(nom, cible, propre_ok=False):
         raise Refus(str(erreur)) from None
     if not cible and fiche.get("cible") != "aucune":
         raise Refus("Indique une cible (domaine, pseudo, e-mail… selon l'outil).")
+    if vrai_nom.lower() in _AVEC_CHROME:
+        environnement_outil(vrai_nom)     # sans Chrome : refus clair AVANT de lancer
     ligne = ligne_lancement(nom, cible)
     if not ligne:
         role = fiche.get("role")
@@ -292,11 +294,13 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None):
     contexte = None
     if lecteur and chemin and hasattr(lecteur, "preparer_arguments"):
         arguments, contexte = lecteur.preparer_arguments(arguments, prepa["cible"])
+    en_plus = environnement_outil(vrai_nom)
+    options = {"en_plus": en_plus} if en_plus else {}
     if suivi is not None:
         suivi.delai = delai
-        compte = _lancer_commande(commande, arguments, delai, suivi=suivi)
+        compte = _lancer_commande(commande, arguments, delai, suivi=suivi, **options)
     else:
-        compte = _lancer_commande(commande, arguments, delai)
+        compte = _lancer_commande(commande, arguments, delai, **options)
     compte["outil"] = vrai_nom
     compte["cible"] = prepa["cible"]
     compte["verifiee"] = verifiee
@@ -398,7 +402,45 @@ def raison_installation(nom):
     return presence.echecs_installation().get((nom or "").lower(), "")
 
 
-def _lancer_commande(commande, arguments, delai, suivi=None):
+# Outils qui pilotent Chrome (Puppeteer) : sans navigateur indiqué, ils cherchent « leur »
+# Chrome téléchargé à part et s'arrêtent (« Could not find Chrome », Pa11y sur la VM,
+# 30/11/2026). Vigie leur donne le Chrome/Chromium de la machine. Firefox ne convient pas.
+_AVEC_CHROME = {"pa11y", "lighthouse", "unlighthouse", "gowitness", "sitespeed.io"}
+
+
+class SansChrome(Refus):
+    """L'outil a besoin de Chrome ou Chromium, absent de la machine."""
+
+
+def environnement_outil(nom):
+    """Les variables à donner à un outil précis pour qu'il démarre. Lève SansChrome
+    (en français) si l'outil pilote Chrome et qu'aucun Chrome/Chromium n'est installé."""
+    cle = (nom or "").strip().lower()
+    en_plus = {}
+    if cle in _AVEC_CHROME:
+        from . import pdf
+        navigateur = pdf.trouver_navigateur()
+        if not navigateur:
+            raise SansChrome(
+                f"{nom} ouvre le site dans Google Chrome (ou Chromium) pour le tester, et "
+                "aucun des deux n'est installé sur cette machine. Firefox ne convient pas : "
+                "ces outils ne savent piloter que Chrome. Installe Google Chrome sur la "
+                "machine (site officiel google.com/chrome), puis relance.")
+        en_plus.update(PUPPETEER_EXECUTABLE_PATH=navigateur, CHROME_PATH=navigateur)
+    if cle == "whatweb":
+        # Le WhatWeb d'Ubuntu plante avec un Ruby récent (« undefined method exists? ») :
+        # même correctif que le diagnostic (modules/complet.CORRECTIF_RUBY).
+        from .modules import complet
+        dossier = os.path.expanduser(DOSSIER_TRAVAIL)
+        os.makedirs(dossier, exist_ok=True)
+        correctif = os.path.join(dossier, "correctif_vigie.rb")
+        with open(correctif, "w", encoding="utf-8") as fichier:
+            fichier.write(complet.CORRECTIF_RUBY)
+        en_plus["RUBYOPT"] = (os.environ.get("RUBYOPT", "") + " -r" + correctif).strip()
+    return en_plus
+
+
+def _lancer_commande(commande, arguments, delai, suivi=None, en_plus=None):
     import shutil
     import time
     chemin = shutil.which(commande, path=outils.chemin_recherche())
@@ -413,7 +455,7 @@ def _lancer_commande(commande, arguments, delai, suivi=None):
     # PYTHONUNBUFFERED : un outil Python écrit au fil de l'eau ; sinon, arrêté au bout
     # du temps maximum, il perd ce qu'il gardait en mémoire avant de l'écrire.
     environnement = {**os.environ, "PATH": outils.chemin_recherche(),
-                     "PYTHONUNBUFFERED": "1"}
+                     "PYTHONUNBUFFERED": "1", **(en_plus or {})}
     depart = time.monotonic()
     code, sortie, erreurs, depasse = _executer([chemin] + arguments, delai, dossier,
                                                environnement, suivi=suivi)

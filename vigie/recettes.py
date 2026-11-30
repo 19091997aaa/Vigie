@@ -953,6 +953,12 @@ TOUS = ("linux", "darwin")
 OFFICIEL = "programme officiel GitHub, empreinte vérifiée (recette Vigie)"
 SCRIPT = "dépôt GitHub + Python à part (recette Vigie)"
 RECETTES = {
+    # Le dnsrecon d'Ubuntu (apt) plante avec Python 3.14 : « module 'urllib.request' has
+    # no attribute 'FancyURLopener' » (retiré de Python ; VM, 30/11/2026). La version du
+    # dépôt officiel n'en dépend plus : posée par pipx, dans le dossier des outils.
+    "dnsrecon": ("dépôt officiel (pipx), le paquet Ubuntu est trop ancien (recette Vigie)",
+                 pipx_spec(("git+https://github.com/darkoperator/dnsrecon", "dnsrecon")),
+                 TOUS),
     "dnstwist": ("pipx + module DNS (recette Vigie)", pipx_avec_module("dnstwist", "dnspython"),
                  TOUS),
     "eyewitness": ("dépôt GitHub + Python à part (recette Vigie)",
@@ -1221,6 +1227,20 @@ def pour(nom, systeme=None):
     return (libelle, recette) if systeme in systemes else None
 
 
+def plante_au_demarrage(commande, motif):
+    """Vrai si la commande installée s'arrête dès son aide (« -h ») avec ce message."""
+    from . import outils
+    chemin = outils.trouver(commande)
+    if not chemin:
+        return False
+    try:
+        fini = subprocess.run([chemin, "-h"], capture_output=True, text=True, timeout=60,
+                              stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return bool(re.search(motif, (fini.stdout or "") + (fini.stderr or "")))
+
+
 def a_reparer():
     """Les outils déjà « prêts » d'après le bilan, mais installés de travers. Une reprise
     de l'installeur les refait (aujourd'hui : dnstwist sans son module DNS)."""
@@ -1230,6 +1250,8 @@ def a_reparer():
     # Outils passés à une recette Vigie : un ancien bilan les dit « prêts » avec une
     # autre commande (SpiderFoot : « sf » du fork spiderfoot-ng, 28/11/2026). Tant que
     # le lanceur écrit par la recette manque, la reprise les refait.
+    if plante_au_demarrage("dnsrecon", r"FancyURLopener|has no attribute"):
+        reparer.append("dnsrecon")
     _, commandes = dossiers()
     for nom, commande in LANCEURS_DE_RECETTE.items():
         if not (os.path.exists(os.path.join(commandes, commande)) or shutil.which(commande)):

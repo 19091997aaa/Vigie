@@ -257,3 +257,59 @@ class MessagesAnglaisReconnus(unittest.TestCase):
         texte = lectures.resumer("Metagoofil", "[*] Results: 0 .pdf files found\n[+] Done!",
                                  "exemple.fr")
         self.assertIn("pas une preuve", texte)
+
+
+class PlantagesVM(unittest.TestCase):
+    """VM du 30/11/2026 : DNSRecon, Pa11y, Social Analyzer, WhatWeb, theHarvester, httpx."""
+
+    def test_social_analyzer_ligne_valide(self):
+        commande, arguments, verifiee = lancer_seul.ligne_lancement("Social Analyzer", "x")
+        self.assertEqual(commande, "social-analyzer")
+        self.assertTrue(verifiee)
+
+    def test_whatweb_correctif_ruby(self):
+        import os
+        env = lancer_seul.environnement_outil("WhatWeb")
+        self.assertIn("correctif_vigie.rb", env["RUBYOPT"])
+        _, arguments, _ = lancer_seul.ligne_lancement("WhatWeb", "https://a.fr")
+        self.assertNotIn("--no-errors", arguments)
+
+    def test_pa11y_recoit_chrome_ou_refus_clair(self):
+        from unittest import mock
+        from vigie import pdf
+        with mock.patch.object(pdf, "trouver_navigateur", return_value="/usr/bin/chromium"):
+            env = lancer_seul.environnement_outil("Pa11y")
+        self.assertEqual(env["PUPPETEER_EXECUTABLE_PATH"], "/usr/bin/chromium")
+        with mock.patch.object(pdf, "trouver_navigateur", return_value=None):
+            with self.assertRaises(lancer_seul.Refus) as refus:
+                lancer_seul.preparer("Pa11y", "https://a.fr")
+        self.assertIn("Firefox ne convient pas", str(refus.exception))
+
+    def test_theharvester_plusieurs_sources_sans_fuite(self):
+        from vigie.modules import adresses
+        _, arguments, _ = lancer_seul.ligne_lancement("theHarvester", "a.fr")
+        sources = arguments[arguments.index("-b") + 1].split(",")
+        self.assertGreater(len(sources), 5)
+        self.assertFalse(set(sources) & set(adresses.INTERDITES))
+
+    def test_httpx_dit_ce_qu_il_voit(self):
+        sortie = json.dumps({"url": "https://a.fr", "status_code": 200, "title": "Accueil",
+                             "webserver": "Apache/2.4.58", "tech": ["WordPress:6.7"]})
+        texte = lectures.resumer("httpx", sortie, "https://a.fr")
+        self.assertIn("WordPress 6.7", texte)
+        self.assertIn("la page s'affiche normalement", texte)
+
+    def test_sous_domaine_www_seul_explique(self):
+        texte = lectures.resumer("Subfinder", "www.a.fr", "a.fr")
+        self.assertIn("bon signe", texte)
+
+    def test_messages_reconnus(self):
+        from vigie import erreurs
+        self.assertIn("Python 3.14", erreurs.expliquer(
+            "AttributeError: module 'urllib.request' has no attribute 'FancyURLopener'")[0])
+        self.assertIn("Chrome", erreurs.expliquer("Error: Could not find Chrome (ver. 1)")[0])
+        self.assertEqual(len(erreurs.expliquer("No module named social-analyzer")), 1)
+
+    def test_dnsrecon_recette_depot_officiel(self):
+        from vigie import recettes
+        self.assertIn("officiel", recettes.pour("dnsrecon", "linux")[0])

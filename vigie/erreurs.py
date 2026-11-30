@@ -50,6 +50,19 @@ MOTIFS = [
      "Google a bloqué la recherche automatique (trop de demandes venant de cet "
      "ordinateur). Attends une heure avant de relancer. En attendant, la même recherche "
      "se fait à la main dans Google : « site:ton-domaine.fr filetype:pdf »."),
+    (r"has no attribute '?FancyURLopener|FancyURLopener",
+     "Cet outil (souvent le dnsrecon d'Ubuntu) est trop ancien pour la version de Python "
+     "de la machine : il utilise une fonction que Python 3.14 a retirée. Relance "
+     "l'installeur de Vigie : il pose la version à jour depuis le dépôt officiel."),
+    (r"Could not find (?:Chrome|Chromium|expected browser)|Failed to launch the browser|"
+     r"Browser was not found|Run `?npx puppeteer browsers install",
+     "L'outil ouvre le site dans Google Chrome (ou Chromium) et ne le trouve pas. "
+     "Firefox ne convient pas : ces outils ne savent piloter que Chrome. Installe "
+     "Google Chrome sur la machine (site officiel google.com/chrome), puis relance."),
+    (r"No module named '?social[-_]analyzer|No module named '?([\w-]+-[\w-]+)'?",
+     "La ligne de lancement appelait l'outil sous un nom de module Python impossible "
+     "(avec un tiret). Ce n'est pas l'installation : la ligne est corrigée dans Vigie, "
+     "mets Vigie à jour et relance."),
     # --- Réseau -----------------------------------------------------------
     (r"temporary failure in name resolution|could not resolve host|name or service not "
      r"known|nodename nor servname|getaddrinfo failed|no such host|NXDOMAIN|"
@@ -104,7 +117,7 @@ MOTIFS = [
     (r"\bkilled\b|out of memory|MemoryError|cannot allocate memory|mémoire pleine",
      "L'ordinateur a manqué de mémoire vive et l'outil a été arrêté."),
     # --- Outil mal installé ------------------------------------------------
-    (r"ModuleNotFoundError|No module named|ImportError",
+    (r"(?:ModuleNotFoundError: )?No module named '?[\w.]+'?(?![\w-])|ImportError",
      "L'outil est installé, mais il lui manque un morceau Python dont il a besoin. "
      "Il faut le réinstaller (relancer l'installeur de Vigie)."),
     (r"command not found|not found in \$?PATH|executable file not found",

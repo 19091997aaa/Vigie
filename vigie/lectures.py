@@ -316,6 +316,13 @@ def _sous_domaines(sortie, cible):
     noms = _sous_domaines_de(sortie, cible)
     if not noms:
         return None
+    if set(noms) <= {cible, "www." + cible}:
+        # « le résumé, c'est juste mon adresse » (VM, 30/11/2026) : c'est le résultat.
+        return (f"Seule l'adresse principale ({', '.join(noms)}) est connue publiquement "
+                f"pour {cible} : aucun autre sous-domaine (comme mail., admin., test.) "
+                "n'apparaît dans les sources publiques.",
+                "C'est plutôt bon signe : moins d'adresses visibles, c'est moins de portes "
+                "d'entrée à surveiller.", [])
     return (f"{_pluriel(len(noms), 'sous-domaine public', 'sous-domaines publics')} "
             f"trouvé{'s' if len(noms) > 1 else ''} pour {cible} (des adresses comme "
             f"« {noms[0]} »).",
@@ -376,15 +383,47 @@ def _katana_ou_liste(sortie, cible):
             "qu'un attaquant essaierait en premier.", _classer_urls(urls))
 
 
+_CODES_HTTP = {200: "la page s'affiche normalement", 301: "redirige vers une autre adresse",
+               302: "redirige vers une autre adresse", 401: "demande un mot de passe",
+               403: "accès refusé", 404: "page introuvable", 500: "le serveur est en panne",
+               503: "le service est indisponible"}
+
+
 def _httpx(sortie, cible):
-    urls = _urls(sortie)
-    if not urls:
-        return None
-    titre = re.findall(r"\[([^\]]+)\]", _propre(sortie))
-    return (f"Le site répond bien ({urls[0]}).",
-            "Il est en ligne et joignable depuis Internet."
-            + (f" Infos relevées : {', '.join(titre[:4])}." if titre else ""),
-            [])
+    """httpx : le site répond-il, et que montre-t-il de lui (code, titre, serveur,
+    technologies) ? Sortie JSON (une ligne par adresse) ; sinon l'ancienne sortie texte."""
+    fiches = [f for f in _jsonl(sortie) if isinstance(f, dict) and f.get("url")]
+    if not fiches:
+        urls = _urls(sortie)
+        if not urls:
+            return None
+        return (f"Le site répond bien ({urls[0]}).",
+                "Il est en ligne et joignable depuis Internet.", [])
+    f = fiches[0]
+    puces = []
+    code = f.get("status_code") or f.get("status-code")
+    if code:
+        puces.append(f"Réponse du site : {code} ({_CODES_HTTP.get(int(code), 'code HTTP')}).")
+    if f.get("final_url") and f["final_url"] != f["url"]:
+        puces.append(f"Adresse finale après redirection : {f['final_url']}")
+    if f.get("title"):
+        puces.append(f"Titre de la page : « {f['title']} »")
+    if f.get("webserver"):
+        puces.append(f"Logiciel du serveur affiché : {f['webserver']}")
+    technos = f.get("tech") or f.get("technologies") or []
+    if technos:
+        puces.append("Technologies reconnues : "
+                     + ", ".join(t.replace(":", " ") for t in technos[:10]))
+    if f.get("host"):
+        puces.append(f"Adresse IP : {f['host']}")
+    versions = [t for t in technos + [f.get("webserver") or ""] if re.search(r"[:/ ]\d", t)]
+    l2 = ("httpx vérifie qu'un site répond et note ce qu'il montre de lui à n'importe quel "
+          "visiteur. ")
+    l2 += ("Les numéros de version affichés aident un attaquant à chercher des failles "
+           "connues : mieux vaut les cacher." if versions
+           else "Aucun numéro de version n'est affiché : c'est bien.")
+    return (f"Le site {f['url']} répond et se présente comme ci-dessous.", l2, puces,
+            ["versions_visibles"] if versions else [])
 
 
 def _theharvester(sortie, cible):

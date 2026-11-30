@@ -34,11 +34,23 @@ LANCEMENTS = {
     "dnstwist":    {"commande": "dnstwist", "arguments": ["--format", "json", "--registered",
                                                           "{cible}"],
                     "facettes": ["domaines"]},
-    "theHarvester": {"commande": "theHarvester", "arguments": ["-d", "{cible}", "-b", "duckduckgo"],
+    # Une seule source (duckduckgo) = fini en 1 s sans rien (VM, 30/11/2026) : mêmes
+    # sources publiques que le diagnostic (modules/adresses.SOURCES, aucune fuite).
+    "theHarvester": {"commande": "theHarvester", "arguments": [
+                         "-d", "{cible}", "-l", "200", "-q", "-b",
+                         "crtsh,certspotter,hackertarget,rapiddns,otx,urlscan,waybackarchive,"
+                         "duckduckgo,yahoo,mojeek,subdomaincenter,thc,robtex"],
                      "facettes": ["mails", "domaines"]},
-    "httpx":       {"commande": "httpx", "arguments": ["-silent", "-u", "{cible}"],
+    # Sans options, httpx ne réécrit que l'adresse (« le résumé c'est juste mon adresse ») :
+    # on lui demande ce qu'il voit (code, titre, serveur, technologies), en JSON.
+    "httpx":       {"commande": "httpx", "arguments": ["-silent", "-json", "-no-color",
+                                                       "-status-code", "-title", "-web-server",
+                                                       "-tech-detect", "-ip",
+                                                       "-follow-redirects", "-u", "{cible}"],
                     "facettes": ["urls"]},
-    "whatweb":     {"commande": "whatweb", "arguments": ["--no-errors", "{cible}"],
+    "whatweb":     {"commande": "whatweb", "arguments": ["--color=never", "-a", "1",
+                                                         "--open-timeout", "20",
+                                                         "--read-timeout", "30", "{cible}"],
                     "facettes": ["urls"]},
 }
 
