@@ -56,14 +56,23 @@ COMBOS = [
      "note": "Plus long : compte 20 à 30 minutes. SpiderFoot est coupé au bout de 20 "
              "minutes s'il n'a pas fini ; ce qu'il a déjà trouvé est gardé dans le rapport."},
     # Demande d'Anass (30/11/2026) : « votre e-mail est bien protégé parce qu'il y a ci et
-    # ça ». La protection de la messagerie d'un domaine : SPF/DMARC (checkdmarc) et les
-    # domaines sosies qui peuvent envoyer des e-mails (dnstwist). Passif, libre.
+    # ça ». Renforcé le 01/12/2026 (« bien trop léger ») : checkdmarc lit TOUT ce qu'il
+    # sait (SPF et sa longueur, DMARC et ses rapports, MTA-STS, TLS-RPT, BIMI, DNSSEC,
+    # chiffrement et certificat des serveurs de réception), Vigie cherche la signature
+    # DKIM et les listes noires (messagerie.py), dnstwist les domaines sosies. Passif,
+    # libre : des questions DNS publiques et une connexion normale aux serveurs mail,
+    # aucun e-mail envoyé, pas de test de relais ouvert (le serveur mail appartient
+    # presque toujours à un hébergeur, pas au client).
     {"id": "messagerie", "titre": "Protection des e-mails d'un domaine", "genre": "passif",
      "cible": "domaine",
-     "but": "Savoir si quelqu'un peut envoyer de faux e-mails au nom de l'entreprise : les "
-            "réglages anti-usurpation du domaine (SPF, DMARC) et les domaines sosies qui "
-            "peuvent envoyer des e-mails.",
-     "etapes": [("checkdmarc", "cible"), ("dnstwist", "cible")]},
+     "but": "Savoir si quelqu'un peut envoyer de faux e-mails au nom de l'entreprise, et si "
+            "ses e-mails arrivent bien et voyagent chiffrés : SPF, DMARC, signature DKIM, "
+            "chiffrement des serveurs mail (STARTTLS, MTA-STS, TLS-RPT), DNSSEC, listes "
+            "noires de spam, et les domaines sosies qui peuvent envoyer des e-mails.",
+     "etapes": [("checkdmarc", "cible"), ("Vigie e-mails", "cible"),
+                ("dnstwist", "cible")],
+     "note": "Compte 2 à 5 minutes. Si ta box bloque la porte 25 (fréquent), le chiffrement "
+             "des serveurs mail est noté « pas pu vérifier » : ce n'est pas un défaut."},
     {"id": "domaine", "titre": "Vue d'ensemble d'un domaine", "genre": "passif",
      "cible": "domaine",
      "but": "Trouver tous les sous-domaines (les « adresses » rattachées au site) et les "
@@ -318,7 +327,7 @@ def regrouper(combo, cible, resultats):
 
 def resume_combos():
     """Pour la page : chaque combo avec ses outils et ce qui manque au catalogue."""
-    noms = {o["nom"] for o in registre.charger()}
+    noms = {o["nom"] for o in registre.charger()} | {o["nom"] for o in lancer_seul.INTERNES}
     sortie = []
     for combo in COMBOS:
         manquants = [n for n, *_ in list(combo["etapes"]) + list(combo.get("a_part", ()))

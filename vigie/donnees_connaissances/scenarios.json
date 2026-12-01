@@ -49,7 +49,10 @@
     "mx",
     "dmarc_pct",
     "dmarc_rapports",
-    "spf_ptr"
+    "spf_ptr",
+    "spf_permissif",
+    "spf_trop_long",
+    "dkim_faible"
    ],
    "motifs": [],
    "failles": [
@@ -101,7 +104,8 @@
     "google_dirigeant",
     "telephone_dirigeant",
     "portables",
-    "assureur_personnel_sensibilise"
+    "assureur_personnel_sensibilise",
+    "spf_permissif"
    ],
    "motifs": [],
    "failles": [
@@ -326,7 +330,8 @@
     "T1621"
    ],
    "constats": [
-    "assureur_mfa_distance"
+    "assureur_mfa_distance",
+    "liste_noire"
    ],
    "motifs": [],
    "failles": [
@@ -423,7 +428,9 @@
     "contenu_mixte",
     "technos_non_chiffre",
     "mta_sts",
-    "tls_rpt"
+    "tls_rpt",
+    "starttls_mx",
+    "certificat_mail"
    ],
    "motifs": [],
    "failles": [
@@ -1051,7 +1058,9 @@
     "dkim",
     "spf_ptr",
     "dmarc_pct",
-    "mx"
+    "mx",
+    "liste_noire",
+    "spf_trop_long"
    ],
    "motifs": [],
    "failles": [],

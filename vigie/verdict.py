@@ -86,11 +86,18 @@ GRAVITE = {
     "csp": INFO, "nosniff": INFO, "cadre": INFO, "gps": IMPORTANT,
     "comptes_pseudo": INFO, "comptes_mail": INFO, "adresses_publiques": INFO,
     "instagram": INFO, "certificat": IMPORTANT,
+    # Messagerie (combo « Protection des e-mails », 01/12/2026).
+    "spf_permissif": CRITIQUE, "spf_trop_long": IMPORTANT, "dmarc_rapports": INFO,
+    "dkim": INFO, "dkim_faible": INFO, "mta_sts": INFO, "tls_rpt": INFO, "dnssec": INFO,
+    "starttls_mx": IMPORTANT, "certificat_mail": IMPORTANT, "liste_noire": IMPORTANT,
 }
 # Une même clé peut être plus grave selon la situation (le titre que donne la lecture).
 _GRAVITE_TITRE = [
     (re.compile(r"p=none|surveillance", re.I), "dmarc", IMPORTANT),
     (re.compile(r"recevoir du courrier", re.I), "domaines_imitateurs", IMPORTANT),
+    (re.compile(r"\?all|sans consigne", re.I), "spf_permissif", IMPORTANT),
+    (re.compile(r"quarantine|quarantaine", re.I), "dmarc", INFO),
+    (re.compile(r"\b512\b", re.I), "dkim_faible", IMPORTANT),
 ]
 
 # Le nom d'un problème quand la lecture ne donne qu'une clé.
@@ -112,6 +119,17 @@ TITRES = {
     "adresses_publiques": "Des adresses e-mail de la société sont publiques",
     "instagram": "Le compte Instagram est public",
     "certificat": "Problème de certificat",
+    "spf_permissif": "SPF trop large : il n'interdit pas les serveurs inconnus",
+    "spf_trop_long": "SPF trop long : les messageries l'ignorent",
+    "dmarc_rapports": "DMARC sans adresse de rapports",
+    "dkim": "Signature DKIM pas trouvée",
+    "dkim_faible": "Signature DKIM trop courte",
+    "mta_sts": "MTA-STS absent : le chiffrement des e-mails reçus n'est pas exigé",
+    "tls_rpt": "TLS-RPT absent : pas de rapport si le chiffrement échoue",
+    "dnssec": "DNSSEC non activé",
+    "starttls_mx": "Le serveur mail ne chiffre pas les e-mails reçus",
+    "certificat_mail": "Le certificat du serveur mail n'est pas valide",
+    "liste_noire": "Un serveur mail est sur une liste noire de spam",
 }
 
 # 1 à 3 actions concrètes : ce que le dirigeant (ou son prestataire) fait, en une phrase.
@@ -146,8 +164,27 @@ ACTIONS = {
                           "elles que visent les faux e-mails. Préférer une adresse "
                           "générique (contact@) sur le site.",
     "certificat": "Faire renouveler le certificat du site, en renouvellement automatique.",
-    "liste_noire": "Demander le retrait de la liste noire et vérifier qu'aucun envoi suspect "
-                   "ne part de vos serveurs.",
+    "liste_noire": "Changer le mot de passe des boîtes mail (un compte piraté envoie souvent "
+                   "du spam), puis demander le retrait sur le site de la liste noire.",
+    "spf_permissif": "Remplacer la fin de l'enregistrement SPF par « -all » (ou « ~all ») "
+                     "pour refuser les serveurs qui ne sont pas dans la liste.",
+    "spf_trop_long": "Faire raccourcir l'enregistrement SPF (retirer les services d'envoi "
+                     "qui ne servent plus) pour rester sous 10 recherches.",
+    "dmarc_rapports": "Ajouter une adresse de rapports à DMARC (« rua=mailto:… ») pour "
+                      "être prévenu des faux e-mails envoyés à votre nom.",
+    "dkim": "Vérifier dans l'en-tête d'un e-mail envoyé que la signature DKIM est là ; "
+            "sinon, l'activer chez votre fournisseur de messagerie (un clic chez la plupart).",
+    "dkim_faible": "Demander au fournisseur de messagerie une nouvelle clé DKIM de 2048 bits.",
+    "starttls_mx": "Demander à l'hébergeur de la messagerie d'activer le chiffrement "
+                   "(STARTTLS) sur le serveur de réception.",
+    "certificat_mail": "Faire renouveler le certificat du serveur mail chez l'hébergeur de "
+                       "la messagerie.",
+    "mta_sts": "Publier une règle MTA-STS (un petit fichier sur le site + une ligne DNS) "
+               "pour exiger le chiffrement des e-mails reçus.",
+    "tls_rpt": "Ajouter l'enregistrement TLS-RPT (une ligne DNS) pour recevoir les "
+               "rapports de livraison chiffrée.",
+    "dnssec": "Activer DNSSEC chez le bureau d'enregistrement du domaine (souvent une case "
+              "à cocher).",
 }
 RIEN_A_FAIRE = "Rien à corriger. Relancer ce combo dans 3 mois pour vérifier que ça tient."
 
@@ -176,9 +213,15 @@ _CLE_PAR_TEXTE = [
 # Un point que l'outil lui-même donne pour douteux reste « à surveiller », pas important.
 _DOUTEUX = re.compile(r"fausse alerte|à vérifier|peut-être", re.I)
 
+# À gravité égale, ce qui compte le plus d'abord (et donc les actions dans cet ordre).
+PRIORITE = ["spf", "dmarc", "spf_permissif", "spf_trop_long", "liste_noire", "starttls_mx",
+            "certificat_mail", "domaines_imitateurs", "dkim", "dkim_faible",
+            "dmarc_rapports", "mta_sts", "tls_rpt", "dnssec"]
+
 MAX_ACTIONS = 3
 MAX_RISQUES = 3
-MAX_PROBLEMES = 8
+MAX_PROBLEMES = 10
+MAX_BIEN = 12
 
 _COULEUR = {"bon": "bon", "attention": "attention", "mauvais": "mauvais",
             "urgent": "urgent", "inconnu": "inconnu"}
@@ -198,8 +241,14 @@ def _gravite(cle, titre):
 def _bons_points(puces):
     """Les puces d'une lecture qui disent qu'une protection est EN PLACE."""
     return [p for p in puces or []
-            if re.search(r"\b(présent|activé|en place)\b", p, re.I)
-            and not re.search(r"\b(absent|non activé|manque|passent|none|surveille)", p, re.I)]
+            if re.search(r"\b(présent|activé|en place|propres)\b", p, re.I)
+            and not re.search(r"\b(absent|non activé|manque|passent|none|surveille|"
+                              r"trop long|invalide|pas pu|pas en place|quarantine)|[+?]all", p, re.I)]
+
+
+# Une puce qui dit qu'un point n'a PAS pu être vérifié (serveur mail injoignable depuis la
+# machine, liste noire qui ne répond pas) : ni bon ni mauvais, on le dit à part.
+_PAS_VERIFIE = re.compile(r"\bpas pu (le )?(tester|vérifier)\b", re.I)
 
 
 def _lire(nom, sortie, cible):
@@ -236,6 +285,7 @@ def conclure(combo, cible, sorties):
     faits = [s for s in sorties if s.get("lance_par_vigie")]
     lus, pannes, vides = [], [], []
     bien, problemes = [], {}               # problemes : clé -> dict
+    a_confirmer = []
 
     def ajouter(cle, titre, niveau, outil):
         base = _cle_base(cle)
@@ -297,11 +347,14 @@ def conclure(combo, cible, sorties):
         if lu is None:
             continue
         l1, _, puces, cles = lu
+        for puce in puces:
+            if _PAS_VERIFIE.search(puce):
+                a_confirmer.append(f"{puce} ({nom})")
         if not cles and not graves:
             bien.append(f"{l1} ({nom})")
-        else:
-            for b in _bons_points(puces):
-                bien.append(f"{b} ({nom})")
+        # Le « parce qu'il y a ci et ça » : chaque protection en place, une par ligne.
+        for b in _bons_points(puces):
+            bien.append(f"{b} ({nom})")
         for cle in cles:
             cle, titre = cle if isinstance(cle, tuple) else (cle, "")
             niveau = _gravite(cle, titre)
@@ -322,8 +375,9 @@ def conclure(combo, cible, sorties):
                 f" (sans doublon) : {', '.join(noms[:12])}" + (" …" if len(noms) > 12 else "")
                 + (f". {recoupes} vu{'s' if recoupes > 1 else ''} par plusieurs outils"
                    if recoupes and len(lus) > 1 else ""))
-    liste = sorted(problemes.values(), key=lambda p: (ORDRE[p["niveau"]], -len(p["outils"]),
-                                                       p["titre"]))
+    liste = sorted(problemes.values(), key=lambda p: (
+        ORDRE[p["niveau"]], PRIORITE.index(p["base"]) if p["base"] in PRIORITE
+        else len(PRIORITE), -len(p["outils"]), p["titre"]))
     if not lus and not vides:
         niveau = "inconnu"
         verdict = ("On ne peut pas conclure : aucun outil n'a donné de résultat lisible. "
@@ -334,6 +388,9 @@ def conclure(combo, cible, sorties):
                   "mauvais" if pire == ORDRE[IMPORTANT] else
                   "attention" if liste else "bon")
         verdict = reponses[niveau]
+        if niveau == "attention" and len(liste) > 1:
+            verdict = verdict.replace("un point à surveiller",
+                                      f"{len(liste)} points à surveiller")
 
     desaccords = _desaccords(combo, liste, lectures_par_outil, pannes, lus, sorties)
     risques = _risques(liste)
@@ -352,11 +409,12 @@ def conclure(combo, cible, sorties):
         fiabilite = (f"Conclusion tirée de {len(lus) + len(vides)} outils sur {total} "
                      "(les autres n'ont rien donné de lisible).")
     return {"question": question, "verdict": verdict, "niveau": niveau,
-            "bien": list(dict.fromkeys(bien))[:6],
+            "bien": list(dict.fromkeys(bien))[:MAX_BIEN],
             "problemes": [{k: p[k] for k in ("cle", "titre", "niveau", "outils")}
                           for p in liste[:MAX_PROBLEMES]],
             "reste": max(0, len(liste) - MAX_PROBLEMES),
-            "desaccords": desaccords, "risques": risques, "actions": actions,
+            "desaccords": desaccords, "a_confirmer": list(dict.fromkeys(a_confirmer)),
+            "risques": risques, "actions": actions,
             "fiabilite": fiabilite}
 
 
@@ -434,7 +492,11 @@ def _actions(liste):
     actions = []
     for p in liste:
         action = ACTIONS.get(p["base"])
-        if p["base"] == "dmarc" and re.search(r"p=none|surveillance", p["titre"], re.I):
+        if p["base"] == "dmarc" and re.search(r"quarantine|quarantaine", p["titre"], re.I):
+            action = ("Passer la règle DMARC de « quarantine » à « reject » (une ligne à "
+                      "changer dans le DNS) : les faux e-mails seront refusés, plus seulement "
+                      "rangés en indésirables.")
+        elif p["base"] == "dmarc" and re.search(r"p=none|surveillance", p["titre"], re.I):
             action = ("Passer la règle DMARC de « none » à « quarantine » puis « reject » "
                       "(une ligne à changer dans le DNS) : les faux e-mails seront refusés.")
         if not action:
@@ -511,6 +573,9 @@ def en_html(c):
     if c["desaccords"]:
         morceaux.append("<h3>Ce qui ne colle pas entre les outils</h3><ul class='ecart'>"
                         + "".join(f"<li>{e(d)}</li>" for d in c["desaccords"]) + "</ul>")
+    if c.get("a_confirmer"):
+        morceaux.append("<h3>Ce que Vigie n'a pas pu vérifier</h3><ul class='ecart'>"
+                        + "".join(f"<li>{e(a)}</li>" for a in c["a_confirmer"]) + "</ul>")
     if c["risques"]:
         morceaux.append(f"<h3>{e(lectures.TITRE_RISQUES)}</h3><ul class='risque'>"
                         + "".join(f"<li>{e(r)}</li>" for r in c["risques"]) + "</ul>")

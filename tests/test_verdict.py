@@ -11,7 +11,8 @@ def _dmarc(p="reject", spf="v=spf1 include:_spf.ovh -all"):
                "dmarc": {}}
     if p:
         donnees["dmarc"] = {"record": f"v=DMARC1; p={p}", "valid": True,
-                            "tags": {"p": {"value": p}}}
+                            "tags": {"p": {"value": p},
+                                     "rua": {"value": ["mailto:dmarc@pavillon-noir.tech"]}}}
     return json.dumps(donnees)
 
 
