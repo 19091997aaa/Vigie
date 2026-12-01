@@ -535,6 +535,21 @@ oublié » ; jamais `--allow-loud`), jamais relancé. Sherlock « Blocked by bot
 Connecting », « Timeout Error » = on ne sait pas. Muets classés par raison (`lectures.raison_muet` :
 bloque les robots / trop lent / en panne), `lectures.presence_detail`.
 
+**GHunt lançable (01/12/2026)** : demande d'Anass (« quand j'appuie dessus, rien »). Page
+`/ghunt` (`vigie/ghunt.py` + `vigie/interface_ghunt.py`, routes POST `/ghunt/relier|ecouter|
+annuler|delier` depuis la machine seulement) : étape 1 = relier GHunt **une fois** à un compte
+Google **jetable** via l'extension officielle GHunt Companion (mode écoute, choix 1 de
+`ghunt login`, ou texte collé, choix 2, passé par l'entrée de GHunt). Ancienne connexion
+sauvegardée puis remise si ça rate. La connexion reste dans `~/.malfrats/ghunt/creds.m`
+(droits 600), jamais affichée ni copiée (`cacher_secrets`) ; Vigie note seulement nom/adresse
+du compte relié (`~/.config/vigie/ghunt.json`). Étape 2 = « Lancer un outil » avec la case
+**accord écrit** obligatoire (`lancer_seul.SUR_UNE_PERSONNE`, notée au journal) ; pas relié =
+`GHuntPasRelie`, refus en français affiché sur `/ghunt`. GHunt 2.3.4 : **`--json` plante**
+(`photos`/`reviews` non définis) → Vigie lit la sortie texte (`ghunt.lire`, aussi pour le
+diagnostic `complet.analyser_ghunt`, qui concluait à tort « pas de compte »). Clés de
+conséquences : `google_dirigeant`, `google_photo`, `google_avis`, `google_agenda`. Session
+expirée = motif dans `erreurs.py`.
+
 **Combo e-mails renforcé (01/12/2026)** : Anass le trouvait « bien trop léger ». Le combo
 `messagerie` = checkdmarc + **« Vigie e-mails »** + dnstwist. checkdmarc est lancé avec
 `--check-mx-tls` (relancé sans si la version ne connaît pas l'option) et lu en entier : SPF

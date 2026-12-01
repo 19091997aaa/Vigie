@@ -239,6 +239,8 @@ def preparer(nom, cible, propre_ok=False):
         raise Refus("Indique une cible (domaine, pseudo, e-mail… selon l'outil).")
     if vrai_nom.lower() in _AVEC_CHROME:
         environnement_outil(vrai_nom)     # sans Chrome : refus clair AVANT de lancer
+    if vrai_nom.lower() == "ghunt":
+        _ghunt_pret()
     ligne = ligne_lancement(nom, cible)
     if not ligne:
         role = fiche.get("role")
@@ -247,6 +249,25 @@ def preparer(nom, cible, propre_ok=False):
                     "à une cible." + (f" À quoi ça sert : ça {role}." if role else "")
                     + " Il s'utilise à la main pour l'instant.")
     return {"cible": cible, "remarques": [remarque] if remarque else [], "ligne": ligne}
+
+
+# Outils qui cherchent des informations sur une PERSONNE précise : ils ne partent
+# qu'avec la case « accord écrit de la personne (ou c'est moi) » cochée (interface).
+SUR_UNE_PERSONNE = {"ghunt"}
+
+
+class GHuntPasRelie(Refus):
+    """GHunt n'est pas encore relié à un compte Google sur cet ordinateur."""
+
+
+def _ghunt_pret():
+    from . import ghunt
+    if ghunt.commande() and not ghunt.connecte():
+        raise GHuntPasRelie(
+            "GHunt n'est pas encore relié à un compte Google. C'est obligatoire : Google "
+            "ne répond qu'à un compte connecté. Ça se fait une seule fois, en 3 minutes, "
+            "sur la page « Relier GHunt à un compte Google » (lien juste en dessous). "
+            "Utilise un compte Google jetable, créé pour ça.")
 
 
 # Où les outils posent leurs fichiers (captures, archives, documents téléchargés),

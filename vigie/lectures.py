@@ -1576,6 +1576,14 @@ LECTURES = {
 LECTURES["katana"] = _katana
 
 
+def _ghunt(sortie, cible):
+    from . import ghunt
+    return ghunt.lecture(sortie, cible)
+
+
+LECTURES["ghunt"] = _ghunt
+
+
 # Outils qui n'écrivent RIEN tant qu'ils ne trouvent rien : arrêtés au temps maximum
 # sans sortie, ce n'est pas une panne. Ce que ça veut dire (VM, 30/11/2026 : Nuclei).
 SILENCIEUX = {
