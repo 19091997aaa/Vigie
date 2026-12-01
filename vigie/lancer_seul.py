@@ -22,10 +22,24 @@ from . import erreurs, fiches_outils, lanceur, manuel, outils, registre
 _PARNOM = None
 
 
+# Les contrôles que Vigie fait lui-même (pas un outil du catalogue) mais qui passent par
+# le même chemin qu'un outil, pour tourner dans un combo avec les mêmes garde-fous et être
+# gardés dans le bilan. Passifs : de simples questions DNS publiques.
+INTERNES = [
+    {"nom": "Vigie e-mails", "lien": "", "categorie": "Contrôle de Vigie",
+     "facette": "email", "famille": "diag", "install": "fourni avec Vigie",
+     "usage": "python3 -m vigie messagerie {cible}", "cle_api": "non", "payant": False,
+     "actif": False, "attaque": False, "autorisation_requise": False,
+     "installable": False, "interne": True},
+]
+
+
 def _index():
     global _PARNOM
     if _PARNOM is None:
         _PARNOM = {o["nom"].lower(): o for o in registre.charger()}
+        for o in INTERNES:
+            _PARNOM.setdefault(o["nom"].lower(), o)
     return _PARNOM
 
 
@@ -322,6 +336,12 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None):
         compte = _lancer_commande(commande, arguments, delai, suivi=suivi, **options)
     else:
         compte = _lancer_commande(commande, arguments, delai, **options)
+    if vrai_nom.lower() == "checkdmarc" and "--check-mx-tls" in arguments and \
+            "unrecognized arguments" in (compte.get("erreurs") or ""):
+        # Un checkdmarc plus ancien ne connaît pas --check-mx-tls : on relance sans (il
+        # dira alors peut-être moins de choses sur le chiffrement des serveurs mail).
+        arguments = [a for a in arguments if a != "--check-mx-tls"]
+        compte = _lancer_commande(commande, arguments, delai, **options)
     if vrai_nom.lower() == "user-scanner" and compte.get("lance") \
             and not compte.get("depasse"):
         _relancer_user_scanner(commande, prepa["cible"], compte, delai, options)
@@ -484,6 +504,12 @@ def environnement_outil(nom):
                 "ces outils ne savent piloter que Chrome. Installe Google Chrome sur la "
                 "machine (site officiel google.com/chrome), puis relance.")
         en_plus.update(PUPPETEER_EXECUTABLE_PATH=navigateur, CHROME_PATH=navigateur)
+    if cle in {o["nom"].lower() for o in INTERNES}:
+        # Lancé comme « python3 -m vigie … » depuis le dossier de travail : il faut dire
+        # à Python où est Vigie.
+        racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        en_plus["PYTHONPATH"] = os.pathsep.join(
+            [racine] + [p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p])
     if cle == "whatweb":
         # Le WhatWeb d'Ubuntu plante avec un Ruby récent (« undefined method exists? ») :
         # même correctif que le diagnostic (modules/complet.CORRECTIF_RUBY).

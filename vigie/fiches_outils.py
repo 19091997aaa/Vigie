@@ -18,6 +18,7 @@ AVANT de lancer, et expliquer en français si elle ne colle pas.
 import ipaddress
 import os
 import re
+import sys
 
 from . import spiderfoot, zap
 
@@ -109,8 +110,20 @@ FICHES = {
                    "domaine"),
     "dnsrecon": _f("lit les réglages DNS publics d'un domaine", "domaine"),
     "dnsx": _f("vérifie quels noms d'un domaine répondent vraiment", "domaine"),
-    "checkdmarc": _f("vérifie si les e-mails d'un domaine peuvent être usurpés "
-                     "(SPF, DMARC)", "domaine"),
+    # --check-mx-tls : checkdmarc ouvre aussi une connexion normale avec chaque serveur
+    # de réception (comme le ferait n'importe quel serveur qui vous écrit) pour voir s'il
+    # chiffre (STARTTLS) et si son certificat est bon. Aucun e-mail envoyé. Le domaine
+    # d'abord : -n avale tout ce qui le suit. Résolveurs publics (box lente).
+    "checkdmarc": _f("vérifie si les e-mails d'un domaine peuvent être usurpés (SPF, "
+                     "DMARC, MTA-STS, DNSSEC) et si les serveurs mail chiffrent", "domaine",
+                     ligne=["checkdmarc", "{cible}", "--check-mx-tls", "-t", "5",
+                            "--retries", "1", "-n", "8.8.8.8", "1.1.1.1"],
+                     delai=4 * 60),
+    # Contrôle de Vigie (vigie/messagerie.py) : signature DKIM et listes noires.
+    "vigie e-mails": _f("cherche la signature des e-mails (DKIM) et vérifie que les "
+                        "serveurs mail ne sont pas sur une liste noire de spam", "domaine",
+                        ligne=[sys.executable, "-m", "vigie", "messagerie", "{cible}"],
+                        delai=3 * 60),
     "gau": _f("retrouve les anciennes adresses de pages d'un site dans les archives "
               "d'Internet", "domaine"),
     "httpx": _f("vérifie si un site répond et relève son titre et sa technologie", "url"),

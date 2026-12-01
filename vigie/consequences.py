@@ -90,6 +90,44 @@ CONSEQUENCES = {
         "attaquant": "Dans certains cas, un attaquant peut fausser l'adresse de votre site ou "
                      "de votre messagerie et rediriger vos visiteurs ailleurs.",
     },
+    # Combo « Protection des e-mails » renforcé (01/12/2026).
+    "spf_permissif": {
+        "attaquant": "Votre liste des serveurs autorisés ne refuse personne : un escroc peut "
+                     "envoyer des mails à votre nom depuis n'importe quel serveur, et ils "
+                     "passent le contrôle SPF.",
+        "entreprise": "Fausses factures et faux RIB envoyés « de chez vous » : vos clients "
+                      "peuvent payer l'escroc en croyant vous payer.",
+        "loi": "Un client victime peut chercher à engager votre responsabilité civile s'il "
+               "estime que votre négligence a facilité l'escroquerie (Code civil, art. 1240).",
+        "assurance": ASSURANCE_FRAUDE,
+    },
+    "spf_trop_long": {
+        "attaquant": "Les messageries jugent votre SPF invalide et l'ignorent : c'est comme "
+                     "s'il n'existait pas, un faux mail à votre nom peut passer.",
+        "entreprise": "Vos vrais mails peuvent aussi arriver en indésirables chez vos clients.",
+    },
+    "dkim_faible": {
+        "attaquant": "Une clé de signature courte peut être cassée par un attaquant qui a des "
+                     "moyens : il peut alors signer de faux mails comme s'ils venaient de vous.",
+    },
+    "starttls_mx": {
+        "attaquant": "Les mails que vos clients vous envoient peuvent voyager en clair sur "
+                     "Internet : quelqu'un placé sur le chemin peut les lire (factures, RIB, "
+                     "pièces jointes).",
+        "loi": "Si ces mails contiennent des données personnelles, le RGPD (art. 32) demande "
+               "des mesures de sécurité adaptées, dont le chiffrement.",
+    },
+    "certificat_mail": {
+        "attaquant": "Un certificat non valide empêche de vérifier que le serveur est bien le "
+                     "vôtre : un attaquant peut se faire passer pour lui et lire les mails.",
+        "entreprise": "Certaines messageries peuvent refuser de vous livrer leurs mails.",
+    },
+    "liste_noire": {
+        "attaquant": "Être sur une liste noire est souvent le signe qu'un compte mail ou un "
+                     "serveur a été piraté pour envoyer du spam.",
+        "entreprise": "Vos mails peuvent être refusés ou classés en spam chez vos clients : "
+                      "devis, factures et relances n'arrivent plus.",
+    },
 
     # ---------------- Site : connexion chiffrée ----------------
     "https": {

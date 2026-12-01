@@ -6,11 +6,9 @@ from .. import reseau
 from ..modeles import CRITIQUE, IMPORTANT, INFO, OK, Constat
 
 BLOC = "Exposition"
-# Sélecteurs DKIM les plus courants (Google, Microsoft 365, OVH, Brevo, Mailchimp...)
-SELECTEURS_DKIM = [
-    "google", "selector1", "selector2", "default", "dkim", "mail",
-    "k1", "k2", "s1", "s2", "ovh", "mailjet", "sib", "brevo", "zoho",
-]
+# Sélecteurs DKIM les plus courants (Google, Microsoft 365, OVH, Brevo, Mailchimp...) :
+# la même liste que le combo « Protection des e-mails » (messagerie.py).
+from ..messagerie import SELECTEURS_DKIM  # noqa: E402
 
 
 def _c(niveau, titre, explication, correction="", cle=""):

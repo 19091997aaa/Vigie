@@ -120,7 +120,40 @@ _SPF_FIN = {"fail": "refus strict (-all)", "softfail": "refus souple (~all)",
             "neutral": "aucune consigne (?all)", "pass": "tout le monde accepté (+all)"}
 
 
+# Les erreurs de connexion d'un serveur mail : on n'a pas pu tester, ce n'est pas un défaut
+# (la box internet bloque souvent la porte 25 vers l'extérieur).
+_MX_INJOIGNABLE = re.compile(r"timed out|refused|reset|aborted|could not connect|"
+                             r"dns resolution failed|network is unreachable|no route", re.I)
+_MX_CERTIFICAT = re.compile(r"certificate|ssl error|hostname mismatch|self.signed|expired",
+                            re.I)
+
+
+def _tls_serveurs_mail(mx):
+    """(chiffrés, non chiffrés, certificat mauvais, injoignables) : noms des serveurs.
+    Vide si checkdmarc n'a pas testé (lancé sans --check-mx-tls)."""
+    hotes = mx.get("hosts") or []
+    alertes = mx.get("warnings") or []
+    bons, sans, certif, muets = [], [], [], []
+    for hote in hotes:
+        nom = (hote.get("hostname") or "").lower()
+        if "starttls" not in hote and "tls" not in hote:
+            continue
+        erreurs = [a for a in alertes if a.lower().startswith(nom + ":")]
+        if hote.get("starttls") or (hote.get("tls") and not erreurs):
+            bons.append(nom)
+        elif any(f"starttls is not supported on {nom}" in a.lower() for a in alertes) \
+                and not any(_MX_INJOIGNABLE.search(a) for a in erreurs):
+            sans.append(nom)
+        elif any(_MX_CERTIFICAT.search(a) for a in erreurs):
+            certif.append(nom)
+        else:
+            muets.append(nom)
+    return bons, sans, certif, muets
+
+
 def _checkdmarc(sortie, cible):
+    """checkdmarc : SPF (fin, nombre de recherches), DMARC (consigne, rapports), MTA-STS,
+    TLS-RPT, BIMI, DNSSEC, et le chiffrement des serveurs de réception (--check-mx-tls)."""
     donnees = _json(sortie)
     if isinstance(donnees, list):
         donnees = donnees[0] if donnees else None
@@ -129,60 +162,218 @@ def _checkdmarc(sortie, cible):
     domaine = donnees.get("domain") or cible
     spf = donnees.get("spf") or {}
     dmarc = donnees.get("dmarc") or {}
+    erreur_spf = (spf.get("error") or "").lower()
+    trop_long = bool(spf.get("record")) and (
+        "too many" in erreur_spf or (spf.get("dns_lookups") or 0) > 10)
     spf_ok = bool(spf.get("record")) and spf.get("valid", True) and not spf.get("error")
-    politique = ""
+    fin = ((spf.get("parsed") or {}).get("all") or "") if spf.get("record") else ""
+    politique, rapports = "", True
     if dmarc.get("record") and not dmarc.get("error"):
         tags = dmarc.get("tags") or {}
         p = tags.get("p")
         politique = (p.get("value") if isinstance(p, dict) else p) or ""
-    puces = []
+        rapports = bool(tags.get("rua"))
+    mx = donnees.get("mx") or {}
+    hotes = mx.get("hosts") or []
+    puces, cles, alertes_puces = [], [], []
+    # --- SPF
     if spf_ok:
-        fin = ((spf.get("parsed") or {}).get("all") or "")
         puces.append("SPF (liste des serveurs qui ont le droit d'envoyer vos e-mails) : "
                      "présent" + (f", {_SPF_FIN.get(fin, fin)}" if fin else "") + ".")
+        if fin == "pass":
+            cles.append(("spf_permissif", "SPF trop large (« +all ») : il autorise TOUT LE "
+                                          "MONDE à envoyer des e-mails à votre nom"))
+        elif fin == "neutral":
+            cles.append(("spf_permissif", "SPF sans consigne (« ?all ») : les serveurs non "
+                                          "autorisés ne sont pas refusés"))
+        n = spf.get("dns_lookups")
+        if isinstance(n, int) and n >= 9:
+            alertes_puces.append(f"SPF : {n} recherches sur 10 permises, presque au maximum "
+                                 "(un service d'envoi de plus et il cassera).")
+    elif trop_long:
+        puces.append("SPF (liste des serveurs qui ont le droit d'envoyer vos e-mails) : "
+                     "présent mais trop long (plus de 10 recherches) : les messageries le "
+                     "jugent invalide.")
+        cles.append(("spf_trop_long", "SPF trop long (plus de 10 recherches DNS) : les "
+                                      "messageries l'ignorent, comme s'il n'existait pas"))
     else:
         puces.append("SPF (liste des serveurs qui ont le droit d'envoyer vos e-mails) : "
                      "absent ou invalide.")
+        cles.append("spf")
+    # --- DMARC
     if politique:
         sens = {"none": "« none » = on surveille seulement, les faux e-mails passent",
                 "quarantine": "« quarantine » = les faux e-mails vont en indésirables",
                 "reject": "« reject » = les faux e-mails sont refusés"}.get(
                     politique.lower(), politique)
         puces.append(f"DMARC (la consigne donnée aux messageries) : présent, {sens}.")
+        if not rapports:
+            cles.append(("dmarc_rapports", "DMARC sans adresse de rapports : personne ne "
+                                           "vous prévient si on envoie de faux e-mails à "
+                                           "votre nom"))
     else:
         puces.append("DMARC (la consigne donnée aux messageries) : absent.")
-    mx = (donnees.get("mx") or {}).get("hosts") or []
-    if mx:
-        puces.append(f"Serveurs qui reçoivent vos e-mails : {len(mx)}.")
+    if not politique:
+        cles.append(("dmarc", "DMARC absent"))
+    elif politique.lower() == "none":
+        cles.append(("dmarc", "DMARC en simple surveillance (p=none)"))
+    elif politique.lower() == "quarantine":
+        cles.append(("dmarc", "DMARC en quarantaine (p=quarantine) : les faux e-mails "
+                              "arrivent en indésirables au lieu d'être refusés"))
+    # --- Serveurs de réception et leur chiffrement
+    bons, sans, certif, muets = _tls_serveurs_mail(mx)
+    if hotes:
+        if bons and not (sans or certif):
+            puces.append("Chiffrement des e-mails reçus (STARTTLS) : en place sur "
+                         + (f"les {len(bons)} serveurs" if len(bons) > 1 else "le serveur")
+                         + " de réception, certificat valide.")
+        if sans:
+            cles.append(("starttls_mx", "Le serveur mail " + ", ".join(sans) + " ne chiffre "
+                                        "pas les e-mails qu'il reçoit (pas de STARTTLS)"))
+        if certif:
+            cles.append(("certificat_mail", "Le certificat du serveur mail "
+                                            + ", ".join(certif) + " n'est pas valide"))
+        if muets and not (bons or sans or certif):
+            alertes_puces.append(
+                "Chiffrement des e-mails reçus : pas pu le tester depuis cette machine (la "
+                "box internet bloque souvent la porte 25 des serveurs mail). À confirmer "
+                "depuis un autre réseau.")
+        elif muets:
+            alertes_puces.append(f"Chiffrement : pas pu tester {', '.join(muets)} (serveur "
+                                 "injoignable depuis cette machine).")
+    else:
+        puces.append("Serveurs qui reçoivent vos e-mails : aucun déclaré (le domaine ne "
+                     "reçoit pas d'e-mail).")
+    # --- MTA-STS et TLS-RPT (n'ont de sens que si le domaine reçoit des e-mails)
+    mta = donnees.get("mta_sts") or {}
+    if hotes and "mta_sts" in donnees:
+        mode = ((mta.get("policy") or {}).get("mode") or "").lower()
+        if mta.get("valid") and mode == "enforce":
+            puces.append("MTA-STS (oblige les autres serveurs à vous écrire chiffré) : "
+                         "en place, mode strict.")
+        elif mta.get("valid") and mode == "testing":
+            cles.append(("mta_sts", "MTA-STS en mode test seulement : le chiffrement "
+                                    "n'est pas encore exigé"))
+        else:
+            cles.append(("mta_sts", "MTA-STS absent : rien n'oblige les serveurs qui vous "
+                                    "écrivent à chiffrer"))
+    tls_rpt = donnees.get("smtp_tls_reporting") or {}
+    if hotes and "smtp_tls_reporting" in donnees:
+        if tls_rpt.get("valid"):
+            puces.append("TLS-RPT (rapports si le chiffrement échoue) : en place.")
+        else:
+            cles.append(("tls_rpt", "TLS-RPT absent : personne ne vous prévient si la "
+                                    "livraison chiffrée de vos e-mails échoue"))
+    # --- DNSSEC
     if "dnssec" in donnees:
-        puces.append("DNSSEC (signature de l'annuaire DNS) : "
-                     + ("activé." if donnees.get("dnssec") else "non activé."))
+        if donnees.get("dnssec"):
+            puces.append("DNSSEC (signature de l'annuaire DNS) : activé.")
+        else:
+            cles.append(("dnssec", "DNSSEC non activé : l'annuaire DNS du domaine n'est pas "
+                                   "signé"))
+    # --- BIMI : facultatif, jamais un problème
+    bimi = donnees.get("bimi") or {}
+    if bimi.get("valid") and bimi.get("record"):
+        puces.append("BIMI (votre logo affiché à côté de vos e-mails) : en place.")
+    elif "bimi" in donnees:
+        alertes_puces.append("BIMI (votre logo à côté de vos e-mails) : pas en place. "
+                             "Facultatif, utile seulement une fois DMARC en « reject ».")
     alertes = len(spf.get("warnings") or []) + len(dmarc.get("warnings") or [])
     if alertes:
-        puces.append(f"{_pluriel(alertes, 'remarque technique', 'remarques techniques')}"
-                     " de l'outil (voir le détail technique).")
-    if politique.lower() == "reject" and spf_ok:
-        return (f"Les e-mails de {domaine} sont bien protégés contre l'usurpation (SPF et "
-                "DMARC en place, faux e-mails refusés).",
-                "Rien à faire sur ce point.", puces)
-    if politique.lower() == "quarantine" and spf_ok:
+        alertes_puces.append(f"{_pluriel(alertes, 'remarque technique', 'remarques techniques')}"
+                             " de l'outil (voir le détail technique).")
+    puces += alertes_puces
+    usurpable = not (spf_ok and fin not in ("pass", "neutral")) or not politique \
+        or politique.lower() == "none"
+    if not usurpable and politique.lower() == "reject":
+        l1 = (f"Les e-mails de {domaine} sont bien protégés contre l'usurpation (SPF et "
+              "DMARC en place, faux e-mails refusés).")
+        autres = [c for c in cles if (c[0] if isinstance(c, tuple) else c) not in ("spf",)]
+        l2 = ("Rien à faire sur ce point." if not autres else
+              "Quelques réglages de plus renforceraient encore la messagerie (voir plus bas).")
+        return l1, l2, puces, cles
+    if not usurpable and politique.lower() == "quarantine":
         return (f"Les e-mails de {domaine} sont protégés en partie : les faux e-mails "
                 "finissent en indésirables, mais ne sont pas refusés.",
-                "Passer DMARC en « reject » fermerait complètement la porte.", puces)
+                "Passer DMARC en « reject » fermerait complètement la porte.", puces, cles)
     manque = []
     if not spf_ok:
-        manque.append("SPF")
+        manque.append("SPF" if not trop_long else "un SPF valide")
+    elif fin in ("pass", "neutral"):
+        manque.append("un SPF qui refuse les inconnus")
     if not politique:
         manque.append("DMARC")
     trou = (" et ".join(manque) + (" manquent" if len(manque) > 1 else " manque")) \
         if manque else "DMARC est en mode « surveillance seulement »"
-    cles = (["spf"] if not spf_ok else []) + (
-        [("dmarc", "DMARC absent")] if not politique else
-        [("dmarc", "DMARC en simple surveillance (p=none)")] if politique.lower() == "none"
-        else [])
     return (f"N'importe qui peut envoyer de faux e-mails au nom de {domaine} : {trou}.",
             "Un escroc peut se faire passer pour l'entreprise (fausse facture, faux RIB) : "
             "à corriger dans les réglages DNS.", puces, cles)
+
+
+def _vigie_mail(sortie, cible):
+    """Le contrôle de Vigie (messagerie.py) : signature DKIM et listes noires."""
+    donnees = _json(sortie)
+    if not isinstance(donnees, dict) or "dkim" not in donnees:
+        return None
+    domaine = donnees.get("domaine") or cible
+    dkim = donnees.get("dkim") or {}
+    noires = donnees.get("listes_noires") or {}
+    puces, cles, lignes = [], [], []
+    actives = [c for c in dkim.get("trouves") or [] if not c.get("revoquee")]
+    if dkim.get("erreur"):
+        puces.append("DKIM (signature des e-mails) : pas pu vérifier (DNS injoignable).")
+    elif actives:
+        noms = ", ".join(c["selecteur"] for c in actives)
+        puces.append(f"DKIM (signature des e-mails) : présent ({noms}).")
+        faibles = [c for c in actives if c.get("bits") and c["bits"] <= 1024]
+        if faibles:
+            bits = min(c["bits"] for c in faibles)
+            cles.append(("dkim_faible", f"Signature DKIM trop courte (clé de {bits} bits, "
+                                        "2048 recommandés) : plus facile à contrefaire"))
+        lignes.append("vos e-mails sont signés (DKIM)")
+    else:
+        puces.append(f"DKIM (signature des e-mails) : pas trouvé sous les "
+                     f"{dkim.get('essayes', 0)} noms courants. Il peut exister sous un autre "
+                     "nom : à confirmer sur l'en-tête d'un vrai e-mail de la société.")
+        cles.append(("dkim", "Signature DKIM pas trouvée sous les noms courants (à confirmer "
+                             "sur un vrai e-mail)"))
+    listes = noires.get("listes") or []
+    verifiees = [l for l in listes if l.get("etat") != "inconnu"]
+    listees = [l for l in listes if l.get("etat") == "listee"]
+    if noires.get("erreur"):
+        puces.append("Listes noires de spam : pas pu vérifier (DNS injoignable).")
+    elif not (noires.get("serveurs") or {}):
+        puces.append("Listes noires de spam : rien à vérifier (aucun serveur mail déclaré).")
+    elif not any((noires.get("serveurs") or {}).values()):
+        puces.append("Listes noires de spam : pas pu vérifier (adresse des serveurs mail "
+                     "introuvable).")
+    else:
+        for l in listees:
+            cles.append(("liste_noire", f"Serveur mail sur la liste noire {l['nom']} "
+                                        f"({', '.join(l['listees'])}) : vos e-mails peuvent "
+                                        "être refusés ou classés en spam"))
+        if verifiees and not listees:
+            puces.append(f"Listes noires de spam : serveurs mail propres sur les "
+                         f"{len(verifiees)} listes vérifiées "
+                         f"({', '.join(l['nom'] for l in verifiees)}).")
+            lignes.append("vos serveurs mail ne sont sur aucune liste noire")
+        inconnues = [l["nom"] for l in listes if l.get("etat") == "inconnu"]
+        if inconnues:
+            puces.append(f"Listes noires : pas pu vérifier {', '.join(inconnues)} depuis "
+                         "cette machine (la liste refuse ou ne répond pas).")
+    if listees:
+        l1 = (f"Au moins un serveur mail de {domaine} est sur une liste noire de spam "
+              f"({', '.join(l['nom'] for l in listees)}).")
+        l2 = ("Vos e-mails peuvent être refusés chez vos clients, et c'est parfois le signe "
+              "qu'un compte de messagerie a été piraté pour envoyer du spam.")
+    elif lignes:
+        l1 = f"Pour {domaine} : " + " et ".join(lignes) + "."
+        l2 = ("Rien à faire sur ce point." if not cles else
+              "Un point à améliorer, voir plus bas.")
+    else:
+        l1 = f"Vigie n'a pas pu tout vérifier sur les e-mails de {domaine}."
+        l2 = "Le détail est juste en dessous."
+    return l1, l2, puces, cles
 
 
 _FUZZERS = {
@@ -1364,7 +1555,7 @@ def _wapiti(sortie, cible):
 
 # nom de l'outil (minuscules) -> lecture
 LECTURES = {
-    "checkdmarc": _checkdmarc, "dnstwist": _dnstwist, "dnsrecon": _dnsrecon,
+    "checkdmarc": _checkdmarc, "vigie e-mails": _vigie_mail, "dnstwist": _dnstwist, "dnsrecon": _dnsrecon,
     "dnsx": _dnsx, "subfinder": _sous_domaines, "owasp amass": _sous_domaines,
     "gau": _gau, "httpx": _httpx,
     "theharvester": _theharvester, "metagoofil": _metagoofil, "sslyze": _sslyze,

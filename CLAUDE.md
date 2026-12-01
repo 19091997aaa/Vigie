@@ -550,6 +550,22 @@ diagnostic `complet.analyser_ghunt`, qui concluait à tort « pas de compte »).
 conséquences : `google_dirigeant`, `google_photo`, `google_avis`, `google_agenda`. Session
 expirée = motif dans `erreurs.py`.
 
+**Combo e-mails renforcé (01/12/2026)** : Anass le trouvait « bien trop léger ». Le combo
+`messagerie` = checkdmarc + **« Vigie e-mails »** + dnstwist. checkdmarc est lancé avec
+`--check-mx-tls` (relancé sans si la version ne connaît pas l'option) et lu en entier : SPF
+(`+all`/`?all` = `spf_permissif`, > 10 recherches = `spf_trop_long`, pas « absent »), DMARC
+(none / quarantine / rapports), MTA-STS, TLS-RPT, BIMI (jamais un problème), DNSSEC,
+STARTTLS et certificat des serveurs de réception (`starttls_mx`, `certificat_mail`). Porte 25
+bloquée par la box = « pas pu vérifier », jamais un défaut. « Vigie e-mails »
+(`vigie/messagerie.py`, `python3 -m vigie messagerie domaine`, JSON) = contrôle de Vigie
+passé par `lancer_seul.INTERNES` (même chemin qu'un outil, hors des 219 du registre) :
+DKIM sur ~45 sélecteurs courants + taille de clé (`dkim_faible`), listes noires des serveurs
+mail (Spamhaus, SpamCop, PSBL, Mailspike, Barracuda) : chaque liste est d'abord testée avec
+127.0.0.2, une liste qui refuse (Spamhaus via résolveur public) = « pas pu vérifier ».
+**Pas de test de relais ouvert ni de testssl/nmap sur le MX** : le serveur mail appartient
+presque toujours à un hébergeur, pas au client. La conclusion a une rubrique « Ce que Vigie
+n'a pas pu vérifier » (`a_confirmer`) et dit chaque protection en place (✓).
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section
