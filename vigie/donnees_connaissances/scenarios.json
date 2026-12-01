@@ -331,7 +331,8 @@
    ],
    "constats": [
     "assureur_mfa_distance",
-    "liste_noire"
+    "liste_noire",
+    "fuite_adresse"
    ],
    "motifs": [],
    "failles": [
@@ -774,7 +775,8 @@
     "T1078"
    ],
    "constats": [
-    "assureur_mdp_complexes"
+    "assureur_mdp_complexes",
+    "fuite_adresse"
    ],
    "motifs": [],
    "failles": [
@@ -872,7 +874,8 @@
    ],
    "constats": [
     "assureur_donnees_chiffrees",
-    "assureur_droits_admin"
+    "assureur_droits_admin",
+    "fuite_site"
    ],
    "motifs": [],
    "failles": [],

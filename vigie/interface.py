@@ -602,6 +602,18 @@ def fabrique(sortie, code):
                     self._envoyer(500, interface_collecte.page(
                         RESULTATS, interface_bilan.panne(erreur)))
                 return
+            if self.path == "/combos/cle-hibp":
+                # La clé Have I Been Pwned se saisit depuis la machine elle-même seulement.
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    self._envoyer(403, interface_combos.page(
+                        "La clé Have I Been Pwned s'entre depuis l'ordinateur où tourne "
+                        "Vigie, pas depuis le téléphone."))
+                    return
+                taille = min(int(self.headers.get("Content-Length", "0") or 0), 4096)
+                corps = self.rfile.read(taille).decode("utf-8", "replace")
+                self._envoyer(200, interface_combos.enregistrer_cle_hibp(corps),
+                              [("Cache-Control", "no-store")])
+                return
             if self.path == "/combo/lancer":
                 taille = min(int(self.headers.get("Content-Length", "0") or 0), 4096)
                 corps = self.rfile.read(taille).decode("utf-8", "replace")

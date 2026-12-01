@@ -73,9 +73,18 @@ def _carte(combo, etats):
     exemple = {"domaine": "pavillon-noir.tech", "pseudo": "un pseudo",
                "email": "contact@exemple.fr"}[combo["cible"]]
     accord = ""
-    if combo["genre"] == "personne":
-        accord = (f"<label class='accord'><input type='checkbox' name='accord' value='oui'>"
-                  f"<span>{e(combos.ACCORD)}</span></label>")
+    phrase = combos.accord_de(combo)
+    if combo.get("adresse"):
+        accord = ("<label>Adresse e-mail à vérifier <i>(facultatif)</i>"
+                  "<input name='adresse' placeholder='contact@pavillon-noir.tech'></label>"
+                  "<p class='note'>Avec une adresse, Vigie cherche aussi ses comptes "
+                  "(Blackbird) et ses fuites de données (Have I Been Pwned). Seulement avec "
+                  "l'accord écrit de la personne, ou ta propre adresse.</p>")
+    if phrase:
+        accord += (f"<label class='accord'><input type='checkbox' name='accord' value='oui'>"
+                   f"<span>{e(phrase)}</span></label>")
+    if any(nom.startswith("Have I Been Pwned (adresse)") for nom, _ in combo["etapes"]):
+        accord += _bloc_cle_hibp()
     note = f"<p class='note'>{e(combo['note'])}</p>" if combo.get("note") else ""
     manque = ""
     if combo.get("manquants"):
@@ -91,11 +100,62 @@ def _carte(combo, etats):
 <button type="submit">Lancer ce combo</button></form></div>"""
 
 
-def page(message=""):
+def _bloc_cle_hibp():
+    """La clé Have I Been Pwned (facultative) : saisie une fois, gardée sur la machine."""
+    from . import fuites
+    etat = fuites.resume()
+    if etat["presente"]:
+        texte = (f"Clé Have I Been Pwned enregistrée (finit par « {html.escape(etat['fin'])} »)."
+                 " Les fuites des adresses sont vérifiées.")
+    else:
+        texte = ("Pas de clé Have I Been Pwned : les fuites d'une adresse ne seront pas "
+                 "vérifiées (le reste tourne). La clé est payante, sur "
+                 "haveibeenpwned.com/API/Key.")
+    return ("<details class='note'><summary>Clé Have I Been Pwned (facultatif)</summary>"
+            f"<p>{texte}</p></details>")
+
+
+def formulaire_cle_hibp():
+    """Le formulaire de la clé (hors de la carte : un seul formulaire par carte)."""
+    from . import fuites
+    etat = fuites.resume()
+    effacer = ("<button type='submit' name='effacer' value='oui'>Retirer la clé</button>"
+               if etat["presente"] else "")
+    return f"""<div class="combo" id="cle-hibp"><h2>Clé Have I Been Pwned (facultatif)</h2>
+<p class="but">Pour savoir si une adresse e-mail est dans une fuite de données, Have I Been
+Pwned demande une clé (abonnement payant, sur haveibeenpwned.com/API/Key). Sans clé, les
+combos tournent quand même ; seule cette vérification est notée « pas vérifiée ». La
+vérification du <b>domaine</b> (le site a-t-il été piraté ?) n'a pas besoin de clé.</p>
+<p class="note">{'Clé enregistrée (finit par « ' + html.escape(etat['fin']) + ' »).'
+                 if etat['presente'] else 'Aucune clé enregistrée.'}
+La clé reste sur cet ordinateur (jamais sur GitHub, jamais réaffichée).</p>
+<form method="post" action="/combos/cle-hibp">
+<label>Ta clé<input name="cle" type="password" autocomplete="off"></label>
+<button type="submit">Garder la clé</button> {effacer}</form></div>"""
+
+
+def enregistrer_cle_hibp(corps):
+    """Garde (ou retire) la clé HIBP. Renvoie la page des combos avec un message."""
+    from . import fuites
+    c = _champs(corps)
+    if (c.get("effacer", [""])[0] or "") == "oui":
+        fuites.effacer()
+        return page(info="Clé Have I Been Pwned retirée.")
+    try:
+        fuites.enregistrer(c.get("cle", [""])[0])
+    except fuites.Refus as erreur:
+        return page(str(erreur))
+    return page(info="Clé Have I Been Pwned gardée : les fuites des adresses seront "
+                     "vérifiées au prochain combo.")
+
+
+def page(message="", info=""):
     bandeau = ""
     if message:
         bandeau = ("<div class='refus'><b>Pourquoi ça ne part pas :</b><br>"
                    f"{html.escape(message)}</div>")
+    if info:
+        bandeau += f"<div class='reussi'><p>{html.escape(info)}</p></div>"
     etats = presence.etat()
     cartes = "".join(_carte(c, etats) for c in combos.resume_combos())
     return f"""<!DOCTYPE html>
@@ -111,7 +171,7 @@ en disant quel outil a vu quoi. Un outil pas installé est simplement signalé.<
 <p>Les combos <b>actifs</b> ne partent que sur <b>tes propres cibles</b> (à déclarer dans
 <a href="/manuel">Outils manuels</a>). Les combos sur une <b>personne</b> demandent son
 accord écrit. Aucun outil offensif n'est jamais lancé par un combo.</p>
-<div class="combos">{cartes}</div>
+<div class="combos">{cartes}{formulaire_cle_hibp()}</div>
 <p><a href="/outils-un">Lancer un seul outil</a> · <a href="/">Accueil</a></p></div>
 </main></body></html>"""
 
@@ -139,15 +199,20 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
     ident_combo = (c.get("combo", [""])[0] or "").strip()[:40]
     cible = (c.get("cible", [""])[0] or "").strip()[:200]
     accord = (c.get("accord", [""])[0] or "") == "oui"
+    adresse = (c.get("adresse", [""])[0] or "").strip()[:200]
 
     def propre(nom, cible_outil):
         return interface_outils.verifier_propre_cible(nom, cible_outil, dossier_cibles)
 
-    plan = combos.preparer(ident_combo, cible, accord=accord, propre=propre)
+    plan = combos.preparer(ident_combo, cible, accord=accord, propre=propre,
+                           adresse=adresse)
     combo = plan["combo"]
-    if accord:
-        manuel._journal(journal, {"combo": combo["titre"], "cible": plan["cible"],
-                                  "accord": combos.ACCORD, "depuis": "Combos"})
+    if accord and combos.accord_de(combo):
+        note = {"combo": combo["titre"], "cible": plan["cible"],
+                "accord": combos.accord_de(combo), "depuis": "Combos"}
+        if plan.get("adresse"):
+            note["adresse"] = plan["adresse"]
+        manuel._journal(journal, note)
     ident = secrets.token_urlsafe(9)
     etapes = [{"outil": e["outil"], "cible": e["cible"],
                "etat": "saute" if e["saute"] else "attente", "raison": e["raison"],
@@ -204,7 +269,8 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
                                    "cible": etape["cible"], "sortie": compte.get("sortie"),
                                    "garde": "propre cible" if prevu["propre"] else "passif"})
                 sorties.append({"outil": nom, "reussi": bon, "lance_par_vigie": True,
-                                "sortie": compte.get("sortie") or ""})
+                                "sortie": compte.get("sortie") or "",
+                                "cible": etape["cible"]})
             except Exception as erreur:   # un outil qui plante n'arrête pas le combo
                 maj = {"etat": "rate", "lance_par_vigie": True, "explication": [str(erreur)]}
                 sorties.append({"outil": nom, "reussi": False, "lance_par_vigie": True,

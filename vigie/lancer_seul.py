@@ -31,6 +31,20 @@ INTERNES = [
      "usage": "python3 -m vigie messagerie {cible}", "cle_api": "non", "payant": False,
      "actif": False, "attaque": False, "autorisation_requise": False,
      "installable": False, "interne": True},
+    # Have I Been Pwned (vigie/fuites.py, 01/12/2026) : le domaine = liste publique des
+    # fuites dont ce site est la source (sans clé) ; l'adresse = clé HIBP facultative, et
+    # seulement dans un combo avec la case « accord écrit » (jamais en diag gratuit).
+    {"nom": "Have I Been Pwned", "lien": "https://haveibeenpwned.com",
+     "categorie": "Contrôle de Vigie", "facette": "email", "famille": "diag",
+     "install": "fourni avec Vigie", "usage": "python3 -m vigie fuites {cible}",
+     "cle_api": "non", "payant": False, "actif": False, "attaque": False,
+     "autorisation_requise": False, "installable": False, "interne": True},
+    {"nom": "Have I Been Pwned (adresse)", "lien": "https://haveibeenpwned.com",
+     "categorie": "Contrôle de Vigie", "facette": "email", "famille": "diag",
+     "install": "fourni avec Vigie", "usage": "python3 -m vigie fuites {cible}",
+     "cle_api": "facultative (HIBP_API_KEY)", "payant": False, "actif": False,
+     "attaque": False, "autorisation_requise": False, "installable": False,
+     "interne": True},
 ]
 
 

@@ -299,6 +299,10 @@ def main(arguments=None):
     msg = commandes.add_parser("messagerie",
                                help="signature DKIM et listes noires des e-mails d'un domaine")
     msg.add_argument("domaine")
+    fui = commandes.add_parser("fuites",
+                               help="Have I Been Pwned : fuites connues d'un domaine "
+                                    "(ou d'une adresse, avec une clé)")
+    fui.add_argument("cible")
     commandes.add_parser("questionnaire", help="afficher le questionnaire assureur")
 
     aut = commandes.add_parser("autorisation",
@@ -563,6 +567,10 @@ def main(arguments=None):
     if args.commande == "messagerie":
         from . import messagerie
         return messagerie.main([args.domaine])
+
+    if args.commande == "fuites":
+        from . import fuites
+        return fuites.main([args.cible])
 
     if args.commande == "autorisation":
         from . import mandat

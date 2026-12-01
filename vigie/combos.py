@@ -69,10 +69,18 @@ COMBOS = [
             "ses e-mails arrivent bien et voyagent chiffrés : SPF, DMARC, signature DKIM, "
             "chiffrement des serveurs mail (STARTTLS, MTA-STS, TLS-RPT), DNSSEC, listes "
             "noires de spam, et les domaines sosies qui peuvent envoyer des e-mails.",
+     # Enrichi le 01/12/2026 (demande d'Anass) : Have I Been Pwned sur le DOMAINE (liste
+     # publique, sans clé : le site lui-même a-t-il été piraté ?), puis, seulement si une
+     # adresse est donnée ET la case d'accord cochée : Blackbird (comptes de l'adresse) et
+     # Have I Been Pwned sur l'adresse (clé facultative). Jamais en diag gratuit.
      "etapes": [("checkdmarc", "cible"), ("Vigie e-mails", "cible"),
-                ("dnstwist", "cible")],
-     "note": "Compte 2 à 5 minutes. Si ta box bloque la porte 25 (fréquent), le chiffrement "
-             "des serveurs mail est noté « pas pu vérifier » : ce n'est pas un défaut."},
+                ("dnstwist", "cible"), ("Have I Been Pwned", "cible"),
+                ("Blackbird", "adresse"), ("Have I Been Pwned (adresse)", "adresse")],
+     "adresse": True,
+     "note": "Compte 2 à 5 minutes (jusqu'à 10 avec une adresse). Si ta box bloque la porte "
+             "25 (fréquent), le chiffrement des serveurs mail est noté « pas pu vérifier » : "
+             "ce n'est pas un défaut. L'adresse est facultative : sans elle, Blackbird et "
+             "la recherche de fuites de l'adresse ne tournent pas."},
     {"id": "domaine", "titre": "Vue d'ensemble d'un domaine", "genre": "passif",
      "cible": "domaine",
      "but": "Trouver tous les sous-domaines (les « adresses » rattachées au site) et les "
@@ -101,9 +109,15 @@ COMBOS = [
                 ("Social Analyzer", "cible")]},
     {"id": "email", "titre": "Une adresse e-mail", "genre": "personne",
      "cible": "email",
-     "but": "Sur quels sites l'adresse est inscrite (Holehe), et combien d'adresses "
-            "publiques existent sur son domaine (theHarvester, qui compte sans lister).",
-     "etapes": [("theHarvester", "domaine_email"), ("Holehe", "cible")]},
+     "but": "Sur quels sites l'adresse est inscrite (Holehe, Blackbird), si elle apparaît "
+            "dans une fuite de données connue (Have I Been Pwned, avec une clé), et combien "
+            "d'adresses publiques existent sur son domaine (theHarvester, qui compte sans "
+            "lister).",
+     "etapes": [("theHarvester", "domaine_email"), ("Holehe", "cible"),
+                ("Blackbird", "cible"), ("Have I Been Pwned (adresse)", "cible")],
+     "accord": "adresse",
+     "note": "La recherche de fuites demande une clé Have I Been Pwned (facultative) : "
+             "sans clé, elle est notée « pas vérifiée » et le reste tourne normalement."},
     {"id": "failles", "titre": "Failles connues", "genre": "actif",
      "cible": "domaine",
      "but": "Lister les sous-domaines et vérifier que le site répond, puis chercher les "
@@ -130,6 +144,17 @@ GENRES = {
 
 ACCORD = ("J'ai l'accord écrit de la personne concernée (ou c'est moi) pour chercher ses "
           "comptes en ligne.")
+# Une adresse e-mail : ses comptes ET ses fuites de données. Chercher les adresses d'un
+# prospect dans des fuites sans son accord est interdit (CNIL ; recel, art. 321-1).
+ACCORD_ADRESSE = ("J'ai l'accord écrit de la personne qui utilise cette adresse (ou c'est "
+                  "la mienne) pour chercher ses comptes en ligne et ses fuites de données.")
+
+
+def accord_de(combo):
+    """La phrase d'accord à cocher pour ce combo, ou "" s'il n'en faut pas."""
+    if combo.get("accord") == "adresse" or combo.get("adresse"):
+        return ACCORD_ADRESSE
+    return ACCORD if combo["genre"] == "personne" else ""
 
 
 class Refus(lancer_seul.Refus):
@@ -159,7 +184,7 @@ def _cible_etape(cible, quoi):
     return cible
 
 
-def preparer(ident, cible, accord=False, propre=None):
+def preparer(ident, cible, accord=False, propre=None, adresse=""):
     """Tout ce qu'on vérifie AVANT de lancer un combo.
 
     `propre(nom, cible)` dit si un outil actif peut partir sur cette cible (True), si
@@ -175,10 +200,27 @@ def preparer(ident, cible, accord=False, propre=None):
         raise Refus("Ce combo cherche des informations sur une personne : coche la case "
                     "qui dit que tu as son accord écrit (ou que c'est toi). Sans accord, "
                     "Vigie ne le lance pas.")
+    adresse = (adresse or "").strip()
+    if adresse and not combo.get("adresse"):
+        adresse = ""
+    if adresse:
+        try:
+            adresse, _ = fiches_outils.adapter_cible("L'adresse à vérifier", adresse,
+                                                     {"cible": "email"})
+        except fiches_outils.CibleInadaptee as erreur:
+            raise Refus(str(erreur)) from None
+        if not accord:
+            raise Refus("Tu as donné une adresse e-mail : Vigie va chercher ses comptes et "
+                        "ses fuites de données. Coche la case qui dit que tu as l'accord "
+                        "écrit de la personne (ou que c'est ta propre adresse). Sans "
+                        "accord, laisse la case de l'adresse vide.")
     propre = propre or (lambda nom, c: False)
     etapes = []
     for nom, quoi in combo["etapes"]:
-        etape = {"outil": nom, "cible": _cible_etape(cible, quoi), "propre": False,
+        if quoi == "adresse" and not adresse:
+            continue                       # adresse facultative : pas donnée, pas lancé
+        etape = {"outil": nom, "cible": adresse if quoi == "adresse"
+                 else _cible_etape(cible, quoi), "propre": False,
                  "saute": False, "raison": ""}
         fiche = lancer_seul.info(nom)
         try:
@@ -206,7 +248,7 @@ def preparer(ident, cible, accord=False, propre=None):
     if all(e["saute"] for e in etapes):
         raise Refus("Aucun outil de ce combo ne peut partir : "
                     + " ".join(e["raison"] for e in etapes))
-    return {"combo": combo, "cible": cible, "etapes": etapes}
+    return {"combo": combo, "cible": cible, "etapes": etapes, "adresse": adresse}
 
 
 def reussi(compte):

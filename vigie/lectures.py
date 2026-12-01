@@ -1057,6 +1057,9 @@ CONNUS = ("Facebook", "Instagram", "LinkedIn", "X", "Twitter", "TikTok", "YouTub
 _PROFIL = re.compile(r"^\[\+\]\s*([^:]{1,60}):\s*(https?://\S+)")
 # Sherlock « [-] Site: Not Found! » = pas de compte. Les autres « [-] » (« Blocked by bot
 # detection », « Error Connecting », « Timeout Error »…) = on ne sait pas.
+# Blackbird : « ✔️  [GitHub] https://github.com/… » = un compte (le reste n'est pas un
+# compte : « ❌ Error in Async HTTP Request [GET] https://… » est une erreur de réseau).
+_BLACKBIRD = re.compile(r"^(?:✔️?|✅)\s*\[([^\]]{1,60})\]\s+(https?://\S+)")
 _ABSENT_SHERLOCK = re.compile(r"^\[-\]\s*([^:]{1,60}):\s*(?:Not Found|Illegal)", re.I)
 _MUET_SHERLOCK = re.compile(r"^\[-\]\s*([^:]{1,60}):\s*(.+)$")
 # user-scanner : « [✔] GitHub [https://…] (pseudo): Found » / « [✘] … : Not Found »,
@@ -1095,7 +1098,7 @@ def presence_detail(sortie):
     Seule une ligne « trouvé » donne un compte : jamais l'adresse d'une ligne d'erreur."""
     trouves, absents, muets, expres = {}, [], {}, []
     for ligne in _lignes(sortie):
-        m = _PROFIL.match(ligne)
+        m = _PROFIL.match(ligne) or _BLACKBIRD.match(ligne)
         if m:
             site = m.group(1).strip()
             trouves.setdefault(site, m.group(2).rstrip(".,;"))
@@ -1275,6 +1278,101 @@ def _holehe(sortie, cible):
              "pas de compte. " if non else "")
             + "Chaque compte est une porte d'entrée si le même mot de passe sert ailleurs.",
             puces, ["comptes_mail"])
+
+
+def _blackbird(sortie, cible):
+    """Blackbird (adresse e-mail) : « ✔️ [Site] adresse » = un compte existe ; « No accounts
+    were found » = aucun ; « Check completed … (N sites) » = combien de sites vérifiés.
+    Les lignes d'erreur de réseau ne sont jamais des comptes."""
+    texte = _propre(sortie)
+    trouves = {}
+    for ligne in _lignes(sortie):
+        m = _BLACKBIRD.match(ligne)
+        if m:
+            trouves.setdefault(m.group(1).strip(), m.group(2).rstrip(".,;"))
+    total = re.search(r"Check completed in [\d.]+ seconds \((\d+) sites?\)", texte)
+    rien = re.search(r"No accounts were found", texte, re.I)
+    erreurs = len(re.findall(r"Error in (?:Async |Sync )?HTTP Request", texte))
+    if not trouves and not rien and not total:
+        return None
+    nb = total.group(1) if total else "?"
+    puces = [f"Un compte existe sur : {site}" for site in sorted(trouves, key=str.lower)]
+    if erreurs:
+        puces.append(f"{_pluriel(erreurs, 'site')} n'{'ont' if erreurs > 1 else 'a'} pas "
+                     "répondu (réseau ou protection anti-robots) : on ne sait pas.")
+    if not trouves:
+        return (f"Blackbird ne voit l'adresse {cible} sur aucun des {nb} sites vérifiés.",
+                "Peu de traces en ligne pour cette adresse : c'est discret.", puces, [])
+    noms = sorted(trouves, key=str.lower)
+    return (f"L'adresse {cible} a un compte sur {_pluriel(len(noms), 'site')} : "
+            + ", ".join(noms[:6]) + (" …" if len(noms) > 6 else "") + ".",
+            f"Sur les autres sites vérifiés ({nb} en tout), on ne la voit pas. Chaque compte "
+            "est une porte d'entrée si le même mot de passe sert ailleurs.",
+            puces, ["comptes_mail"])
+
+
+def _quand(date):
+    """« 2019-05-14 » -> « mai 2019 »."""
+    mois = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
+            "septembre", "octobre", "novembre", "décembre"]
+    m = re.match(r"(\d{4})-(\d{2})", date or "")
+    return f"{mois[int(m.group(2)) - 1]} {m.group(1)}" if m else "date inconnue"
+
+
+def _hibp(sortie, cible):
+    """Have I Been Pwned (vigie/fuites.py, JSON). Jamais une donnée de la fuite : le nom,
+    la date et le genre de données perdues seulement."""
+    donnees = _json(sortie)
+    if not isinstance(donnees, dict) or "genre" not in donnees and "erreur" not in donnees:
+        return None
+    qui = donnees.get("cible") or cible
+    adresse = donnees.get("genre") == "adresse"
+    if donnees.get("sans_cle"):
+        return (f"Fuites de l'adresse {qui} : pas vérifié (il faut une clé Have I Been "
+                "Pwned).",
+                "Ce n'est pas un défaut de l'adresse : la vérification n'a simplement pas "
+                "été faite. Le reste du combo est valable.",
+                [f"Fuites de l'adresse : pas pu vérifier sans clé Have I Been Pwned. "
+                 f"{donnees.get('comment', '')}".strip()], [])
+    if donnees.get("erreur"):
+        quoi = f"l'adresse {qui}" if adresse else f"le domaine {qui}"
+        return (f"Fuites de données pour {quoi} : pas pu vérifier.",
+                f"Raison : {donnees['erreur']}.",
+                [f"Fuites de données : pas pu vérifier ({donnees['erreur']})."], [])
+    fuites = donnees.get("fuites") or []
+    if not fuites:
+        if adresse:
+            return (f"L'adresse {qui} n'apparaît dans aucune fuite de données connue de "
+                    "Have I Been Pwned.",
+                    "Bonne nouvelle : aucun mot de passe de cette adresse n'a été publié "
+                    "dans les fuites connues.",
+                    [], [])
+        return (f"Le site {qui} ne figure dans aucune fuite de données connue.",
+                "Have I Been Pwned ne connaît aucun piratage de ce site dont les données "
+                "auraient été publiées.",
+                [], [])
+    puces = []
+    for f in fuites[:6]:
+        detail = ", ".join(f.get("donnees") or []) or "données non précisées"
+        comptes = (", " + f"{f['comptes']:,}".replace(",", " ") + " comptes"
+                   if isinstance(f.get("comptes"), int) and not adresse else "")
+        puces.append(f"{f.get('nom')} ({_quand(f.get('date'))}{comptes}) : {detail}.")
+    graves = [f for f in fuites if f.get("mots_de_passe")]
+    if adresse:
+        cle = ("fuite_adresse", "L'adresse est dans " + _pluriel(len(fuites), "fuite")
+               + " de données" + (" avec des mots de passe" if graves else ""))
+        return (f"L'adresse {qui} apparaît dans {_pluriel(len(fuites), 'fuite')} de données "
+                "connue" + ("s" if len(fuites) > 1 else "") + ".",
+                ("Des mots de passe ont fuité avec elle : s'il sert encore quelque part, un "
+                 "escroc peut entrer dans ce compte." if graves else
+                 "Elle est connue des escrocs : elle recevra plus de faux e-mails ciblés."),
+                puces, [cle])
+    cle = ("fuite_site", f"Le site a été piraté : {_pluriel(len(fuites), 'fuite')} de "
+                         "données publiée" + ("s" if len(fuites) > 1 else ""))
+    return (f"Le site {qui} a été piraté : {_pluriel(len(fuites), 'fuite')} de données "
+            "connue" + ("s" if len(fuites) > 1 else "") + " (Have I Been Pwned).",
+            "Les données des clients ou des inscrits de ce site circulent : les personnes "
+            "concernées doivent changer leur mot de passe.", puces, [cle])
 
 
 def _phoneinfoga(sortie, cible):
@@ -1562,7 +1660,8 @@ LECTURES = {
     "whatweb": _whatweb, "lighthouse": _lighthouse, "pa11y": _pa11y,
     "linkchecker": _linkchecker, "gowitness": _gowitness, "wpprobe": _wpprobe,
     "sherlock": _profils, "maigret": _profils, "social analyzer": _profils,
-    "user-scanner": _profils, "holehe": _holehe, "phoneinfoga": _phoneinfoga,
+    "user-scanner": _profils, "holehe": _holehe, "blackbird": _blackbird,
+    "have i been pwned": _hibp, "have i been pwned (adresse)": _hibp, "phoneinfoga": _phoneinfoga,
     "instaloader": _instaloader, "exiftool": _metadonnees, "exiv2": _metadonnees,
     "nmap": _nmap, "nuclei": _nuclei,
     "naabu": _par_traducteur("naabu", ".json", "portes ouvertes"),

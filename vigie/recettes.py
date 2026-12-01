@@ -1052,6 +1052,12 @@ RECETTES = {
                    depot_python("https://github.com/smicallef/spiderfoot", "requirements.txt",
                                 "sf.py", "spiderfoot", "SpiderFoot",
                                 nettoyer_pipx="spiderfoot-ng", python="3.12"), TOUS),
+    # Blackbird (01/12/2026) : un script Python (blackbird.py), pas un paquet ; « blackbird »
+    # sur PyPI est un AUTRE logiciel -> dépôt exact. Ses versions figées (aiohttp, pillow)
+    # n'ont pas de version prête pour Python 3.14 : Python 3.12 à part, comme SpiderFoot.
+    "blackbird": ("dépôt GitHub exact + Python 3.12 à part (recette Vigie)",
+                  depot_python("https://github.com/p1ngul1n0/blackbird", "requirements.txt",
+                               "blackbird.py", "blackbird", "Blackbird", python="3.12"), TOUS),
     "zircolite": (SCRIPT, depot_python("https://github.com/wagga40/Zircolite", None,
                                        "zircolite.py", "zircolite", "Zircolite"), TOUS),
     # pipx posait DPAT avec pour seules commandes « test » et « tests » (= pytest) !
@@ -1302,4 +1308,4 @@ def a_reparer():
 
 
 # Outil (minuscules) -> commande que sa recette écrit.
-LANCEURS_DE_RECETTE = {"spiderfoot": "spiderfoot"}
+LANCEURS_DE_RECETTE = {"spiderfoot": "spiderfoot", "blackbird": "blackbird"}
