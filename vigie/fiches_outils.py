@@ -116,7 +116,7 @@ FICHES = {
     "arjun": _f("découvre les paramètres cachés qu'une page accepte (utile pour trouver "
                 "des entrées oubliées sur un endpoint)", "url",
                 ligne=["arjun", "-u", "{cible}", "--stable"]),
-    # SpiderFoot : version RAPIDE ici (11 sources, 10 min max, spiderfoot.py) ; les 25
+    # SpiderFoot : version RAPIDE ici (21 sources, 10 min max, spiderfoot.py) ; les 25
     # sources (20 min max) passent par le « Diagnostic approfondi » des Combos. Sortie
     # JSON traduite. Son interface web s'ouvre aussi depuis « Ouvrir un outil ».
     "spiderfoot": _f("rassemble en un seul passage ce que les sources publiques les plus "
