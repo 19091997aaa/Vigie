@@ -72,6 +72,11 @@ PAYANTS = {"uncover", "robin", "snyk", "pentagi"}
 # place dans un outil de diagnostic et d'audit (et « Ouvrir » tombait en erreur).
 RETIRES = {"adguard home"}
 
+# Outils de la famille « diag » (OSINT passif) qui ne font PAS partie du diagnostic gratuit
+# à froid : ils cherchent sur une PERSONNE et ne tournent que dans un combo, avec la case
+# « accord écrit » cochée. Blackbird (01/12/2026) : comptes d'une adresse e-mail.
+HORS_DIAG_GRATUIT = {"blackbird"}
+
 
 def _est_payant(outil):
     nom = (outil.get("nom") or "").strip().lower()

@@ -551,6 +551,27 @@ mail (Spamhaus, SpamCop, PSBL, Mailspike, Barracuda) : chaque liste est d'abord 
 presque toujours à un hébergeur, pas au client. La conclusion a une rubrique « Ce que Vigie
 n'a pas pu vérifier » (`a_confirmer`) et dit chaque protection en place (✓).
 
+**Blackbird + Have I Been Pwned (01/12/2026)** : demande d'Anass, dans le combo e-mails.
+**Have I Been Pwned** = contrôle interne `vigie/fuites.py` (`python3 -m vigie fuites cible`,
+JSON, deux entrées de `lancer_seul.INTERNES`) : sur le **domaine**, sans clé, la liste
+publique HIBP (`/breaches?domain=`) dit si le site LUI-MÊME a été piraté (clé `fuite_site`,
+aucune adresse cherchée) ; sur une **adresse** (`/breachedaccount`, clé `fuite_adresse`,
+critique si des mots de passe ont fuité), il faut une clé HIBP payante : variable
+`HIBP_API_KEY` ou carte « Clé Have I Been Pwned » de l'onglet Combos (route
+`/combos/cle-hibp`, machine seulement, `~/.config/vigie/hibp.env` en 600) ; sans clé =
+« pas vérifié » dans « Ce que Vigie n'a pas pu vérifier », le reste tourne. Jamais une donnée
+de fuite : nom, date, genre de données ; fuite « sensible » jamais nommée. Pwned Passwords
+non branché (il faudrait taper un mot de passe). **Blackbird** (dépôt exact p1ngul1n0/blackbird,
+recette `depot_python` + Python 3.12 à part ; « blackbird » sur PyPI = autre logiciel) :
+`blackbird -e adresse --no-nsfw --timeout 20`, jamais `--ai` ni `--dump` ; lecture `_blackbird`,
+comptes réunis avec Holehe (`presence_detail`). Famille diag mais **hors diag gratuit**
+(`registre.HORS_DIAG_GRATUIT`). Combo `messagerie` : case **adresse facultative** ; avec une
+adresse, case d'accord obligatoire (`combos.ACCORD_ADRESSE`, comptes ET fuites, notée au
+journal), sinon Blackbird et HIBP adresse ne tournent pas. Combo `email` : + Blackbird + HIBP
+adresse. Verdict : une fuite ne change pas la réponse à « usurpable ? »
+(`verdict.HORS_QUESTION`), elle est ajoutée (« Mais attention : … ») et colore le verdict.
+Catalogue : 223 outils (220 au registre, 42 en famille diag dont Blackbird hors gratuit).
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section

@@ -129,6 +129,25 @@ CONSEQUENCES = {
                       "devis, factures et relances n'arrivent plus.",
     },
 
+    # Have I Been Pwned (combo « Protection des e-mails », 01/12/2026).
+    "fuite_site": {
+        "attaquant": "Les données volées sur votre site (adresses, parfois mots de passe) "
+                     "circulent : un escroc peut s'en servir pour écrire à vos clients en "
+                     "se faisant passer pour vous, ou essayer leurs mots de passe ailleurs.",
+        "entreprise": "Perte de confiance des clients, et du temps pour les prévenir et "
+                      "sécuriser le site.",
+        "loi": "Une fuite de données personnelles se déclare à la CNIL dans les 72 heures "
+               "et, si le risque est élevé, aux personnes concernées (RGPD, art. 33 et 34).",
+    },
+    "fuite_adresse": {
+        "attaquant": "Un escroc peut essayer le mot de passe publié avec cette adresse sur "
+                     "la messagerie et les autres comptes : s'il sert encore, il entre.",
+        "entreprise": "Une messagerie prise peut servir à envoyer de fausses factures à vos "
+                      "clients ou à lire vos échanges pendant des semaines.",
+        "assurance": "Beaucoup d'assureurs demandent la double authentification sur la "
+                     "messagerie : sans elle, un sinistre peut être moins bien couvert.",
+    },
+
     # ---------------- Site : connexion chiffrée ----------------
     "https": {
         "attaquant": "Sur un Wi-Fi public (hôtel, gare, café), quelqu'un peut lire ou "

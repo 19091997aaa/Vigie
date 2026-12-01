@@ -78,6 +78,12 @@ FICHES = {
     "instaloader": _f("télécharge les photos et infos publiques d'un compte Instagram",
                       "pseudo", ligne=["instaloader", "{cible}"]),
     # -NP : jamais de demande de « mot de passe oublié » (elle préviendrait la personne).
+    # Blackbird (01/12/2026) : sur quels sites une adresse a un compte (listes WhatsMyName).
+    # --no-nsfw : pas de sites pour adultes ; le lanceur se place dans son dossier (il y lit
+    # ses listes de sites). Jamais --dump (copie des pages) ni --ai (envoie à un service).
+    "blackbird": _f("cherche sur quels sites une adresse e-mail a servi à créer un compte",
+                    "email", ligne=["blackbird", "-e", "{cible}", "--no-nsfw",
+                                    "--timeout", "20"], delai=6 * 60),
     "holehe": _f("vérifie sur quels sites une adresse e-mail a servi à créer un compte",
                  "email", ligne=["holehe", "{cible}", "--no-color", "--no-clear", "-NP"]),
     "ghunt": _f("cherche ce que Google montre publiquement sur une adresse Gmail",
@@ -122,6 +128,16 @@ FICHES = {
                         "serveurs mail ne sont pas sur une liste noire de spam", "domaine",
                         ligne=[sys.executable, "-m", "vigie", "messagerie", "{cible}"],
                         delai=3 * 60),
+    # Have I Been Pwned (vigie/fuites.py) : sans clé pour le domaine, clé facultative pour
+    # une adresse. Jamais une donnée de fuite recopiée : nom, date, genre de données.
+    "have i been pwned": _f("vérifie si le site du domaine a lui-même été piraté et ses "
+                            "données publiées (liste publique Have I Been Pwned)", "domaine",
+                            ligne=[sys.executable, "-m", "vigie", "fuites", "{cible}"],
+                            delai=60),
+    "have i been pwned (adresse)": _f("vérifie si une adresse e-mail apparaît dans une fuite "
+                                      "de données connue (clé Have I Been Pwned)", "email",
+                                      ligne=[sys.executable, "-m", "vigie", "fuites",
+                                             "{cible}"], delai=60),
     "gau": _f("retrouve les anciennes adresses de pages d'un site dans les archives "
               "d'Internet", "domaine"),
     "httpx": _f("vérifie si un site répond et relève son titre et sa technologie", "url"),

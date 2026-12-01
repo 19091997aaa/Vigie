@@ -846,8 +846,8 @@ class Installeur(unittest.TestCase):
 
     def test_catalogue_complet_et_categorise(self):
         outils_catalogue = installeur.charger()
-        self.assertEqual(len(outils_catalogue), 222)
-        self.assertEqual(sum(installeur.categories(outils_catalogue).values()), 222)
+        self.assertEqual(len(outils_catalogue), 223)       # + Blackbird (01/12/2026)
+        self.assertEqual(sum(installeur.categories(outils_catalogue).values()), 223)
 
     def test_binaires_lus_dans_la_sortie_de_pipx(self):
         sortie = ("  installed package sherlock-project 0.15.0\n"
@@ -1586,13 +1586,16 @@ class TestRegistre(unittest.TestCase):
     def test_charge_les_220_outils_trouves(self):
         from vigie import registre
         tout = registre.charger()
-        self.assertEqual(len(tout), 219)          # 222 - 2 introuvables - AdGuard Home
+        # 222 - 2 introuvables - AdGuard Home + Blackbird (01/12/2026)
+        self.assertEqual(len(tout), 220)
         self.assertTrue(all("famille" in o for o in tout))
 
     def test_familles_bien_reparties(self):
         from vigie import registre
         g = registre.par_famille()
-        self.assertEqual(len(g["diag"]), 41)   # AdGuard Home retiré le 30/11/2026
+        # AdGuard Home retiré le 30/11/2026 ; Blackbird ajouté le 01/12/2026 (famille diag,
+        # mais hors du diagnostic gratuit : registre.HORS_DIAG_GRATUIT).
+        self.assertEqual(len(g["diag"]), 42)
         self.assertEqual(len(g["gate"]), 66)
 
     def test_outils_offensifs_exigent_autorisation(self):
@@ -1730,7 +1733,7 @@ class TestInterfaceOutils(unittest.TestCase):
         with mock.patch.object(presence, "etat", return_value={"Sherlock": True}):
             p = interface_outils.page()
         self.assertIn("m-installe'>installé", p)
-        self.assertIn("<b>1</b> outil sur\n215 est installé", p)
+        self.assertIn("<b>1</b> outil sur\n216 est installé", p)
         self.assertIn("— 1 installé</h2>", p)
         self.assertIn("✓ Sherlock", p)
         premier = re.search(r"<optgroup label='Diagnostic[^']*'><option value='([^']+)'", p)
