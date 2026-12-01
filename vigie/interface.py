@@ -20,7 +20,8 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import (__version__, interface_bilan, interface_collecte, interface_combos,
-               interface_duel, interface_graphiques, interface_manuel, interface_outils, rapport)
+               interface_duel, interface_ghunt, interface_graphiques, interface_manuel,
+               interface_outils, rapport)
 from .cli import dossier_rapport, lancer, nettoyer_domaine
 from .modeles import Cible, ControleImpossible
 
@@ -450,6 +451,11 @@ def fabrique(sortie, code):
             if adresse.path == "/outils-un":
                 self._envoyer(200, interface_outils.page())
                 return
+            if adresse.path == "/ghunt":
+                demande = urllib.parse.parse_qs(adresse.query).get("adresse", [""])[0][:200]
+                self._envoyer(200, interface_ghunt.page(adresse=demande),
+                              [("Cache-Control", "no-store")])
+                return
             resultat_outil = re.fullmatch(r"/outil/resultat/([A-Za-z0-9_-]{8,40})(/etat)?",
                                           adresse.path)
             if resultat_outil and resultat_outil.group(2):
@@ -619,7 +625,29 @@ def fabrique(sortie, code):
                     ident = interface_outils.lancer(corps, AUTORISATIONS, JOURNAL, RESULTATS)
                     self._envoyer(303, "", [("Location", f"/outil/resultat/{ident}")])
                 except interface_outils.lancer_seul.Refus as erreur:
-                    self._envoyer(400, interface_outils.page(str(erreur)))
+                    # GHunt : la raison s'affiche sur SA page, avec l'étape de connexion.
+                    if interface_outils.est_ghunt(corps):
+                        self._envoyer(400, interface_ghunt.page(
+                            str(erreur), adresse=interface_outils.cible_de(corps)))
+                    else:
+                        self._envoyer(400, interface_outils.page(str(erreur)))
+                return
+            if self.path in ("/ghunt/relier", "/ghunt/ecouter", "/ghunt/annuler",
+                             "/ghunt/delier"):
+                # Relier GHunt à Google : depuis la machine elle-même seulement.
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    self._envoyer(403, interface_ghunt.page(
+                        "GHunt se relie à Google depuis l'ordinateur où tourne Vigie, pas "
+                        "depuis le téléphone."))
+                    return
+                taille = min(int(self.headers.get("Content-Length", "0") or 0), 32768)
+                corps = self.rfile.read(taille).decode("utf-8", "replace")
+                action = self.path.rsplit("/", 1)[1]
+                if action == "relier":
+                    contenu = interface_ghunt.relier(corps)
+                else:
+                    contenu = getattr(interface_ghunt, action)()
+                self._envoyer(200, contenu, [("Cache-Control", "no-store")])
                 return
 
             if self.path == "/manuel/cibles":
