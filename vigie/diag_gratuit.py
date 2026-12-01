@@ -84,7 +84,8 @@ OUTILS = {
 
 def noms_famille():
     """Les noms des outils classés « diagnostic gratuit » dans le catalogue (41 : AdGuard Home retiré le 30/11/2026)."""
-    return sorted(o["nom"] for o in registre.charger() if o["famille"] == "diag")
+    return sorted(o["nom"] for o in registre.charger() if o["famille"] == "diag"
+                  and o["nom"].lower() not in registre.HORS_DIAG_GRATUIT)
 
 
 def bilan(deroule, installe=None):

@@ -90,6 +90,8 @@ GRAVITE = {
     "spf_permissif": CRITIQUE, "spf_trop_long": IMPORTANT, "dmarc_rapports": INFO,
     "dkim": INFO, "dkim_faible": INFO, "mta_sts": INFO, "tls_rpt": INFO, "dnssec": INFO,
     "starttls_mx": IMPORTANT, "certificat_mail": IMPORTANT, "liste_noire": IMPORTANT,
+    # Have I Been Pwned (01/12/2026).
+    "fuite_site": IMPORTANT, "fuite_adresse": IMPORTANT,
 }
 # Une même clé peut être plus grave selon la situation (le titre que donne la lecture).
 _GRAVITE_TITRE = [
@@ -98,6 +100,7 @@ _GRAVITE_TITRE = [
     (re.compile(r"\?all|sans consigne", re.I), "spf_permissif", IMPORTANT),
     (re.compile(r"quarantine|quarantaine", re.I), "dmarc", INFO),
     (re.compile(r"\b512\b", re.I), "dkim_faible", IMPORTANT),
+    (re.compile(r"mots de passe", re.I), "fuite_adresse", CRITIQUE),
 ]
 
 # Le nom d'un problème quand la lecture ne donne qu'une clé.
@@ -130,6 +133,8 @@ TITRES = {
     "starttls_mx": "Le serveur mail ne chiffre pas les e-mails reçus",
     "certificat_mail": "Le certificat du serveur mail n'est pas valide",
     "liste_noire": "Un serveur mail est sur une liste noire de spam",
+    "fuite_site": "Le site a été piraté et ses données publiées",
+    "fuite_adresse": "L'adresse est dans une fuite de données",
 }
 
 # 1 à 3 actions concrètes : ce que le dirigeant (ou son prestataire) fait, en une phrase.
@@ -185,6 +190,10 @@ ACTIONS = {
                "rapports de livraison chiffrée.",
     "dnssec": "Activer DNSSEC chez le bureau d'enregistrement du domaine (souvent une case "
               "à cocher).",
+    "fuite_adresse": "Changer tout de suite le mot de passe de cette adresse (et partout où "
+                     "il servait), puis activer la double authentification sur la messagerie.",
+    "fuite_site": "Vérifier que la faille du site est corrigée, faire changer les mots de "
+                  "passe des inscrits et, si ce n'est pas fait, déclarer la fuite à la CNIL.",
 }
 RIEN_A_FAIRE = "Rien à corriger. Relancer ce combo dans 3 mois pour vérifier que ça tient."
 
@@ -214,9 +223,9 @@ _CLE_PAR_TEXTE = [
 _DOUTEUX = re.compile(r"fausse alerte|à vérifier|peut-être", re.I)
 
 # À gravité égale, ce qui compte le plus d'abord (et donc les actions dans cet ordre).
-PRIORITE = ["spf", "dmarc", "spf_permissif", "spf_trop_long", "liste_noire", "starttls_mx",
+PRIORITE = ["fuite_adresse", "spf", "dmarc", "spf_permissif", "spf_trop_long", "liste_noire", "starttls_mx",
             "certificat_mail", "domaines_imitateurs", "dkim", "dkim_faible",
-            "dmarc_rapports", "mta_sts", "tls_rpt", "dnssec"]
+            "dmarc_rapports", "mta_sts", "tls_rpt", "dnssec", "fuite_site", "comptes_mail"]
 
 MAX_ACTIONS = 3
 MAX_RISQUES = 3
@@ -266,6 +275,18 @@ def _lire(nom, sortie, cible):
     return l1, l2, puces or [], cles or []
 
 
+# Clés qui ne répondent pas à la question du combo (dites à côté du verdict).
+HORS_QUESTION = {"messagerie": {"fuite_site", "fuite_adresse", "comptes_mail"}}
+_RANG = {"urgent": CRITIQUE, "mauvais": IMPORTANT, "attention": INFO, "bon": "OK"}
+
+
+def _niveau(liste):
+    pire = min((ORDRE[p["niveau"]] for p in liste), default=ORDRE.get("OK", 3))
+    return ("urgent" if pire == ORDRE[CRITIQUE] else
+            "mauvais" if pire == ORDRE[IMPORTANT] else
+            "attention" if liste else "bon")
+
+
 def _cible_outil(nom, cible):
     """La cible telle que l'outil l'a reçue (le domaine d'une adresse pour theHarvester)."""
     if "@" in cible and nom.lower() == "theharvester":
@@ -306,7 +327,7 @@ def conclure(combo, cible, sorties):
             pannes.append(nom)
             continue
         sortie = s.get("sortie") or ""
-        cible_outil = _cible_outil(nom, cible)
+        cible_outil = s.get("cible") or _cible_outil(nom, cible)
         lu = _lire(nom, sortie, cible_outil)
         # Le lecteur du bilan (failles, portes, avec leur gravité) : comme le rapport
         # fusionné. Seules les failles et les portes non « normales » sont des problèmes.
@@ -383,14 +404,23 @@ def conclure(combo, cible, sorties):
         verdict = ("On ne peut pas conclure : aucun outil n'a donné de résultat lisible. "
                    "Regarde plus bas ce qui s'est passé pour chacun.")
     else:
-        pire = min((ORDRE[p["niveau"]] for p in liste), default=ORDRE.get("OK", 3))
-        niveau = ("urgent" if pire == ORDRE[CRITIQUE] else
-                  "mauvais" if pire == ORDRE[IMPORTANT] else
-                  "attention" if liste else "bon")
+        # Un point qui ne répond pas à LA question du combo (une fuite de données dans le
+        # combo e-mails) ne change pas la réponse : il est ajouté à côté, et la couleur
+        # suit le plus grave des deux.
+        a_cote = HORS_QUESTION.get(combo.get("id"), set())
+        dans = [p for p in liste if p["base"] not in a_cote]
+        hors = [p for p in liste if p["base"] in a_cote
+                and p["niveau"] in (CRITIQUE, IMPORTANT)]
+        niveau = _niveau(dans)
         verdict = reponses[niveau]
-        if niveau == "attention" and len(liste) > 1:
+        if niveau == "attention" and len(dans) > 1:
             verdict = verdict.replace("un point à surveiller",
-                                      f"{len(liste)} points à surveiller")
+                                      f"{len(dans)} points à surveiller")
+        if hors:
+            verdict += " Mais attention : " + " ; ".join(
+                p["titre"][0].lower() + p["titre"][1:] for p in hors[:2]) + "."
+            if ORDRE[_RANG[_niveau(hors)]] < ORDRE[_RANG[niveau]]:
+                niveau = _niveau(hors)
 
     desaccords = _desaccords(combo, liste, lectures_par_outil, pannes, lus, sorties)
     risques = _risques(liste)

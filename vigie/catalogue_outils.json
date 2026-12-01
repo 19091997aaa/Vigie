@@ -63,6 +63,13 @@
   "lien": "https://github.com/megadose/holehe"
  },
  {
+  "nom": "Blackbird",
+  "categorie": "OSINT : pseudos, e-mails, images, métadonnées",
+  "role": "Cherche sur quels sites une adresse e-mail (ou un pseudo) a un compte.",
+  "besoin": "rien",
+  "lien": "https://github.com/p1ngul1n0/blackbird"
+ },
+ {
   "nom": "Instaloader",
   "categorie": "OSINT : pseudos, e-mails, images, métadonnées",
   "role": "Télécharge des photos et métadonnées publiques d'Instagram.",

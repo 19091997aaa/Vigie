@@ -99,6 +99,17 @@
   "statut": "lu"
  },
  {
+  "nom": "Blackbird",
+  "lien": "https://github.com/p1ngul1n0/blackbird",
+  "categorie": "OSINT : pseudos, e-mails, images, métadonnées",
+  "facette": "email",
+  "install": "dépôt GitHub exact (git clone + requirements.txt) : recette Vigie, jamais par son seul nom (« blackbird » sur PyPI n'est pas cet outil)",
+  "usage": "blackbird -e {cible}  (cible = adresse email ; -u pseudo ; --no-nsfw, --json)",
+  "annexes": "Cherche une adresse ou un pseudo sur des centaines de sites (listes WhatsMyName). N'alerte pas la cible. Option IA (--ai) jamais utilisée par Vigie.",
+  "cle_api": "non",
+  "statut": "lu"
+ },
+ {
   "nom": "Instaloader",
   "lien": "https://github.com/instaloader/instaloader",
   "categorie": "OSINT : pseudos, e-mails, images, métadonnées",

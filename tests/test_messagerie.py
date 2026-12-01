@@ -55,12 +55,16 @@ def _conclure(cd, vm, twist="[]"):
 
 
 class LeCombo(unittest.TestCase):
-    def test_trois_outils_passifs(self):
+    def test_outils_passifs_sans_adresse(self):
         self.assertEqual([n for n, _ in COMBO["etapes"]],
-                         ["checkdmarc", "Vigie e-mails", "dnstwist"])
+                         ["checkdmarc", "Vigie e-mails", "dnstwist", "Have I Been Pwned",
+                          "Blackbird", "Have I Been Pwned (adresse)"])
         self.assertEqual(COMBO["genre"], "passif")
         plan = combos.preparer("messagerie", CIBLE)
         self.assertFalse(any(e["saute"] for e in plan["etapes"]))
+        # Sans adresse : ni Blackbird ni la recherche de fuites d'une adresse.
+        self.assertEqual([e["outil"] for e in plan["etapes"]],
+                         ["checkdmarc", "Vigie e-mails", "dnstwist", "Have I Been Pwned"])
         self.assertEqual(combos.resume_combos()[[c["id"] for c in combos.COMBOS]
                                                  .index("messagerie")]["manquants"], [])
 
