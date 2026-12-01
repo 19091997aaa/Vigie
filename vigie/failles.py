@@ -49,9 +49,12 @@ FUITES = {"F01", "F02", "F34"}
 # - F01, F02, F34 : Vigie ne cherche pas dans les fuites à froid.
 CORRESPONDANCE = {
     "spf": [(None, "F03")],
+    "spf_permissif": [(None, "F03")],
+    "spf_trop_long": [(None, "F03")],
     "dmarc": [(r"absent", "F04"),
               (r"p=none|simple surveillance|pas en blocage", "F05")],
     "dkim": [(None, "F06")],
+    "dkim_faible": [(None, "F06")],
     "domaines_imitateurs": [(r"recevoir du courrier", "F11"), (None, "F10")],
     "bibliotheques": [(None, "F16")],
     "certificat": [(None, "F17")],

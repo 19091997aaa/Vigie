@@ -296,6 +296,9 @@ def main(arguments=None):
     unp.add_argument("--nom", required=True, help="nom de l'outil (voir « registre »)")
     unp.add_argument("--cible", required=True, help="domaine, pseudo, e-mail… selon l'outil")
     unp.add_argument("--delai", type=int, default=300)
+    msg = commandes.add_parser("messagerie",
+                               help="signature DKIM et listes noires des e-mails d'un domaine")
+    msg.add_argument("domaine")
     commandes.add_parser("questionnaire", help="afficher le questionnaire assureur")
 
     aut = commandes.add_parser("autorisation",
@@ -556,6 +559,10 @@ def main(arguments=None):
         print(f"{compte['outil']} — {compte['secondes']} s{drapeau}\n")
         print(compte.get("traduction") or "Rien à afficher.")
         return 0
+
+    if args.commande == "messagerie":
+        from . import messagerie
+        return messagerie.main([args.domaine])
 
     if args.commande == "autorisation":
         from . import mandat
