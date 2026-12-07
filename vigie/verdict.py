@@ -76,6 +76,12 @@ QUESTIONS = {
         "urgent": "Non : au moins un problème grave, à corriger en priorité."}),
 }
 QUESTIONS["approfondi"] = QUESTIONS["rapport"]
+# Énumération réseau (07/12/2026) : Subfinder -> Naabu -> Nmap -> Nuclei, enchaînés.
+QUESTIONS["reseau"] = ("Le domaine laisse-t-il des portes d'entrée dangereuses sur Internet ?", {
+    "bon": "Non : seules des portes normales sont ouvertes, sans faille connue.",
+    "attention": "Pas de porte dangereuse, mais des points à surveiller.",
+    "mauvais": "Oui : des portes ou des services sont à vérifier et à corriger.",
+    "urgent": "Oui : au moins une porte ou une faille grave, à fermer en priorité."})
 _QUESTION_PAR_DEFAUT = ("Que disent les outils, tous ensemble ?", QUESTIONS["web"][1])
 
 # Gravité des clés que rendent les lectures (lectures.py). Même échelle que le rapport.

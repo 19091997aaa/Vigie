@@ -1496,11 +1496,19 @@ def _nmap(sortie, cible):
         _, _, niveau, texte = bilan._porte(qui, p["port"], cible, p["produit"])
         lignes.append((niveau, texte))
     if not portes:
-        return ("Aucune porte ouverte sur les 1 000 testées.",
+        return ("Aucune porte ouverte parmi celles testées.",
                 "Rien n'est exposé sur Internet : c'est très bien.", [])
     graves, importants, _ = _graves(lignes)
-    l1 = (f"{_pluriel(len(portes), 'porte ouverte', 'portes ouvertes')} : "
-          + ", ".join(str(p["port"]) for _, p in portes[:10]) + ".")
+    machines = {qui for qui, _ in portes}
+    if len(machines) > 1:
+        # Plusieurs machines (combo « Énumération réseau ») : on dit laquelle a quoi.
+        l1 = (f"{_pluriel(len(portes), 'porte ouverte', 'portes ouvertes')} sur "
+              f"{len(machines)} machines : "
+              + ", ".join(f"{qui} ({p['port']})" for qui, p in portes[:8])
+              + (" …" if len(portes) > 8 else "") + ".")
+    else:
+        l1 = (f"{_pluriel(len(portes), 'porte ouverte', 'portes ouvertes')} : "
+              + ", ".join(str(p["port"]) for _, p in portes[:10]) + ".")
     l2 = ("Au moins une est dangereuse ouverte à tout Internet : à fermer en priorité."
           if graves else "Certaines méritent d'être vérifiées." if importants
           else "Ce sont des portes normales pour un site (web, e-mail).")
