@@ -584,6 +584,19 @@ remplace `--top-ports`. Jamais « rien d'ouvert » sur l'avis du seul Naabu : Nm
 ses 1 000 portes ; Nuclei n'est sauté que si Nmap (lisible) ne voit aucune porte. Une étape
 qui ne donne rien = la suivante repart de ce qu'on a. Chaque étape dit ce qu'elle reçoit.
 
+**Adresse Gmail et message HIBP (07/12/2026)** : retour d'Anass sur le combo « Une adresse
+e-mail » lancé sur une adresse Gmail. `vigie/fournisseurs.py` = messageries grand public
+(gmail.com, outlook.com, orange.fr…) : theHarvester n'est **jamais lancé** sur leur domaine
+(570 sous-domaines de Google = bruit), refus expliqué dans `lancer_seul.preparer` (donc
+étape « sautée » du combo) ; un vieux résultat = « bruit technique ». La conclusion met ces
+outils dans « Mis de côté (bruit technique) » et nomme les comptes trouvés (Holehe +
+Blackbird réunis, `lectures.comptes_adresse`). HIBP : « une clé API est nécessaire » ;
+**pas de clé gratuite** pour une vraie adresse (vérifié le 07/12/2026 : plus petite formule
+~4,40 $/mois ; la clé de test ne marche que sur les adresses d'essai) ; gratuit = taper
+l'adresse sur le site. Outil absent : `lancer_seul.comment_installer` donne la ligne
+`python3 -m vigie installer --outil "Nom"` (installe UN outil, garde le compte rendu des
+autres) et la page officielle.
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section

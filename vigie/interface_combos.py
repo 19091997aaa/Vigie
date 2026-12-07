@@ -123,7 +123,8 @@ def formulaire_cle_hibp():
                if etat["presente"] else "")
     return f"""<div class="combo" id="cle-hibp"><h2>Clé Have I Been Pwned (facultatif)</h2>
 <p class="but">Pour savoir si une adresse e-mail est dans une fuite de données, Have I Been
-Pwned demande une clé (abonnement payant, sur haveibeenpwned.com/API/Key). Sans clé, les
+Pwned demande une clé API (sur haveibeenpwned.com/API/Key : pas de clé gratuite pour une vraie
+adresse, la plus petite formule coûte environ 4 € par mois). Sans clé, les
 combos tournent quand même ; seule cette vérification est notée « pas vérifiée ». La
 vérification du <b>domaine</b> (le site a-t-il été piraté ?) n'a pas besoin de clé.</p>
 <p class="note">{'Clé enregistrée (finit par « ' + html.escape(etat['fin']) + ' »).'

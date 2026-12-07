@@ -251,6 +251,11 @@ def preparer(nom, cible, propre_ok=False):
         raise Refus(str(erreur)) from None
     if not cible and fiche.get("cible") != "aucune":
         raise Refus("Indique une cible (domaine, pseudo, e-mail… selon l'outil).")
+    # theHarvester sur gmail.com = 570 sous-domaines de Google : du bruit (07/12/2026).
+    from . import fournisseurs
+    sautee = fournisseurs.raison_sautee(vrai_nom, cible)
+    if sautee:
+        raise Refus(sautee)
     if vrai_nom.lower() in _AVEC_CHROME:
         environnement_outil(vrai_nom)     # sans Chrome : refus clair AVANT de lancer
     ligne = ligne_lancement(nom, cible)
@@ -406,6 +411,21 @@ def duree(secondes):
     return spiderfoot.duree(secondes)
 
 
+def comment_installer(nom):
+    """Pour un outil absent : installer LUI seul, et son dépôt officiel (07/12/2026,
+    Anass : « Blackbird pas installé, c'est clair, mais comment je l'installe ? »)."""
+    fiche = info(nom) or {}
+    vrai = fiche.get("nom") or nom
+    phrases = []
+    if fiche.get("installable", True) and not fiche.get("payant"):
+        phrases.append(f"Plus rapide, pour installer seulement {vrai} : dans un terminal "
+                       f"ouvert dans le dossier de Vigie, colle cette ligne : "
+                       f"python3 -m vigie installer --outil \"{vrai}\"")
+    if fiche.get("lien"):
+        phrases.append(f"Sa page officielle (mode d'emploi) : {fiche['lien']}")
+    return phrases
+
+
 def expliquer(nom, compte):
     """Les phrases en français qui disent ce qui s'est passé pendant le lancement."""
     phrases = []
@@ -421,6 +441,7 @@ def expliquer(nom, compte):
         phrases.append("Prochaine étape : relance l'installeur de Vigie (le fichier "
                        "« installer-… » à double-cliquer) : il ne réessaie que les outils "
                        "ratés.")
+        phrases += comment_installer(nom)
         return phrases
     if compte.get("panne"):
         return [f"{nom} s'est arrêté en erreur.", compte["panne"]]

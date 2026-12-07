@@ -108,6 +108,42 @@ class AutresCombos(unittest.TestCase):
                          {"comptes_mail", "adresses_publiques"})
         self.assertNotIn("a****", json.dumps(c, ensure_ascii=False))
 
+    def test_gmail_theharvester_saute_et_mis_de_cote(self):
+        """07/12/2026 : theHarvester sur tout gmail.com = 570 sous-domaines de Google."""
+        plan = combos.preparer("email", "moi@gmail.com", accord=True)
+        etape = next(e for e in plan["etapes"] if e["outil"] == "theHarvester")
+        self.assertTrue(etape["saute"])
+        self.assertIn("messagerie grand public (Google)", etape["raison"])
+        self.assertIn("inutile de la scanner", etape["raison"])
+        # Les autres outils partent quand même.
+        self.assertFalse(next(e for e in plan["etapes"] if e["outil"] == "Holehe")["saute"])
+        # Une adresse de société : theHarvester tourne comme avant.
+        plan = combos.preparer("email", "contact@pavillon-noir.tech", accord=True)
+        self.assertFalse(next(e for e in plan["etapes"]
+                              if e["outil"] == "theHarvester")["saute"])
+
+    def test_gmail_conclusion_comptes_d_abord_bruit_a_part(self):
+        holehe = ("[+] spotify.com a****@gmail.com\n[+] instagram.com\n[+] adobe.com\n"
+                  "[-] twitter.com\n120 websites checked in 10 seconds")
+        harvester = ("[*] Emails found: 3\n----\na@gmail.com\n[*] Hosts found: 570\n"
+                     "mail.gmail.com\n[*] IPs found: 244\n")
+        sorties = [_ok("theHarvester", harvester), _ok("Holehe", holehe)]
+        c = verdict.conclure(combos.PAR_ID["email"], "moi@gmail.com", sorties)
+        self.assertEqual([p["cle"] for p in c["problemes"]], ["comptes_mail"])
+        titre = c["problemes"][0]["titre"]
+        self.assertIn("3 sites", titre)
+        for site in ("Spotify", "Instagram", "Adobe"):
+            self.assertIn(site, titre)
+        self.assertEqual(c["problemes"][0]["outils"], ["Holehe"])
+        self.assertTrue(any("bruit technique" in b.lower() for b in c["bruit"]))
+        self.assertNotIn("570", " ".join(c["bien"]))
+        self.assertIn("Mis de côté (bruit technique)", verdict.en_html(c))
+        # theHarvester sauté (pas lancé) : la raison est dite, à part.
+        c = verdict.conclure(combos.PAR_ID["email"], "moi@gmail.com",
+                             [{"outil": "theHarvester", "saute": True}, _ok("Holehe", holehe)])
+        self.assertTrue(any("inutile de la scanner" in b for b in c["bruit"]))
+        self.assertEqual(c["fiabilite"], "Conclusion tirée du seul outil de ce combo.")
+
     def test_pseudos_nombres_differents_explique(self):
         s1 = "[+] GitHub: https://github.com/anass\n"
         s2 = "[+] GitHub: https://github.com/anass\n[+] Reddit: https://www.reddit.com/user/anass\n"

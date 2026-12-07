@@ -578,3 +578,50 @@ class WhatWebUbuntuCasse(unittest.TestCase):
         self.assertIn("https://github.com/urbanadventurer/WhatWeb", appels[0])
         self.assertIn('exec ruby "', lanceur)
         self.assertIn("/WhatWeb/whatweb", lanceur)
+
+
+class MessageriesGrandPublic(unittest.TestCase):
+    """07/12/2026 : adresse Gmail -> theHarvester sur tout gmail.com = bruit."""
+
+    def test_fournisseurs(self):
+        from vigie import fournisseurs
+        self.assertEqual(fournisseurs.fournisseur("Moi@GMAIL.com"), "Google")
+        self.assertEqual(fournisseurs.fournisseur("orange.fr"), "Orange")
+        self.assertEqual(fournisseurs.fournisseur("contact@pavillon-noir.tech"), "")
+        self.assertEqual(fournisseurs.raison_sautee("Holehe", "a@gmail.com"), "")
+
+    def test_lancer_un_outil_refuse_theharvester_sur_gmail(self):
+        with self.assertRaises(lancer_seul.Refus) as refus:
+            lancer_seul.preparer("theHarvester", "gmail.com")
+        self.assertIn("messagerie grand public", str(refus.exception))
+
+    def test_vieux_resultat_theharvester_gmail_est_du_bruit(self):
+        sortie = "[*] Hosts found: 570\nmail.gmail.com\n[*] IPs found: 244\n"
+        texte = lectures.resumer("theHarvester", sortie, "gmail.com")
+        self.assertIn("Bruit technique", texte)
+        self.assertNotIn("570", texte)
+
+    def test_outil_absent_dit_comment_l_installer(self):
+        phrases = lancer_seul.expliquer("Blackbird", {"absent": True,
+                                                      "commande_absente": "blackbird"})
+        texte = " ".join(phrases)
+        self.assertIn('python3 -m vigie installer --outil "Blackbird"', texte)
+        self.assertIn("https://github.com/p1ngul1n0/blackbird", texte)
+
+    def test_installer_un_seul_outil_garde_le_compte_rendu(self):
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        chemin = os.path.join(tempfile.mkdtemp(), "installation.json")
+        with open(chemin, "w", encoding="utf-8") as f:
+            json.dump({"details": [{"nom": "Holehe", "installe": True, "repond": True},
+                                   {"nom": "Blackbird", "installe": False}]}, f)
+        racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        sortie = subprocess.run([sys.executable, "-m", "vigie", "installer", "--outil",
+                                 "blackbird", "--a-blanc", "--rapport", chemin],
+                                cwd=racine, capture_output=True, text=True, timeout=120)
+        self.assertIn("1 outils à traiter", sortie.stdout)
+        with open(chemin, encoding="utf-8") as f:
+            noms = [d["nom"] for d in json.load(f)["details"]]
+        self.assertEqual(sorted(noms), ["Blackbird", "Holehe"])

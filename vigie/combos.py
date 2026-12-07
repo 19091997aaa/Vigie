@@ -117,7 +117,9 @@ COMBOS = [
                 ("Blackbird", "cible"), ("Have I Been Pwned (adresse)", "cible")],
      "accord": "adresse",
      "note": "La recherche de fuites demande une clé Have I Been Pwned (facultative) : "
-             "sans clé, elle est notée « pas vérifiée » et le reste tourne normalement."},
+             "sans clé, elle est notée « pas vérifiée » et le reste tourne normalement. "
+             "Pour une adresse Gmail, Outlook, Orange… theHarvester n'est pas lancé : "
+             "fouiller tout le domaine d'un fournisseur ne dit rien sur la personne."},
     {"id": "failles", "titre": "Failles connues", "genre": "actif",
      "cible": "domaine",
      "but": "Lister les sous-domaines et vérifier que le site répond, puis chercher les "
