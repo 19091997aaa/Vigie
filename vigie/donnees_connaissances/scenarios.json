@@ -877,9 +877,12 @@
    "constats": [
     "assureur_donnees_chiffrees",
     "assureur_droits_admin",
-    "fuite_site"
+    "fuite_site",
+    "secret_expose"
    ],
-   "motifs": [],
+   "motifs": [
+    "disclosure|exposure|exposed|\\.env\\b|\\.git/"
+   ],
    "failles": [],
    "cas": [
     "C13",

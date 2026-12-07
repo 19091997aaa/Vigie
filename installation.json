@@ -13,20 +13,20 @@
   },
   "details": [
     {
-      "nom": "Sherlock",
-      "installe": false,
-      "repond": false,
-      "binaire": "",
-      "methode": "pipx (documenté)",
-      "raison": "à blanc : pipx install sherlock-project"
-    },
-    {
-      "nom": "Maigret",
+      "nom": "Semgrep",
       "installe": false,
       "repond": false,
       "binaire": "",
       "methode": "brew (documenté)",
-      "raison": "à blanc : brew install maigret"
+      "raison": "à blanc : brew install semgrep"
+    },
+    {
+      "nom": "Lynis",
+      "installe": false,
+      "repond": false,
+      "binaire": "",
+      "methode": "brew (documenté)",
+      "raison": "à blanc : brew install lynis"
     }
   ]
 }

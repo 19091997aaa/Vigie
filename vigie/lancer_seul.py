@@ -334,11 +334,14 @@ def _lecteur(nom):
     if nom == "owasp zap":
         from . import zap
         return zap
+    if nom == "trufflehog":
+        from . import secrets_site
+        return secrets_site
     return None
 
 
 def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None,
-           cibles=None, ports=None):
+           cibles=None, ports=None, reglage=None):
     """Lance UN outil PASSIF sur la cible et renvoie le compte rendu.
 
     Le compte rendu contient toujours une explication en français (« explication »,
@@ -352,6 +355,9 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None,
     `cibles` / `ports` (facultatifs, combos enchaînés) : plusieurs machines déjà
     vérifiées par l'appelant à la place de la seule cible, et des portes précises à la
     place des « 1 000 habituelles » (enchainement.arguments).
+    `reglage` (facultatif, combos) : « rapide », « complet » (Énumération réseau) ou
+    « secrets » (Nuclei du combo « Secrets exposés ») ajuste la ligne
+    (enchainement.regler).
     """
     import shutil
     prepa = preparer(nom, cible, propre_ok=propre_ok)
@@ -367,10 +373,10 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None,
         commande = ligne_v[0]
         arguments = [a.replace("{cible}", prepa["cible"]) for a in ligne_v[1:]]
         delai = delai_v
-    if cibles or ports:
+    if cibles or ports or reglage:
         from . import enchainement
         arguments = enchainement.arguments(vrai_nom, arguments, prepa["cible"],
-                                           cibles=cibles, ports=ports)
+                                           cibles=cibles, ports=ports, reglage=reglage)
     chemin = shutil.which(commande, path=outils.chemin_recherche())
     if lecteur and chemin:
         remarques += lecteur.avant_lancement(chemin)

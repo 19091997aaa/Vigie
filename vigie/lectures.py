@@ -1587,7 +1587,35 @@ def _nmap(sortie, cible):
     l2 = ("Au moins une est dangereuse ouverte à tout Internet : à fermer en priorité."
           if graves else "Certaines méritent d'être vérifiées." if importants
           else "Ce sont des portes normales pour un site (web, e-mail).")
-    return l1, l2, _puces_niveaux(lignes)
+    # Services + versions (Anass, 07/12/2026) : ce qui répond derrière chaque porte.
+    return l1, l2, _puces_niveaux(lignes) + _services_versions(portes)
+
+
+def _services_versions(portes):
+    """« exemple.fr, porte 80 : Apache httpd 2.4.58 (web) » pour chaque porte ouverte."""
+    puces = []
+    for qui, p in portes:
+        service = SERVICES_FR.get(p.get("service", ""), p.get("service", ""))
+        if p.get("produit"):
+            quoi = p["produit"] + (f" ({service})" if service else "")
+        elif service:
+            quoi = f"{service}, logiciel et version non dits"
+        else:
+            quoi = "logiciel non identifié"
+        puces.append(f"Derrière {qui}, porte {p['port']} : {quoi}")
+    return puces
+
+
+# Le nom d'un service Nmap en français simple (sinon le nom de Nmap tel quel).
+SERVICES_FR = {"http": "web", "https": "web chiffré", "ssl/http": "web chiffré",
+               "http-proxy": "web (relais)", "ssh": "accès à distance SSH",
+               "ftp": "transfert de fichiers FTP", "smtp": "envoi d'e-mails",
+               "submission": "envoi d'e-mails", "imap": "boîte mail", "imaps": "boîte mail",
+               "pop3": "boîte mail", "pop3s": "boîte mail", "mysql": "base de données",
+               "postgresql": "base de données", "ms-sql-s": "base de données",
+               "domain": "DNS", "ms-wbt-server": "bureau à distance (RDP)",
+               "microsoft-ds": "partage de fichiers Windows", "telnet": "accès à distance "
+               "non chiffré (Telnet)", "vnc": "prise de main à distance (VNC)"}
 
 
 def _nuclei(sortie, cible):
@@ -1600,6 +1628,33 @@ def _nuclei(sortie, cible):
     if not lignes:
         return None
     return _verdict_niveaux(lignes, "failles connues")
+
+
+def _trufflehog(sortie, cible):
+    """TruffleHog sur les fichiers publics du site (secrets_site.py) : jamais la valeur."""
+    from . import secrets_site
+    donnees = secrets_site.lire(sortie)
+    if donnees is None:
+        return None
+    pages, fichiers = donnees.get("pages", 0), donnees.get("fichiers", 0)
+    lu = (f"TruffleHog a fouillé {_pluriel(fichiers, 'fichier public', 'fichiers publics')}"
+          f" du site ({_pluriel(pages, 'page')} et leurs scripts)")
+    secrets = donnees.get("secrets") or []
+    if not fichiers:
+        return (f"Vigie n'a pu lire aucun fichier public de {cible}.",
+                "TruffleHog n'avait rien à fouiller : on ne peut pas conclure.", [])
+    if not secrets:
+        return (lu + " : aucune clé ni aucun mot de passe oublié.",
+                "Rien de secret ne traîne dans ce que voit un visiteur : c'est bon signe.",
+                [])
+    genres = sorted({s["genre"] for s in secrets})
+    puces = [f"{s['genre']} dans {s['url']}" + (f", ligne {s['ligne']}" if s.get("ligne")
+                                                 else "") for s in secrets]
+    return (lu + f" : {_pluriel(len(secrets), 'secret trouvé', 'secrets trouvés')} ("
+            + ", ".join(genres[:6]) + ").",
+            "N'importe quel visiteur peut le lire et s'en servir. Vigie ne garde pas sa "
+            "valeur et ne l'a pas essayé : il faut le changer chez le service concerné, "
+            "puis le retirer du site.", puces, [])
 
 
 def _semgrep(sortie, cible):
@@ -1755,6 +1810,7 @@ LECTURES = {
     "semgrep": _semgrep, "lynis": _lynis, "sqlmap": _sqlmap, "xsstrike": _xss,
     "dalfox": _xss, "dirsearch": _dirsearch, "arjun": _arjun, "cewl": _cewl,
     "clamav": _clamav, "the sleuth kit": _fls, "wapiti": _wapiti,
+    "trufflehog": _trufflehog,
 }
 LECTURES["katana"] = _katana
 
