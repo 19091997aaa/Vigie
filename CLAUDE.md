@@ -572,6 +572,18 @@ adresse. Verdict : une fuite ne change pas la réponse à « usurpable ? »
 (`verdict.HORS_QUESTION`), elle est ajoutée (« Mais attention : … ») et colore le verdict.
 Catalogue : 223 outils (220 au registre, 42 en famille diag dont Blackbird hors gratuit).
 
+**Combo « Énumération réseau » (07/12/2026)** : demande d'Anass, id `reseau` (genre actif,
+propres cibles seulement, rapport fusionné écrit tout seul). Premier combo **enchaîné**
+(`vigie/enchainement.py`) : Subfinder → Naabu reçoit le domaine + ses sous-domaines (15 au
+plus), **chacun revérifié comme propre cible** (un sous-domaine qui pointe ailleurs est écarté,
+raison affichée) → Nmap détaille seulement les portes vues par Naabu (`-p`, au lieu de ses
+1 000) → Nuclei teste les services trouvés (http/https pour un site, `machine:porte` sinon,
+20 au plus). Une étape est marquée par son entrée (`sous_domaines`, `portes_ouvertes`,
+`services` = `combos.CHAINES`) ; `lancer_seul.lancer(cibles=, ports=)` répète `-host`/`-u` et
+remplace `--top-ports`. Jamais « rien d'ouvert » sur l'avis du seul Naabu : Nmap vérifie avec
+ses 1 000 portes ; Nuclei n'est sauté que si Nmap (lisible) ne voit aucune porte. Une étape
+qui ne donne rien = la suivante repart de ce qu'on a. Chaque étape dit ce qu'elle reçoit.
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section

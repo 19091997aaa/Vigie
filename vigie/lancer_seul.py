@@ -290,7 +290,8 @@ def _lecteur(nom):
     return None
 
 
-def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None):
+def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None,
+           cibles=None, ports=None):
     """Lance UN outil PASSIF sur la cible et renvoie le compte rendu.
 
     Le compte rendu contient toujours une explication en français (« explication »,
@@ -301,6 +302,9 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None):
     montrer l'avancement pendant que l'outil tourne.
     `variante` (facultatif) : une autre version de l'outil que son lecteur connaît
     (SpiderFoot « approfondi » : 25 sources, 20 min) ; mêmes garde-fous.
+    `cibles` / `ports` (facultatifs, combos enchaînés) : plusieurs machines déjà
+    vérifiées par l'appelant à la place de la seule cible, et des portes précises à la
+    place des « 1 000 habituelles » (enchainement.arguments).
     """
     import shutil
     prepa = preparer(nom, cible, propre_ok=propre_ok)
@@ -316,6 +320,10 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None):
         commande = ligne_v[0]
         arguments = [a.replace("{cible}", prepa["cible"]) for a in ligne_v[1:]]
         delai = delai_v
+    if cibles or ports:
+        from . import enchainement
+        arguments = enchainement.arguments(vrai_nom, arguments, prepa["cible"],
+                                           cibles=cibles, ports=ports)
     chemin = shutil.which(commande, path=outils.chemin_recherche())
     if lecteur and chemin:
         remarques += lecteur.avant_lancement(chemin)

@@ -124,6 +124,23 @@ COMBOS = [
             "failles connues (Nuclei) et les erreurs de réglage du serveur web (Nikto).",
      "etapes": [("Subfinder", "cible"), ("httpx", "cible"), ("Nuclei", "cible"),
                 ("Nikto", "cible")]},
+    # Demande d'Anass (07/12/2026) : l'enchaînement classique, où chaque outil reçoit ce
+    # que le précédent a trouvé (enchainement.py) : Subfinder -> sous-domaines ; Naabu ->
+    # portes ouvertes sur ces noms ; Nmap -> le logiciel derrière CES portes seulement ;
+    # Nuclei -> failles connues sur CES services. Actif : propres cibles seulement, et
+    # chaque sous-domaine est revérifié un par un avant d'être scanné.
+    {"id": "reseau", "titre": "Énumération réseau", "genre": "actif", "cible": "domaine",
+     "rapport": True,
+     "but": "Faire le tour de ce que le domaine expose sur Internet, en chaîne : Subfinder "
+            "trouve les sous-domaines, Naabu cherche leurs portes ouvertes, Nmap dit quel "
+            "logiciel répond derrière chaque porte, puis Nuclei cherche les failles connues "
+            "sur ces services. Chaque outil travaille sur ce que le précédent a trouvé.",
+     "etapes": [("Subfinder", "cible"), ("Naabu", "sous_domaines"),
+                ("Nmap", "portes_ouvertes"), ("Nuclei", "services")],
+     "note": "Compte 10 à 40 minutes selon le nombre de sous-domaines (15 au plus). Un "
+             "sous-domaine qui pointe ailleurs que chez toi (hébergeur, autre service) est "
+             "écarté : ce n'est pas ta cible. Le rapport est écrit tout seul à la fin ; "
+             "relis-le avant de l'envoyer."},
     {"id": "endpoints", "titre": "Pages et paramètres cachés", "genre": "actif",
      "cible": "domaine",
      "but": "Parcourir le site pour lister toutes ses pages (Katana), puis chercher les "
@@ -148,6 +165,10 @@ ACCORD = ("J'ai l'accord écrit de la personne concernée (ou c'est moi) pour ch
 # prospect dans des fuites sans son accord est interdit (CNIL ; recel, art. 321-1).
 ACCORD_ADRESSE = ("J'ai l'accord écrit de la personne qui utilise cette adresse (ou c'est "
                   "la mienne) pour chercher ses comptes en ligne et ses fuites de données.")
+
+
+# Étapes qui reçoivent la sortie des précédentes (voir enchainement.py).
+CHAINES = {"sous_domaines", "portes_ouvertes", "services"}
 
 
 def accord_de(combo):
@@ -222,6 +243,10 @@ def preparer(ident, cible, accord=False, propre=None, adresse=""):
         etape = {"outil": nom, "cible": adresse if quoi == "adresse"
                  else _cible_etape(cible, quoi), "propre": False,
                  "saute": False, "raison": ""}
+        if quoi in CHAINES:
+            # Reçoit la sortie des étapes d'avant (enchainement.py) ; vérifié ici sur la
+            # cible du combo, puis chaque sous-domaine revérifié au moment du lancement.
+            etape["chaine"] = quoi
         fiche = lancer_seul.info(nom)
         try:
             if fiche and fiche.get("famille") == "gate":
