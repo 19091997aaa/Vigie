@@ -381,11 +381,11 @@ LECTEURS = {
     "nuclei": _nuclei, "nikto": _lignes_traduites("nikto"),
     "tlsx": _lignes_traduites("tlsx"), "sslscan": _lignes_traduites("sslscan", ".xml"),
     "nmap": _nmap, "naabu": _naabu, "spiderfoot": _spiderfoot, "dnstwist": _dnstwist,
-    "whatweb": _whatweb, "sherlock": _pseudos, "maigret": _pseudos,
+    "whatweb": _whatweb, "consensus": _pseudos, "sherlock": _pseudos, "maigret": _pseudos,
     "social analyzer": _pseudos,
 }
 # Ces outils listent des noms et des adresses : sous-domaines et pages en sont tirés.
-_SANS_ADRESSES = {"sherlock", "maigret", "social analyzer", "holehe", "dnstwist", "zap",
+_SANS_ADRESSES = {"consensus", "sherlock", "maigret", "social analyzer", "holehe", "dnstwist", "zap",
                   "owasp zap"}
 # ZAP lancé par Vigie s'appelle « OWASP ZAP » (registre) ; importé à la main, « ZAP ».
 _NOMS_ZAP = {"zap", "owasp zap"}

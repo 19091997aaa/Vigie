@@ -846,9 +846,9 @@ class Installeur(unittest.TestCase):
 
     def test_catalogue_complet_et_categorise(self):
         outils_catalogue = installeur.charger()
-        # + Blackbird (01/12/2026), + Darkdump (07/12/2026)
-        self.assertEqual(len(outils_catalogue), 224)
-        self.assertEqual(sum(installeur.categories(outils_catalogue).values()), 224)
+        # + Blackbird (01/12/2026), + Darkdump (07/12/2026), + Consensus (07/12/2026)
+        self.assertEqual(len(outils_catalogue), 225)
+        self.assertEqual(sum(installeur.categories(outils_catalogue).values()), 225)
 
     def test_binaires_lus_dans_la_sortie_de_pipx(self):
         sortie = ("  installed package sherlock-project 0.15.0\n"
@@ -1588,7 +1588,8 @@ class TestRegistre(unittest.TestCase):
         from vigie import registre
         tout = registre.charger()
         # 222 - 2 introuvables - AdGuard Home + Blackbird (01/12/2026) + Darkdump (07/12)
-        self.assertEqual(len(tout), 221)
+        # + Consensus (07/12)
+        self.assertEqual(len(tout), 222)
         self.assertTrue(all("famille" in o for o in tout))
 
     def test_familles_bien_reparties(self):
@@ -1596,8 +1597,9 @@ class TestRegistre(unittest.TestCase):
         g = registre.par_famille()
         # AdGuard Home retiré le 30/11/2026 ; Blackbird ajouté le 01/12/2026 (famille diag,
         # mais hors du diagnostic gratuit : registre.HORS_DIAG_GRATUIT). Darkdump ajouté le
-        # 07/12/2026 (dark web, hors diagnostic gratuit lui aussi).
-        self.assertEqual(len(g["diag"]), 43)
+        # 07/12/2026 (dark web, hors diagnostic gratuit lui aussi), Consensus aussi (07/12,
+        # pseudo d'une personne : combo avec accord).
+        self.assertEqual(len(g["diag"]), 44)
         self.assertEqual(len(g["gate"]), 66)
 
     def test_outils_offensifs_exigent_autorisation(self):
@@ -1735,7 +1737,8 @@ class TestInterfaceOutils(unittest.TestCase):
         with mock.patch.object(presence, "etat", return_value={"Sherlock": True}):
             p = interface_outils.page()
         self.assertIn("m-installe'>installé", p)
-        self.assertIn("<b>1</b> outil sur\n217 est installé", p)   # + Darkdump (07/12)
+        # + Darkdump, + Consensus (07/12)
+        self.assertIn("<b>1</b> outil sur\n218 est installé", p)
         self.assertIn("— 1 installé</h2>", p)
         self.assertIn("✓ Sherlock", p)
         premier = re.search(r"<optgroup label='Diagnostic[^']*'><option value='([^']+)'", p)
