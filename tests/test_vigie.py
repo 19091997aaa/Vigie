@@ -2110,7 +2110,7 @@ class TestExplicationsEnFrancais(unittest.TestCase):
     def test_windows_capture_ressource_compte(self):
         from vigie import lancer_seul
         for nom, mot in (("HardeningKitty", "Windows"), ("tcpdump", "carte réseau"),
-                         ("Sigma", "pas un programme"), ("GHunt", "ghunt login"),
+                         ("Sigma", "pas un programme"), ("GHunt", "adresse e-mail"),
                          ("Ghidra", "logiciel")):
             with self.assertRaises(lancer_seul.Refus) as refus:
                 lancer_seul.preparer(nom, "x")

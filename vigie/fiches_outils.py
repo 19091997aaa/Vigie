@@ -86,10 +86,12 @@ FICHES = {
                                     "--timeout", "20"], delai=6 * 60),
     "holehe": _f("vérifie sur quels sites une adresse e-mail a servi à créer un compte",
                  "email", ligne=["holehe", "{cible}", "--no-color", "--no-clear", "-NP"]),
-    "ghunt": _f("cherche ce que Google montre publiquement sur une adresse Gmail",
-                "email", "compte",
-                "il faut d'abord se connecter une fois avec un compte Google "
-                "(commande « ghunt login »)"),
+    # Relié une fois à un compte Google jetable depuis la page /ghunt (ghunt.py), puis
+    # lancé ici avec l'accord écrit de la personne (Anass, 01/12/2026). Sortie texte :
+    # --json plante en 2.3.4.
+    "ghunt": _f("cherche ce que Google montre publiquement sur une adresse Gmail (photo, "
+                "avis Google Maps, agenda public, services utilisés)", "email",
+                ligne=["ghunt", "email", "{cible}"], delai=5 * 60),
     "toutatis": _f("extrait l'e-mail et le téléphone partiels d'un compte Instagram",
                    "pseudo", "compte",
                    "il faut un identifiant de session Instagram (être connecté à un compte "

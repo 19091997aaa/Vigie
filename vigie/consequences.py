@@ -404,6 +404,35 @@ CONSEQUENCES = {
     "google_dirigeant": {
         "attaquant": "Un compte Google rattaché à votre adresse peut être visé par des faux "
                      "mails « Google ». S'il tombe, il ouvre souvent vos documents.",
+        "entreprise": "Un compte Google piraté donne souvent accès aux documents, aux "
+                      "contacts et à l'agenda de l'entreprise : de quoi préparer une "
+                      "arnaque très crédible auprès de vos clients.",
+    },
+    # GHunt lancé seul (ghunt.py) : ce que Google montre publiquement du compte.
+    "google_photo": {
+        "attaquant": "Votre photo de profil Google est visible par n'importe qui : un escroc "
+                     "peut s'en servir pour créer un faux profil à votre nom (WhatsApp, "
+                     "LinkedIn) et contacter vos clients ou vos salariés.",
+        "entreprise": "Un faux profil avec votre vraie photo rend crédible une demande de "
+                      "virement urgente « du patron ».",
+    },
+    "google_avis": {
+        "attaquant": "Vos avis et photos sur Google Maps montrent les lieux que vous "
+                     "fréquentez (restaurants, commerces, parfois près de chez vous). Un "
+                     "escroc peut en tirer vos habitudes et votre quartier pour paraître "
+                     "proche de vous.",
+        "entreprise": "Ces détails rendent une arnaque plus crédible (« on s'est croisés à… ») "
+                      "et peuvent exposer votre vie privée ou votre domicile.",
+    },
+    "google_agenda": {
+        "attaquant": "Votre agenda Google est public : un escroc peut lire vos rendez-vous et "
+                     "savoir quand vous êtes absent ou en déplacement, le bon moment pour un "
+                     "faux ordre de virement « urgent ».",
+        "entreprise": "Les noms de clients, les lieux et les horaires visibles dans l'agenda "
+                      "peuvent être des informations confidentielles.",
+        "loi": "Si l'agenda contient des données personnelles de clients ou de salariés, "
+               "les laisser publiques peut être reproché comme un manque de protection "
+               "(RGPD, art. 32).",
     },
 
     # ---------------- Qualité du site ----------------

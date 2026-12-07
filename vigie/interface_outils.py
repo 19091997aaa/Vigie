@@ -176,7 +176,9 @@ def _option(o, installe):
     e = html.escape
     f = fiches_outils.fiche(o["nom"], o)
     a_la_main = "" if f.get("mode") == "cible" else " (à la main)"
-    return (f"<option value='{e(o['nom'])}' data-aide='{e(aide(o), quote=True)}'>"
+    personne = " data-personne='1'" if o["nom"].lower() in lancer_seul.SUR_UNE_PERSONNE \
+        else ""
+    return (f"<option value='{e(o['nom'])}' data-aide='{e(aide(o), quote=True)}'{personne}>"
             f"{'✓ ' if installe else ''}{e(o['nom'])}{a_la_main}"
             f" — {e((f.get('role') or o['categorie'])[:60])}</option>")
 
@@ -249,6 +251,36 @@ def _lancer_sur_place(o, classe):
             f"<button type='submit'>Lancer</button>{garde}</form></details>")
 
 
+def _ghunt_sur_place(o, etats):
+    """GHunt : il faut d'abord le relier à un compte Google (une fois), puis cocher
+    l'accord de la personne. Le clic déplie l'état de la connexion et la suite (Anass,
+    01/12/2026 : « quand j'appuie dessus, il n'y a rien »)."""
+    from . import ghunt
+    e = html.escape
+    nom = o["nom"]
+    role = f"<p class='role-outil'>{e(aide(o))}</p>"
+    if not etats.get(nom) and not ghunt.commande():
+        suite = ("<p class='role-outil'>Pas encore installé : relance l'installeur de Vigie "
+                 "(le fichier « installer-… » à double-cliquer).</p>")
+    elif not ghunt.connecte():
+        suite = ("<p class='role-outil'><b>Avant la 1re fois</b> : GHunt doit être relié à "
+                 "un compte Google (3 minutes, une seule fois).</p>"
+                 "<a href='/ghunt'>Relier GHunt à un compte Google</a>")
+    else:
+        suite = (f"<form method='post' action='/outil/lancer'>"
+                 f"<input type='hidden' name='nom' value='{e(nom)}'>"
+                 "<input name='cible' required placeholder='prenom.nom@gmail.com' "
+                 "aria-label='une adresse e-mail'>"
+                 "<label class='sur-place-note'><input type='checkbox' name='accord' "
+                 f"value='oui' required> {e(ACCORD_PERSONNE)}</label>"
+                 "<button type='submit'>Lancer</button></form>"
+                 "<a href='/ghunt' class='sur-place-note'>Compte Google relié : voir ou "
+                 "changer</a>")
+    return (f"<details class='sur-place' id='ghunt'><summary class='nom-outil' "
+            f"title='Lancer {e(nom, quote=True)}'>{e(nom)}</summary>{role}{suite}"
+            "</details>")
+
+
 def _nom_cliquable(o, classe, etats):
     """Le nom d'un outil dans le catalogue, cliquable quand il peut partir d'ici
     (demande d'Anass, 28/11/2026 : « cliquer dessus, que ça se lance direct ») :
@@ -259,6 +291,8 @@ def _nom_cliquable(o, classe, etats):
     from . import graphiques
     e = html.escape
     nom = o["nom"]
+    if nom.lower() == "ghunt" and classe == "m-pret":
+        return _ghunt_sur_place(o, etats)
     if classe in ("m-pret", "m-auto"):
         return _lancer_sur_place(o, classe)
     # Anass, 30/11/2026 : « quand je clique sur l'outil, savoir à quoi il sert, pour
@@ -321,6 +355,10 @@ Pour toute autre cible, il faut une autorisation signée.</p>
 <label>Outil<select name="nom" id="choix-outil">{_options_passifs(etats)}</select></label>
 <p class="aide-outil" id="aide-outil"></p>
 <label>Cible<input name="cible" placeholder="exemple.fr ou un pseudo"></label>
+<label id="case-accord" hidden><input type="checkbox" name="accord" value="oui">
+{html.escape(ACCORD_PERSONNE)}</label>
+<p class="aide-outil" id="aide-ghunt" hidden>GHunt doit d'abord être relié à un compte Google,
+une seule fois : <a href="/ghunt">Relier GHunt à un compte Google</a>.</p>
 <button type="submit">Lancer cet outil</button>
 </form>
 <script>
@@ -330,6 +368,9 @@ Pour toute autre cible, il faut une autorisation signée.</p>
   function maj() {{
     var o = choix.options[choix.selectedIndex];
     aide.textContent = o ? (o.getAttribute("data-aide") || "") : "";
+    var personne = !!(o && o.getAttribute("data-personne"));
+    document.getElementById("case-accord").hidden = !personne;
+    document.getElementById("aide-ghunt").hidden = !(o && o.value === "GHunt");
   }}
   // Arrivé d'un clic sur un nom du catalogue : l'outil est déjà choisi, reste la cible.
   var voulu = new URLSearchParams(location.search).get("outil");
@@ -365,6 +406,13 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None):
     c = _champs(corps)
     nom = (c.get("nom", [""])[0] or "").strip()[:80]
     cible = (c.get("cible", [""])[0] or "").strip()[:200]
+    # Sur une personne (GHunt) : seulement avec son accord écrit, noté au journal.
+    sur_personne = nom.lower() in lancer_seul.SUR_UNE_PERSONNE
+    if sur_personne and (c.get("accord", [""])[0] or "") != "oui":
+        raise lancer_seul.Refus(
+            f"{nom} cherche des informations sur une personne. Coche la case qui dit que "
+            "tu as son accord écrit (ou que l'adresse est la tienne). Sans accord, Vigie "
+            "ne le lance pas : c'est interdit (vie privée, RGPD).")
     # Actif ou offensif : seulement sur une propre cible prouvée (sinon refus).
     propre = verifier_propre_cible(nom, cible, dossier_cibles)
     lancer_seul.verifier_lancable(nom, autorisation_ok=propre)  # refuse payant/inconnu
@@ -376,9 +424,25 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None):
         manuel._journal(journal, {"outil": nom, "cible": prepa["cible"],
                                   "autorisation": "propre cible (" + mes_cibles.ATTESTATION
                                   + ")", "resultat": "lancé", "depuis": "Lancer un outil"})
+    if sur_personne:
+        manuel._journal(journal, {"outil": nom, "cible": prepa["cible"],
+                                  "accord": ACCORD_PERSONNE, "depuis": "Lancer un outil"})
     ident, _ = demarrer(nom, cible, prepa["cible"], propre, journal, resultats,
                         "Lancer un outil")
     return ident
+
+
+ACCORD_PERSONNE = ("J'ai l'accord écrit de la personne concernée (ou c'est moi) pour "
+                   "chercher ce qui est public sur elle.")
+
+
+def est_ghunt(corps):
+    """Le formulaire envoyé vise GHunt (sa page à lui montre alors la raison du refus)."""
+    return (_champs(corps).get("nom", [""])[0] or "").strip().lower() == "ghunt"
+
+
+def cible_de(corps):
+    return (_champs(corps).get("cible", [""])[0] or "").strip()[:200]
 
 
 def demarrer(nom, cible, cible_vue, propre, journal="journal", resultats=None,

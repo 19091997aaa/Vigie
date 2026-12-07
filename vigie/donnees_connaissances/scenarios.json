@@ -105,6 +105,7 @@
     "telephone_dirigeant",
     "portables",
     "assureur_personnel_sensibilise",
+    "google_agenda",
     "spf_permissif"
    ],
    "motifs": [],
@@ -1030,7 +1031,10 @@
     "google_dirigeant",
     "comptes_mail",
     "comptes_pseudo",
-    "instagram"
+    "instagram",
+    "google_photo",
+    "google_avis",
+    "google_agenda"
    ],
    "motifs": [],
    "failles": [],
