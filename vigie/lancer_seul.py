@@ -45,6 +45,22 @@ INTERNES = [
      "cle_api": "facultative (HIBP_API_KEY)", "payant": False, "actif": False,
      "attaque": False, "autorisation_requise": False, "installable": False,
      "interne": True},
+    # Recherche dark web limitée (vigie/darkweb.py, 07/12/2026) : seulement dans le combo
+    # « Fuites de données », case dark web cochée + propre cible ou accord écrit + Tor.
+    # « autorisation_requise » : depuis « Lancer un outil », propres cibles seulement.
+    # Jamais dans le diagnostic gratuit (ils ne sont pas dans le registre des 41).
+    {"nom": "Robin (dark web)", "lien": "https://github.com/apurvsinghgautam/robin",
+     "categorie": "Contrôle de Vigie", "facette": "darkweb", "famille": "audit",
+     "install": "recette Vigie (dépôt officiel + Python 3.12 à part)",
+     "usage": "python3 -m vigie darkweb robin {cible}", "cle_api": "non (IA locale Ollama)",
+     "payant": False, "actif": False, "attaque": False, "autorisation_requise": True,
+     "installable": False, "interne": True, "darkweb": True},
+    {"nom": "Darkdump (dark web)", "lien": "https://github.com/josh0xA/darkdump",
+     "categorie": "Contrôle de Vigie", "facette": "darkweb", "famille": "audit",
+     "install": "recette Vigie (dépôt officiel)",
+     "usage": "python3 -m vigie darkweb darkdump {cible}", "cle_api": "non",
+     "payant": False, "actif": False, "attaque": False, "autorisation_requise": True,
+     "installable": False, "interne": True, "darkweb": True},
 ]
 
 
@@ -174,7 +190,8 @@ def lancable_ici(nom):
     inconnu part trop souvent de travers (la cible atterrit sur un fichier, un
     dictionnaire ou le nom du programme) : on ne le propose pas (26/11/2026)."""
     fiche_outil = info(nom)
-    if not fiche_outil or fiche_outil["payant"]:
+    if not fiche_outil or fiche_outil["payant"] or \
+            fiche_outil["nom"].lower() in registre.DARKWEB:
         return False
     f = fiches_outils.fiche(nom, fiche_outil)
     if f.get("mode") != "cible":
@@ -194,6 +211,10 @@ def verifier_lancable(nom, autorisation_ok=False):
     fiche = info(nom)
     if not fiche:
         raise Refus(f"Outil inconnu du catalogue : {nom}")
+    if fiche["nom"].lower() in registre.DARKWEB:
+        raise Refus(f"{fiche['nom']} fouille le dark web : il ne part que depuis le combo "
+                    "« Fuites de données », avec la case dark web cochée, sur une de tes "
+                    "propres cibles ou avec un accord écrit, et Tor lancé.")
     if fiche["payant"]:
         raise Refus(f"{fiche['nom']} est payant : non installé, non lancé par Vigie.")
     if fiche["autorisation_requise"] and not autorisation_ok:

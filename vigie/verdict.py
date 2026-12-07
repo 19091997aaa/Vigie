@@ -74,6 +74,12 @@ QUESTIONS = {
         "attention": "Plutôt oui : seulement des points à surveiller.",
         "mauvais": "En partie : des points importants sont à corriger.",
         "urgent": "Non : au moins un problème grave, à corriger en priorité."}),
+    # Combo « Fuites de données » (07/12/2026).
+    "fuites": ("Vos données ont-elles fuité ?", {
+        "bon": "Non : aucune fuite de données connue n'a été trouvée.",
+        "attention": "Rien de grave, mais des traces à surveiller.",
+        "mauvais": "Oui : des données ont fuité.",
+        "urgent": "Oui : des mots de passe ont fuité, à changer tout de suite."}),
 }
 QUESTIONS["approfondi"] = QUESTIONS["rapport"]
 _QUESTION_PAR_DEFAUT = ("Que disent les outils, tous ensemble ?", QUESTIONS["web"][1])
@@ -92,6 +98,8 @@ GRAVITE = {
     "starttls_mx": IMPORTANT, "certificat_mail": IMPORTANT, "liste_noire": IMPORTANT,
     # Have I Been Pwned (01/12/2026).
     "fuite_site": IMPORTANT, "fuite_adresse": IMPORTANT,
+    # Recherche dark web limitée (Robin, Darkdump, 07/12/2026).
+    "fuite_darkweb": IMPORTANT,
 }
 # Une même clé peut être plus grave selon la situation (le titre que donne la lecture).
 _GRAVITE_TITRE = [
@@ -101,6 +109,7 @@ _GRAVITE_TITRE = [
     (re.compile(r"quarantine|quarantaine", re.I), "dmarc", INFO),
     (re.compile(r"\b512\b", re.I), "dkim_faible", IMPORTANT),
     (re.compile(r"mots de passe", re.I), "fuite_adresse", CRITIQUE),
+    (re.compile(r"à vérifier", re.I), "fuite_darkweb", INFO),
 ]
 
 # Le nom d'un problème quand la lecture ne donne qu'une clé.
@@ -135,6 +144,7 @@ TITRES = {
     "liste_noire": "Un serveur mail est sur une liste noire de spam",
     "fuite_site": "Le site a été piraté et ses données publiées",
     "fuite_adresse": "L'adresse est dans une fuite de données",
+    "fuite_darkweb": "La cible est citée sur le dark web",
 }
 
 # 1 à 3 actions concrètes : ce que le dirigeant (ou son prestataire) fait, en une phrase.
@@ -192,6 +202,9 @@ ACTIONS = {
               "à cocher).",
     "fuite_adresse": "Changer tout de suite le mot de passe de cette adresse (et partout où "
                      "il servait), puis activer la double authentification sur la messagerie.",
+    "fuite_darkweb": "Ne pas ouvrir ces pages soi-même : faire vérifier par un professionnel, "
+                     "changer les mots de passe de la messagerie et activer la double "
+                     "authentification.",
     "fuite_site": "Vérifier que la faille du site est corrigée, faire changer les mots de "
                   "passe des inscrits et, si ce n'est pas fait, déclarer la fuite à la CNIL.",
 }
@@ -223,7 +236,7 @@ _CLE_PAR_TEXTE = [
 _DOUTEUX = re.compile(r"fausse alerte|à vérifier|peut-être", re.I)
 
 # À gravité égale, ce qui compte le plus d'abord (et donc les actions dans cet ordre).
-PRIORITE = ["fuite_adresse", "spf", "dmarc", "spf_permissif", "spf_trop_long", "liste_noire", "starttls_mx",
+PRIORITE = ["fuite_adresse", "fuite_darkweb", "spf", "dmarc", "spf_permissif", "spf_trop_long", "liste_noire", "starttls_mx",
             "certificat_mail", "domaines_imitateurs", "dkim", "dkim_faible",
             "dmarc_rapports", "mta_sts", "tls_rpt", "dnssec", "fuite_site", "comptes_mail"]
 
@@ -396,6 +409,8 @@ def conclure(combo, cible, sorties):
                 f" (sans doublon) : {', '.join(noms[:12])}" + (" …" if len(noms) > 12 else "")
                 + (f". {recoupes} vu{'s' if recoupes > 1 else ''} par plusieurs outils"
                    if recoupes and len(lus) > 1 else ""))
+    if combo.get("id") == "fuites":
+        _sources_des_fuites(problemes, sorties, bien, cible)
     liste = sorted(problemes.values(), key=lambda p: (
         ORDRE[p["niveau"]], PRIORITE.index(p["base"]) if p["base"] in PRIORITE
         else len(PRIORITE), -len(p["outils"]), p["titre"]))
@@ -446,6 +461,47 @@ def conclure(combo, cible, sorties):
             "desaccords": desaccords, "a_confirmer": list(dict.fromkeys(a_confirmer)),
             "risques": risques, "actions": actions,
             "fiabilite": fiabilite}
+
+
+def _sources_des_fuites(problemes, sorties, bien, cible):
+    """Combo « Fuites de données » : chaque fuite dit d'où elle vient (« Source : surface
+    web » / « Source : dark web (Robin/Darkdump) »), et une fuite déjà connue de Have I
+    Been Pwned qui se retrouve sur le dark web n'est pas comptée deux fois."""
+    from . import combos
+    fuites = combos.fuites_sans_doublon(sorties)
+    for cle in ("fuite_site", "fuite_adresse"):
+        p = problemes.get(cle)
+        if not p:
+            continue
+        genre = "adresse" if cle == "fuite_adresse" else None
+        les_siennes = [f for f in fuites if f["genre"] != "dark web"
+                       and (f["genre"] == "adresse") == (genre == "adresse")]
+        sources = set().union(*(f["sources"] for f in les_siennes)) if les_siennes \
+            else {combos.SOURCE_SURFACE}
+        noms = ", ".join(f["nom"] for f in les_siennes[:4])
+        p["titre"] = (p["titre"].split(" — Source")[0] + (f" ({noms})" if noms and noms
+                      not in p["titre"] else "") + " — " + combos.source_texte(sources))
+        for f in les_siennes:
+            if combos.SOURCE_DARKWEB in f["sources"]:
+                for o in f["outils"]:
+                    if o not in p["outils"]:
+                        p["outils"].append(o)
+    p = problemes.get("fuite_darkweb")
+    if p:
+        propres = [f for f in fuites if f["genre"] == "dark web"]
+        if not propres:
+            # Tout ce que le dark web a montré est déjà une fuite connue : pas de doublon.
+            del problemes["fuite_darkweb"]
+            bien.append("Les pages du dark web trouvées parlent de fuites déjà listées "
+                        "ci-dessous (pas de nouvelle fuite).")
+        else:
+            n = len(propres)
+            p["titre"] = (f"{cible} est cité sur {n} page{'s' if n > 1 else ''} du dark web"
+                          + (" (à vérifier)" if p["niveau"] == INFO else "")
+                          + " — " + combos.source_texte({combos.SOURCE_DARKWEB}))
+    for cle in ("adresses_publiques",):
+        if cle in problemes and "Source" not in problemes[cle]["titre"]:
+            problemes[cle]["titre"] += " — " + combos.source_texte({combos.SOURCE_SURFACE})
 
 
 def _comptes(sorties, lus):

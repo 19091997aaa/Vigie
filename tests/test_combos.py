@@ -28,8 +28,10 @@ class TestDefinitions(unittest.TestCase):
         # la cible n'est pas à soi).
         for combo in combos.COMBOS:
             if combo["genre"] == "passif":
-                actifs = {n for n, _ in combo["etapes"]
-                          if lancer_seul.info(n)["autorisation_requise"]}
+                # Robin / Darkdump : étapes « darkweb », gardées à part (case dark web +
+                # propre cible ou accord + Tor), voir tests/test_combo_fuites.py.
+                actifs = {n for n, quoi in combo["etapes"]
+                          if lancer_seul.info(n)["autorisation_requise"] and quoi != "darkweb"}
                 self.assertLessEqual(actifs, {"SpiderFoot"}, combo["id"])
 
 

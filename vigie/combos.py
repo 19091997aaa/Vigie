@@ -81,6 +81,26 @@ COMBOS = [
              "25 (fréquent), le chiffrement des serveurs mail est noté « pas pu vérifier » : "
              "ce n'est pas un défaut. L'adresse est facultative : sans elle, Blackbird et "
              "la recherche de fuites de l'adresse ne tournent pas."},
+    # Demande d'Anass (07/12/2026). Passif par défaut : Have I Been Pwned sur le domaine
+    # (liste publique, sans clé) et theHarvester (adresses publiques, comptées). Une adresse
+    # tapée comme cible : HIBP adresse seulement avec la case d'accord (CNIL). En option
+    # avancée, une recherche dark web LIMITÉE (Robin, Darkdump) : case dark web cochée ET
+    # (propre cible OU accord écrit) ET Tor lancé ; sinon ils ne partent pas. Jamais dans
+    # le diagnostic gratuit. Aucune donnée volée n'est gardée (darkweb.py).
+    {"id": "fuites", "titre": "Fuites de données", "genre": "passif",
+     "cible": "domaine_ou_email",
+     "but": "Savoir si un domaine ou une adresse e-mail apparaît dans des fuites de données "
+            "connues (Have I Been Pwned), et combien d'adresses de la société traînent en "
+            "ligne (theHarvester). En option avancée : une recherche limitée sur le dark "
+            "web (Robin, Darkdump), par Tor.",
+     "etapes": [("Have I Been Pwned", "domaine"), ("Have I Been Pwned (adresse)", "email"),
+                ("theHarvester", "domaine"), ("Robin (dark web)", "darkweb"),
+                ("Darkdump (dark web)", "darkweb")],
+     "darkweb": True,
+     "note": "Compte 1 à 3 minutes, jusqu'à 30 avec le dark web (Tor est lent). La "
+             "recherche dark web ne part que sur tes propres cibles ou avec un accord "
+             "écrit, et si Tor tourne sur cet ordinateur. Vigie ne garde aucune donnée "
+             "volée : seulement le genre de page et le nombre d'indices."},
     {"id": "domaine", "titre": "Vue d'ensemble d'un domaine", "genre": "passif",
      "cible": "domaine",
      "but": "Trouver tous les sous-domaines (les « adresses » rattachées au site) et les "
@@ -150,8 +170,16 @@ ACCORD_ADRESSE = ("J'ai l'accord écrit de la personne qui utilise cette adresse
                   "la mienne) pour chercher ses comptes en ligne et ses fuites de données.")
 
 
+# Combo « Fuites de données » : l'accord couvre l'adresse (HIBP) ET la recherche dark web
+# hors de tes propres cibles.
+ACCORD_FUITES = ("J'ai l'accord écrit de l'entreprise ou de la personne concernée (ou c'est "
+                 "moi) pour chercher ses fuites de données.")
+
+
 def accord_de(combo):
     """La phrase d'accord à cocher pour ce combo, ou "" s'il n'en faut pas."""
+    if combo.get("darkweb"):
+        return ACCORD_FUITES
     if combo.get("accord") == "adresse" or combo.get("adresse"):
         return ACCORD_ADRESSE
     return ACCORD if combo["genre"] == "personne" else ""
@@ -168,8 +196,12 @@ def _cible_combo(combo, cible):
         raise Refus("Indique une cible : " + {
             "domaine": "un nom de domaine (exemple : pavillon-noir.tech).",
             "pseudo": "un pseudo (exemple : jean.dupont).",
-            "email": "une adresse e-mail (exemple : contact@exemple.fr)."}[combo["cible"]])
+            "email": "une adresse e-mail (exemple : contact@exemple.fr).",
+            "domaine_ou_email": "un nom de domaine ou une adresse e-mail (exemple : "
+                                "pavillon-noir.tech)."}[combo["cible"]])
     fiche = {"cible": combo["cible"]}
+    if combo["cible"] == "domaine_ou_email":
+        fiche = {"cible": "email" if "@" in cible else "domaine"}
     try:
         cible, _ = fiches_outils.adapter_cible(f"Le combo « {combo['titre']} »", cible,
                                                fiche)
@@ -179,16 +211,55 @@ def _cible_combo(combo, cible):
 
 
 def _cible_etape(cible, quoi):
-    if quoi == "domaine_email":
-        return cible.split("@", 1)[1]
+    if quoi in ("domaine_email", "domaine"):
+        return cible.split("@", 1)[-1]
     return cible
 
 
-def preparer(ident, cible, accord=False, propre=None, adresse=""):
+def _etape_darkweb(nom, cible, accord, darkweb, propre, tor):
+    """Une étape dark web (Robin, Darkdump) : ne part que si la case dark web est cochée,
+    sur une propre cible ou avec l'accord écrit, et avec Tor. Renvoie l'étape (sautée avec
+    sa raison si une condition manque), ou None si la recherche n'est pas demandée."""
+    if not darkweb:
+        return None
+    etape = {"outil": nom, "cible": cible, "propre": False, "saute": False, "raison": "",
+             "darkweb": True, "garde": ""}
+    raison = ""
+    try:
+        # La propre cible se juge sur le domaine (une adresse de MON domaine est à moi).
+        a_moi = propre(nom, _cible_etape(cible, "domaine")) is True
+    except lancer_seul.Refus as erreur:
+        a_moi, raison = False, str(erreur)
+    if a_moi:
+        etape["garde"] = "propre cible"
+    elif accord:
+        etape["garde"] = "accord écrit"
+    else:
+        etape.update(saute=True, raison=(
+            "Recherche dark web pas lancée : ce n'est pas une de tes propres cibles et la "
+            "case d'accord écrit n'est pas cochée." + (" " + raison if raison else "")))
+        return etape
+    if not tor():
+        from . import darkweb as dw
+        etape.update(saute=True, raison=dw.SANS_TOR)
+        return etape
+    try:
+        etape["cible"] = lancer_seul.preparer(nom, cible, propre_ok=True)["cible"]
+    except lancer_seul.Refus as erreur:
+        etape.update(saute=True, raison=str(erreur))
+        return etape
+    etape["propre"] = True        # autorisation vérifiée ci-dessus (propre ou accord)
+    return etape
+
+
+def preparer(ident, cible, accord=False, propre=None, adresse="", darkweb=False,
+             tor=None):
     """Tout ce qu'on vérifie AVANT de lancer un combo.
 
     `propre(nom, cible)` dit si un outil actif peut partir sur cette cible (True), si
-    l'outil est passif (False), ou lève lancer_seul.Refus (cible pas à soi). Renvoie
+    l'outil est passif (False), ou lève lancer_seul.Refus (cible pas à soi).
+    `darkweb` : la case « recherche dark web » cochée (combo « fuites ») ; `tor()` dit si
+    Tor tourne (par défaut darkweb.tor_disponible). Renvoie
     {"combo", "cible", "etapes": [{"outil", "cible", "propre", "saute", "raison"}]}.
     Lève Refus si le combo entier ne peut pas partir.
     """
@@ -215,10 +286,28 @@ def preparer(ident, cible, accord=False, propre=None, adresse=""):
                         "écrit de la personne (ou que c'est ta propre adresse). Sans "
                         "accord, laisse la case de l'adresse vide.")
     propre = propre or (lambda nom, c: False)
+    if tor is None:
+        from . import darkweb as dw
+        tor = dw.tor_disponible
     etapes = []
     for nom, quoi in combo["etapes"]:
         if quoi == "adresse" and not adresse:
             continue                       # adresse facultative : pas donnée, pas lancé
+        if quoi == "darkweb":
+            etape = _etape_darkweb(nom, cible, accord, darkweb, propre, tor)
+            if etape:
+                etapes.append(etape)
+            continue
+        if quoi == "email":
+            if "@" not in cible:
+                continue                   # cible = un domaine : pas d'adresse à vérifier
+            if not accord:
+                etapes.append({"outil": nom, "cible": cible, "propre": False, "saute": True,
+                               "raison": "Fuites de l'adresse pas vérifiées : coche la case "
+                                         "d'accord écrit de la personne (ou c'est ta propre "
+                                         "adresse). Sans accord, Vigie ne cherche jamais "
+                                         "une adresse dans des fuites (CNIL)."})
+                continue
         etape = {"outil": nom, "cible": adresse if quoi == "adresse"
                  else _cible_etape(cible, quoi), "propre": False,
                  "saute": False, "raison": ""}
@@ -308,6 +397,91 @@ def profils(texte):
     return trouves
 
 
+# --- Fuites de données : une ligne par fuite, avec sa source --------------------------
+
+SOURCE_SURFACE = "surface web"
+SOURCE_DARKWEB = "dark web (Robin/Darkdump)"
+
+
+def _json(texte):
+    import json
+    texte = (texte or "").strip()
+    debut = texte.find("{")
+    if debut < 0:
+        return None
+    try:
+        return json.loads(texte[debut:])
+    except ValueError:
+        return None
+
+
+def _normal(texte):
+    return re.sub(r"[^a-z0-9]", "", (texte or "").lower())
+
+
+def source_texte(sources):
+    """« Source : surface web », « Source : dark web (Robin/Darkdump) » ou les deux."""
+    if SOURCE_SURFACE in sources and SOURCE_DARKWEB in sources:
+        return f"Source : {SOURCE_SURFACE} et {SOURCE_DARKWEB}"
+    return "Source : " + (SOURCE_DARKWEB if SOURCE_DARKWEB in sources else SOURCE_SURFACE)
+
+
+def fuites_sans_doublon(resultats):
+    """Toutes les fuites vues par le combo, UNE ligne par fuite, quel que soit le nombre
+    d'outils qui l'ont vue. Une fuite Have I Been Pwned vue aussi sur le dark web (son nom
+    est dans le titre d'une page) = la même ligne, avec les deux sources. Deux pages du
+    dark web au même titre (Robin et Darkdump) = une seule ligne.
+
+    `resultats` : [{"outil", "reussi", "sortie"}]. Renvoie [{"nom", "detail", "genre"
+    ("site", "adresse" ou "dark web"), "sources", "outils", "mots_de_passe", "gravite"}].
+    """
+    fuites = {}
+
+    def ligne(cle, **valeurs):
+        f = fuites.setdefault(cle, {"nom": valeurs["nom"], "detail": valeurs.get("detail", ""),
+                                    "genre": valeurs["genre"], "sources": set(),
+                                    "outils": set(), "mots_de_passe": False, "gravite": ""})
+        f["sources"].add(valeurs["source"])
+        f["outils"].add(valeurs["outil"])
+        f["mots_de_passe"] |= bool(valeurs.get("mots_de_passe"))
+        if valeurs.get("gravite") and not f["gravite"]:
+            f["gravite"] = valeurs["gravite"]
+        return f
+
+    bons = [r for r in resultats if r.get("reussi")]
+    for r in bons:                       # 1. la surface web d'abord (noms de fuites sûrs)
+        donnees = _json(r.get("sortie"))
+        if not isinstance(donnees, dict) or "genre" not in donnees:
+            continue
+        for f in donnees.get("fuites") or []:
+            detail = ", ".join(f.get("donnees") or [])
+            annee = (f.get("date") or "")[:4]
+            ligne(_normal(f.get("nom")), nom=f.get("nom") or "?", genre=donnees["genre"],
+                  detail=(f"{annee} ({detail})" if annee and detail else annee or detail),
+                  source=SOURCE_SURFACE, outil=r["outil"],
+                  mots_de_passe=f.get("mots_de_passe"))
+            if donnees["genre"] == "adresse":
+                fuites[_normal(f.get("nom"))]["genre"] = "adresse"
+    connues = [k for k in fuites if len(k) >= 4]
+    for r in bons:                       # 2. puis le dark web
+        donnees = _json(r.get("sortie"))
+        if not isinstance(donnees, dict) or donnees.get("source") != SOURCE_DARKWEB:
+            continue
+        for m in donnees.get("mentions") or []:
+            titre = m.get("titre") or "(sans titre)"
+            cle = next((k for k in connues if k in _normal(titre)), None)
+            if cle:
+                ligne(cle, nom=fuites[cle]["nom"], genre=fuites[cle]["genre"],
+                      source=SOURCE_DARKWEB, outil=r["outil"])
+                continue
+            ligne("dw:" + _normal(titre)[:80], nom=titre, genre="dark web",
+                  detail=m.get("genre") or "", source=SOURCE_DARKWEB, outil=r["outil"],
+                  gravite=m.get("gravite") or "")
+    return sorted(fuites.values(), key=lambda f: (
+        {"adresse": 0, "site": 1, "domaine": 1}.get(f["genre"], 2), -len(f["outils"]),
+        f["nom"].lower()))
+
+
 def regrouper(combo, cible, resultats):
     """Le bilan commun d'un combo : ce qui a marché, et les trouvailles sans doublons.
 
@@ -325,15 +499,18 @@ def regrouper(combo, cible, resultats):
         bilan.append("Sautés (voir la raison plus bas) : " + ", ".join(sautes) + ".")
     blocs = []
 
-    def ajouter(titre, trouvailles, unite, max_lignes=60):
+    def ajouter(titre, trouvailles, unite, max_lignes=60, feminin=False, trier=True):
         # trouvailles : {chose : set(outils)}
         if not trouvailles:
             return
-        rangees = sorted(trouvailles.items(), key=lambda x: (-len(x[1]), x[0]))
+        rangees = (sorted(trouvailles.items(), key=lambda x: (-len(x[1]), x[0])) if trier
+                   else list(trouvailles.items()))
         recoupees = sum(1 for _, v in rangees if len(v) > 1)
-        phrase = f"{len(rangees)} {unite} différent{'s' if len(rangees) > 1 else ''}"
+        e = "e" if feminin else ""
+        phrase = (f"{len(rangees)} {unite}{'s' if feminin and len(rangees) > 1 else ''} "
+                  f"différent{e}{'s' if len(rangees) > 1 else ''}")
         if len(bons) > 1:
-            phrase += (f", dont {recoupees} vu{'s' if recoupees > 1 else ''} par "
+            phrase += (f", dont {recoupees} vu{e}{'s' if recoupees > 1 else ''} par "
                        "plusieurs outils (recoupés)" if recoupees else
                        ", chacun vu par un seul outil")
         bilan.append(phrase + ".")
@@ -351,6 +528,16 @@ def regrouper(combo, cible, resultats):
                     urls.setdefault(url, set()).add(r["outil"])
         ajouter("Sous-domaines trouvés (sans doublon)", hotes, "nom de machine")
         ajouter("Pages du site trouvées (sans doublon)", urls, "adresse", max_lignes=40)
+    elif combo["cible"] == "domaine_ou_email":
+        lignes = {}
+        for f in fuites_sans_doublon(resultats):
+            quoi = {"adresse": "fuite de l'adresse", "domaine": "fuite du site",
+                    "site": "fuite du site"}.get(f["genre"], "page du dark web")
+            texte = f"{f['nom']} — {quoi}" + (f", {f['detail']}" if f["detail"] else "") \
+                + f" — {source_texte(f['sources'])}"
+            lignes[texte] = f["outils"]
+        ajouter("Fuites trouvées (une ligne par fuite, sans doublon)", lignes, "fuite",
+                feminin=True, trier=False)
     elif combo["cible"] in ("pseudo", "email"):
         premiere, vus = {}, {}
         for r in bons:

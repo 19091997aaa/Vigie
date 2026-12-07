@@ -147,6 +147,13 @@
   "lien": "https://github.com/apurvsinghgautam/robin"
  },
  {
+  "nom": "Darkdump",
+  "categorie": "OSINT : pseudos, e-mails, images, métadonnées",
+  "role": "Cherche sur le moteur .onion Ahmia, par Tor, si un domaine ou une adresse apparaît dans des fuites (mode « breach »).",
+  "besoin": "Tor",
+  "lien": "https://github.com/josh0xA/darkdump"
+ },
+ {
   "nom": "geo-sleuth",
   "categorie": "OSINT : pseudos, e-mails, images, métadonnées",
   "role": "Aide à trouver où une photo a été prise (carte, relief, ombres).",

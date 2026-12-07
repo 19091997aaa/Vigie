@@ -95,9 +95,11 @@ attendre_apt
 # Vigie).
 # build-essential + python3-dev : pour les outils Python qui se compilent (netifaces de
 # Responder, yara-python…) quand aucune version toute prête n'existe pour ce Python.
+# tor : pour la recherche dark web limitée du combo « Fuites de données » (Robin,
+# Darkdump) ; Ubuntu le démarre tout seul (port 9050, cet ordinateur seulement).
 $SUDO $APT install -y python3 python3-pip python3-venv python3-dev build-essential \
   pipx golang-go npm git curl unzip jq \
-  perl libnet-ssleay-perl libxml-writer-perl libjson-perl ruby ruby-addressable \
+  perl libnet-ssleay-perl libxml-writer-perl libjson-perl ruby ruby-addressable tor \
   || echo "  [!] apt a signalé un souci ; je vérifie quand même les outils de base"
 
 # Secours : si pipx n'est pas venu par apt (vieilles versions), on le pose via pip.

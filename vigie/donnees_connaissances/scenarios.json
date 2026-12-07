@@ -332,7 +332,8 @@
    "constats": [
     "assureur_mfa_distance",
     "liste_noire",
-    "fuite_adresse"
+    "fuite_adresse",
+    "fuite_darkweb"
    ],
    "motifs": [],
    "failles": [
