@@ -75,7 +75,15 @@ RETIRES = {"adguard home"}
 # Outils de la famille « diag » (OSINT passif) qui ne font PAS partie du diagnostic gratuit
 # à froid : ils cherchent sur une PERSONNE et ne tournent que dans un combo, avec la case
 # « accord écrit » cochée. Blackbird (01/12/2026) : comptes d'une adresse e-mail.
-HORS_DIAG_GRATUIT = {"blackbird"}
+# Darkdump (07/12/2026) : dark web, seulement dans le combo « Fuites de données » (case
+# dark web + propre cible ou accord écrit + Tor). Jamais dans le diagnostic gratuit. Robin
+# reste listé dans le rapport du diagnostic comme « écarté » (diag_gratuit.OUTILS).
+HORS_DIAG_GRATUIT = {"blackbird", "darkdump"}
+
+# Les outils du dark web : jamais lancés tels quels depuis « Lancer un outil ». Vigie passe
+# par ses propres contrôles « Robin (dark web) » / « Darkdump (dark web) » (darkweb.py), qui
+# ne gardent aucune donnée volée.
+DARKWEB = {"robin", "darkdump"}
 
 
 def _est_payant(outil):

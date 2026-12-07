@@ -305,6 +305,11 @@ def main(arguments=None):
                                help="Have I Been Pwned : fuites connues d'un domaine "
                                     "(ou d'une adresse, avec une clé)")
     fui.add_argument("cible")
+    drk = commandes.add_parser("darkweb",
+                               help="recherche dark web limitée (Robin ou Darkdump), "
+                                    "seulement depuis le combo « Fuites de données »")
+    drk.add_argument("outil", choices=["robin", "darkdump"])
+    drk.add_argument("cible")
     commandes.add_parser("questionnaire", help="afficher le questionnaire assureur")
 
     aut = commandes.add_parser("autorisation",
@@ -586,6 +591,10 @@ def main(arguments=None):
     if args.commande == "fuites":
         from . import fuites
         return fuites.main([args.cible])
+
+    if args.commande == "darkweb":
+        from . import darkweb
+        return darkweb.main([args.outil, args.cible])
 
     if args.commande == "autorisation":
         from . import mandat

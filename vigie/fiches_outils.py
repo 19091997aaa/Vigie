@@ -29,6 +29,7 @@ CIBLES = {
     "url": ("l'adresse d'un site", "https://exemple.fr"),
     "pseudo": ("un pseudo", "jean_dupont"),
     "email": ("une adresse e-mail", "contact@exemple.fr"),
+    "domaine_ou_email": ("un nom de domaine ou une adresse e-mail", "exemple.fr"),
     "telephone": ("un numéro de téléphone", "+33612345678"),
     "fichier": ("un fichier sur cet ordinateur", "/home/moi/photo.jpg"),
     "dossier": ("un dossier sur cet ordinateur", "/home/moi/projet"),
@@ -140,6 +141,21 @@ FICHES = {
                                       "de données connue (clé Have I Been Pwned)", "email",
                                       ligne=[sys.executable, "-m", "vigie", "fuites",
                                              "{cible}"], delai=60),
+    # Recherche dark web limitée (vigie/darkweb.py, 07/12/2026) : jamais une donnée volée
+    # gardée (titres masqués, genre de page, nombre d'indices).
+    "robin (dark web)": _f("cherche avec une IA (Ollama) si un domaine ou une adresse est "
+                           "cité sur le dark web, par Tor", "domaine_ou_email",
+                           ligne=[sys.executable, "-m", "vigie", "darkweb", "robin",
+                                  "{cible}"], delai=16 * 60),
+    "darkdump (dark web)": _f("cherche sur le moteur .onion Ahmia, par Tor, si un domaine ou une "
+                   "adresse apparaît dans des fuites", "domaine_ou_email",
+                   ligne=[sys.executable, "-m", "vigie", "darkweb", "darkdump", "{cible}"],
+                   delai=16 * 60),
+    # Darkdump du catalogue : jamais lancé tel quel (registre.DARKWEB) ; Vigie passe par
+    # « Darkdump (dark web) » ci-dessus, qui ne garde aucune donnée volée.
+    "darkdump": _f("cherche sur le moteur .onion Ahmia, par Tor, si un domaine ou une "
+                   "adresse apparaît dans des fuites (seulement dans le combo « Fuites de "
+                   "données »)", "domaine_ou_email", mode="a_la_main"),
     "gau": _f("retrouve les anciennes adresses de pages d'un site dans les archives "
               "d'Internet", "domaine"),
     "httpx": _f("vérifie si un site répond et relève son titre et sa technologie", "url"),
@@ -377,7 +393,10 @@ ROLES = {
     "recon-ng": "rassemble des informations publiques sur une cible avec des modules, "
                 "comme un tableau de bord d'enquête en ligne de commande",
     "robin": "cherche des informations sur le dark web avec une IA (écarté du diagnostic : "
-             "dark web)",
+             "dark web ; seulement dans le combo « Fuites de données », avec accord)",
+    "darkdump": "cherche sur le moteur .onion Ahmia, par Tor, si un domaine ou une adresse "
+                "apparaît dans des fuites (seulement dans le combo « Fuites de données », "
+                "avec accord ; jamais dans le diagnostic)",
     "openosint": "regroupe plusieurs recherches OSINT (pseudos, e-mails…) dans un seul outil",
     "gitleaks": "cherche des mots de passe et clés secrètes oubliés dans du code (dépôt Git)",
     "trufflehog": "cherche des mots de passe et clés secrètes oubliés dans du code, et "
@@ -627,6 +646,10 @@ def adapter_cible(nom, cible, fiche_outil):
         return "", ""
     if not cible:
         raise CibleInadaptee(f"{nom} attend {quoi} (par exemple : {exemple}).")
+    if attendu == "domaine_ou_email":
+        if genre == "email":
+            return cible.lower(), ""
+        attendu = "domaine"            # sinon : mêmes règles qu'un domaine
     if attendu == "domaine":
         if genre == "domaine":
             return cible.lower(), ""

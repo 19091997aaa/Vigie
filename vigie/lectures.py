@@ -1381,6 +1381,7 @@ def _hibp(sortie, cible):
                    if isinstance(f.get("comptes"), int) and not adresse else "")
         puces.append(f"{f.get('nom')} ({_quand(f.get('date'))}{comptes}) : {detail}.")
     graves = [f for f in fuites if f.get("mots_de_passe")]
+    puces.append("Source : surface web (Have I Been Pwned).")
     if adresse:
         cle = ("fuite_adresse", "L'adresse est dans " + _pluriel(len(fuites), "fuite")
                + " de données" + (" avec des mots de passe" if graves else ""))
@@ -1396,6 +1397,57 @@ def _hibp(sortie, cible):
             "connue" + ("s" if len(fuites) > 1 else "") + " (Have I Been Pwned).",
             "Les données des clients ou des inscrits de ce site circulent : les personnes "
             "concernées doivent changer leur mot de passe.", puces, [cle])
+
+
+def _darkweb(sortie, cible):
+    """Robin / Darkdump (vigie/darkweb.py, JSON déjà filtré : aucune donnée volée). Une
+    page qui ne cite pas la cible est comptée, jamais montée en problème."""
+    donnees = _json(sortie)
+    if not isinstance(donnees, dict) or donnees.get("source") != "dark web (Robin/Darkdump)":
+        return None
+    outil = (donnees.get("outil") or "").replace(" (dark web)", "")
+    qui = donnees.get("cible") or cible
+    source = "Source : dark web (Robin/Darkdump)."
+    if donnees.get("erreur"):
+        return (f"Recherche dark web ({outil}) sur {qui} : pas pu la faire.",
+                f"Raison : {donnees['erreur']}. Ce n'est ni bon ni mauvais signe : la "
+                "recherche n'a pas eu lieu.",
+                [f"Recherche dark web ({outil}) : pas pu vérifier ({donnees['erreur']})."], [])
+    mentions = donnees.get("mentions") or []
+    citent = [m for m in mentions if m.get("cite_la_cible")]
+    if outil == "Robin":
+        citent = mentions          # Robin : l'IA n'a gardé que les pages sur le sujet
+    if not citent:
+        detail = donnees.get("statut") or (
+            f"{_pluriel(len(mentions), 'page trouvée', 'pages trouvées')}, aucune ne cite "
+            f"{qui}" if mentions else "aucune page trouvée")
+        return (f"{outil} n'a trouvé aucune page du dark web qui cite {qui} ({detail}).",
+                "Bonne nouvelle, avec prudence : le dark web est mal indexé, une recherche "
+                "limitée ne voit pas tout. " + source, [source], [])
+    graves = [m for m in citent if m.get("gravite") in ("grave", "important")]
+    genres = {}
+    for m in citent:
+        genres[m.get("genre") or "autre page"] = genres.get(m.get("genre") or "autre page",
+                                                            0) + 1
+    puces = [f"{titre} ({m.get('genre')})" for m in citent[:6]
+             for titre in [m.get("titre") or "(sans titre)"]]
+    puces += [f"{genre} : {n}" for genre, n in genres.items()]
+    indices = sum(m.get("indices") or 0 for m in citent)
+    if indices:
+        puces.append(f"{indices} indice{'s' if indices > 1 else ''} (adresses, empreintes "
+                     "de mots de passe) : comptés, jamais recopiés par Vigie.")
+    if donnees.get("resume"):
+        puces.append("Résumé de l'IA (masqué) : " + donnees["resume"][:400])
+    puces.append(source)
+    titre = (f"{qui} est cité sur {_pluriel(len(citent), 'page')} du dark web"
+             + ("" if graves else " (à vérifier)") + " — " + source.rstrip("."))
+    return (f"{outil} a trouvé {_pluriel(len(citent), 'page')} du dark web qui cite"
+            f"{'nt' if len(citent) > 1 else ''} {qui}.",
+            ("Des pages du dark web parlent de fuites qui citent la cible : des adresses ou "
+             "des mots de passe peuvent y circuler." if graves else
+             "La cible est citée, sans signe clair de fuite : à faire vérifier par un "
+             "professionnel avant d'en tirer une conclusion.") + " " + source,
+            puces, [("fuite_darkweb", titre)])
 
 
 def _phoneinfoga(sortie, cible):
@@ -1693,6 +1745,7 @@ LECTURES = {
     "sherlock": _profils, "maigret": _profils, "social analyzer": _profils,
     "user-scanner": _profils, "holehe": _holehe, "blackbird": _blackbird,
     "have i been pwned": _hibp, "have i been pwned (adresse)": _hibp, "phoneinfoga": _phoneinfoga,
+    "robin (dark web)": _darkweb, "darkdump (dark web)": _darkweb,
     "instaloader": _instaloader, "exiftool": _metadonnees, "exiv2": _metadonnees,
     "nmap": _nmap, "nuclei": _nuclei,
     "naabu": _par_traducteur("naabu", ".json", "portes ouvertes"),

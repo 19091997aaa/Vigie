@@ -71,7 +71,9 @@ def _carte(combo, etats):
            else "<span class='m-absent'>pas installé</span>") + "</li>"
         for nom, *_ in combo.get("a_part", ()))
     exemple = {"domaine": "pavillon-noir.tech", "pseudo": "un pseudo",
-               "email": "contact@exemple.fr"}[combo["cible"]]
+               "email": "contact@exemple.fr",
+               "domaine_ou_email": "pavillon-noir.tech ou contact@pavillon-noir.tech"}[
+        combo["cible"]]
     accord = ""
     phrase = combos.accord_de(combo)
     if combo.get("adresse"):
@@ -83,6 +85,8 @@ def _carte(combo, etats):
     if phrase:
         accord += (f"<label class='accord'><input type='checkbox' name='accord' value='oui'>"
                    f"<span>{e(phrase)}</span></label>")
+    if combo.get("darkweb"):
+        accord += _bloc_darkweb()
     if any(nom.startswith("Have I Been Pwned (adresse)") for nom, _ in combo["etapes"]):
         accord += _bloc_cle_hibp()
     note = f"<p class='note'>{e(combo['note'])}</p>" if combo.get("note") else ""
@@ -98,6 +102,23 @@ def _carte(combo, etats):
 <input type="hidden" name="combo" value="{combo['id']}">
 <label>Cible<input name="cible" placeholder="{e(exemple, quote=True)}"></label>{accord}
 <button type="submit">Lancer ce combo</button></form></div>"""
+
+
+def _bloc_darkweb():
+    """L'option dark web du combo « Fuites de données » : décochée par défaut."""
+    from . import darkweb
+    tor = darkweb.tor_disponible()
+    etat = ("Tor est lancé sur cet ordinateur." if tor else
+            "Tor n'est pas lancé sur cet ordinateur : sans lui, Robin et Darkdump ne partent "
+            "pas (le reste du combo tourne). L'installeur de Vigie le pose sur Linux.")
+    return ("<details class='note'><summary><b>Option avancée : recherche dark web (avec "
+            "Tor)</b></summary><p>Robin (avec une IA sur cet ordinateur) et Darkdump "
+            "cherchent si la cible est citée sur le dark web. Seulement sur <b>tes propres "
+            "cibles</b> ou avec la case d'<b>accord écrit</b> cochée. Jamais dans le "
+            "diagnostic gratuit. Vigie ne garde aucune donnée volée : le genre de page et le "
+            f"nombre d'indices seulement.</p><p>{html.escape(etat)}</p>"
+            "<label class='accord'><input type='checkbox' name='darkweb' value='oui'>"
+            f"<span>{html.escape(darkweb.PHRASE)}</span></label></details>")
 
 
 def _bloc_cle_hibp():
@@ -201,13 +222,23 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
     cible = (c.get("cible", [""])[0] or "").strip()[:200]
     accord = (c.get("accord", [""])[0] or "") == "oui"
     adresse = (c.get("adresse", [""])[0] or "").strip()[:200]
+    darkweb = (c.get("darkweb", [""])[0] or "") == "oui"
 
     def propre(nom, cible_outil):
         return interface_outils.verifier_propre_cible(nom, cible_outil, dossier_cibles)
 
     plan = combos.preparer(ident_combo, cible, accord=accord, propre=propre,
-                           adresse=adresse)
+                           adresse=adresse, darkweb=darkweb)
     combo = plan["combo"]
+    if darkweb and combo.get("darkweb"):
+        # Chaque demande de recherche dark web est notée, partie ou non.
+        manuel._journal(journal, {
+            "combo": combo["titre"], "cible": plan["cible"], "dark_web": "demandé",
+            "confirmation": darkweb_phrase(),
+            "outils": [{"outil": e["outil"], "garde": e.get("garde", ""),
+                        "saute": e["saute"], "raison": e["raison"]}
+                       for e in plan["etapes"] if e.get("darkweb")],
+            "depuis": "Combos"})
     if accord and combos.accord_de(combo):
         note = {"combo": combo["titre"], "cible": plan["cible"],
                 "accord": combos.accord_de(combo), "depuis": "Combos"}
@@ -238,6 +269,7 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
                 sorties.append({"outil": etape["outil"], "saute": True})
                 continue
             nom = etape["outil"]
+            garde = prevu.get("garde") or ("propre cible" if prevu["propre"] else "passif")
             en_plus = {}
             if prevu.get("chaine"):
                 # Étape enchaînée : elle reçoit ce que les précédentes ont trouvé.
@@ -267,7 +299,9 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
                 LANCEMENTS[ident]["suivi"] = suivi
             if prevu["propre"]:
                 note = {"outil": nom, "cible": etape["cible"], "resultat": "lancé",
-                        "autorisation": "propre cible (" + mes_cibles.ATTESTATION + ")",
+                        "autorisation": ("accord écrit (case cochée)"
+                                         if prevu.get("garde") == "accord écrit" else
+                                         "propre cible (" + mes_cibles.ATTESTATION + ")"),
                         "depuis": "Combos : " + combo["titre"]}
                 if en_plus.get("cibles"):
                     note["cibles"] = en_plus["cibles"]
@@ -279,7 +313,7 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
                 if compte.get("lance"):
                     bilan.enregistrer(resultats, nom, etape["cible"], compte.get("sortie"),
                                       compte.get("erreurs"), "Combo : " + combo["titre"],
-                                      "propre cible" if prevu["propre"] else "passif",
+                                      garde,
                                       compte.get("commande", ""), bon)
                 brut = compte.get("sortie") or ""
                 if compte.get("erreurs") and compte["erreurs"] not in brut:
@@ -298,7 +332,7 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
                     precedentes[nom.lower()] = compte.get("sortie") or ""
                     lances.append({"outil": compte.get("outil") or nom,
                                    "cible": etape["cible"], "sortie": compte.get("sortie"),
-                                   "garde": "propre cible" if prevu["propre"] else "passif"})
+                                   "garde": garde})
                 sorties.append({"outil": nom, "reussi": bon, "lance_par_vigie": True,
                                 "sortie": compte.get("sortie") or "",
                                 "cible": etape["cible"]})
@@ -351,6 +385,11 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
 
     threading.Thread(target=travail, daemon=True).start()
     return ident
+
+
+def darkweb_phrase():
+    from . import darkweb
+    return darkweb.PHRASE
 
 
 def _demarrer_a_part(ident, etape, prevu, combo, journal, resultats):

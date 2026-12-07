@@ -54,7 +54,8 @@ import time
 import urllib.request
 
 # Les outils libres que le catalogue range à tort parmi les « payants » (clé API).
-GRATUITS_MALGRE_CLE = {"uncover"}
+# Robin (07/12/2026) : marche avec une IA locale gratuite (Ollama), sans clé payante.
+GRATUITS_MALGRE_CLE = {"uncover", "robin"}
 
 
 def dossiers():
@@ -1058,6 +1059,16 @@ RECETTES = {
     "blackbird": ("dépôt GitHub exact + Python 3.12 à part (recette Vigie)",
                   depot_python("https://github.com/p1ngul1n0/blackbird", "requirements.txt",
                                "blackbird.py", "blackbird", "Blackbird", python="3.12"), TOUS),
+    # Dark web (07/12/2026, combo « Fuites de données ») : dépôts officiels exacts, Python
+    # 3.12 à part (dépendances figées). Darkdump : lanceur « darkdump » = darkdump.py (sa
+    # ligne de commande). Robin n'a pas de ligne de commande : son lanceur ouvre son
+    # interface web ; Vigie, lui, appelle son pipeline (darkweb.py). Tor vient d'apt.
+    "darkdump": ("dépôt GitHub exact + Python 3.12 à part (recette Vigie)",
+                 depot_python("https://github.com/josh0xA/darkdump", "requirements.txt",
+                              "darkdump.py", "darkdump", "Darkdump", python="3.12"), TOUS),
+    "robin": ("dépôt GitHub exact + Python 3.12 à part (recette Vigie)",
+              depot_python("https://github.com/apurvsinghgautam/robin", "requirements.txt",
+                           "ui.py", "robin", "Robin", python="3.12"), TOUS),
     "zircolite": (SCRIPT, depot_python("https://github.com/wagga40/Zircolite", None,
                                        "zircolite.py", "zircolite", "Zircolite"), TOUS),
     # pipx posait DPAT avec pour seules commandes « test » et « tests » (= pytest) !
@@ -1308,4 +1319,5 @@ def a_reparer():
 
 
 # Outil (minuscules) -> commande que sa recette écrit.
-LANCEURS_DE_RECETTE = {"spiderfoot": "spiderfoot", "blackbird": "blackbird"}
+LANCEURS_DE_RECETTE = {"spiderfoot": "spiderfoot", "blackbird": "blackbird",
+                       "darkdump": "darkdump"}

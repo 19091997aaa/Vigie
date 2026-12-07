@@ -148,6 +148,18 @@ CONSEQUENCES = {
                      "messagerie : sans elle, un sinistre peut être moins bien couvert.",
     },
 
+    # Recherche dark web limitée (combo « Fuites de données », 07/12/2026).
+    "fuite_darkweb": {
+        "attaquant": "Les pages du dark web qui citent l'entreprise servent souvent à "
+                     "échanger des adresses et des mots de passe volés : un escroc peut "
+                     "s'en servir pour entrer dans une messagerie ou envoyer de faux "
+                     "e-mails crédibles.",
+        "entreprise": "Une messagerie ou un compte pris peut servir à détourner des "
+                      "paiements ou à lire vos échanges pendant des semaines.",
+        "loi": "Si des données personnelles de clients ou de salariés ont fuité de chez "
+               "vous, la fuite se déclare à la CNIL dans les 72 heures (RGPD, art. 33).",
+    },
+
     # ---------------- Site : connexion chiffrée ----------------
     "https": {
         "attaquant": "Sur un Wi-Fi public (hôtel, gare, café), quelqu'un peut lire ou "

@@ -231,6 +231,17 @@
   "statut": "lu"
  },
  {
+  "nom": "Darkdump",
+  "lien": "https://github.com/josh0xA/darkdump",
+  "categorie": "OSINT : pseudos, e-mails, images, métadonnées",
+  "facette": "darkweb",
+  "install": "git clone + pip install -r requirements.txt (recette Vigie : dépôt exact + Python à part)",
+  "usage": "darkdump --breach -q exemple.fr -e ahmia -p -o resultat.json  (recherche de fuites sur le moteur .onion Ahmia, par Tor)",
+  "annexes": "REQUIERT Tor (port 9050). Outil DARK WEB : seulement dans le combo « Fuites de données », case dark web + propre cible ou accord écrit. Jamais en diag gratuit. Vigie ne garde aucune donnée volée (titres masqués, genre de page, nombre d'indices).",
+  "cle_api": "non",
+  "statut": "lu"
+ },
+ {
   "nom": "geo-sleuth",
   "lien": "https://github.com/Oldcircle/geo-sleuth",
   "categorie": "OSINT : pseudos, e-mails, images, métadonnées",

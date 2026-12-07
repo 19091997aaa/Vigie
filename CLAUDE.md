@@ -586,7 +586,35 @@ adresse, case d'accord obligatoire (`combos.ACCORD_ADRESSE`, comptes ET fuites, 
 journal), sinon Blackbird et HIBP adresse ne tournent pas. Combo `email` : + Blackbird + HIBP
 adresse. Verdict : une fuite ne change pas la réponse à « usurpable ? »
 (`verdict.HORS_QUESTION`), elle est ajoutée (« Mais attention : … ») et colore le verdict.
-Catalogue : 223 outils (220 au registre, 42 en famille diag dont Blackbird hors gratuit).
+Catalogue : 224 outils (221 au registre, 43 en famille diag dont Blackbird et Darkdump hors gratuit).
+
+**Combo « Fuites de données » (07/12/2026)** : demande d'Anass, id `fuites`, cible = domaine
+OU adresse (`domaine_ou_email` dans `fiches_outils.CIBLES`). Passif par défaut : Have I Been
+Pwned (domaine) + theHarvester (domaine de l'adresse) ; HIBP adresse seulement si la cible est
+une adresse ET la case d'accord (`combos.ACCORD_FUITES`) cochée, sinon étape sautée avec la
+raison. **Option dark web** (`vigie/darkweb.py`, `python3 -m vigie darkweb robin|darkdump
+cible`) : « Robin (dark web) » et « Darkdump (dark web) » = contrôles internes
+(`lancer_seul.INTERNES`, `autorisation_requise`) ; ils ne partent QUE si la case
+« Je confirme vouloir faire une recherche dark web sur cette cible autorisée » est cochée
+(décochée par défaut, dans un repli « Option avancée »), si la cible est une des siennes
+(jugée sur le domaine) OU la case d'accord cochée, et si Tor écoute sur 127.0.0.1:9050
+(`darkweb.tor_disponible`) ; sinon sautés avec la raison (`combos._etape_darkweb`). Chaque
+demande est notée au journal. Darkdump : `--breach -e ahmia -p` seulement (moteur filtré, jamais
+`--breach-deep` ni un moteur non filtré) ; Robin n'a pas de ligne de commande : Vigie appelle son
+`pipeline.run_investigation` depuis son Python (IA locale Ollama, `ROBIN_MODEL` ou 1er modèle,
+`save=False`). **Aucune donnée volée gardée** : `darkweb.masquer` (adresses sauf la cible,
+empreintes, mots de passe, liens .onion/web), Darkdump réduit à titre masqué / genre de page /
+gravité / NOMBRE d'indices, fichier brut effacé. Robin et Darkdump du catalogue
+(`registre.DARKWEB`) ne se lancent jamais tels quels ; Darkdump ajouté au catalogue et à
+`HORS_DIAG_GRATUIT`, Robin reste « écarté » du diag gratuit. Regroupement :
+`combos.fuites_sans_doublon` = une ligne par fuite (même nom HIBP adresse/domaine, nom HIBP
+retrouvé dans un titre du dark web, même titre vu par Robin et Darkdump), chaque ligne finit
+par « Source : surface web », « Source : dark web (Robin/Darkdump) » ou les deux. Conclusion :
+`verdict.QUESTIONS["fuites"]`, clé `fuite_darkweb` (importante si Darkdump la classe grave ;
+« à vérifier » sinon), pas recomptée si la page parle d'une fuite HIBP déjà listée. Installation :
+recettes `darkdump` et `robin` (dépôts exacts, Python 3.12 à part ; Robin dans
+`GRATUITS_MALGRE_CLE`), `tor` dans la base apt de l'installeur Linux. Ollama n'est pas posé par
+Vigie : sans lui, Robin dit pourquoi et Darkdump tourne seul.
 
 **Combo « Énumération réseau » (07/12/2026)** : demande d'Anass, id `reseau` (genre actif,
 propres cibles seulement, rapport fusionné écrit tout seul). Premier combo **enchaîné**
