@@ -266,6 +266,8 @@ def main(arguments=None):
 
     inst = commandes.add_parser("installer", help="installer en masse les outils du catalogue")
     inst.add_argument("--categorie", help="n'installer qu'une catégorie (nom exact)")
+    inst.add_argument("--outil", help="installer UN seul outil (nom exact, voir "
+                      "« registre ») ; le compte rendu existant est gardé et complété")
     inst.add_argument("--famille", choices=["diag", "audit", "secu", "gate"],
                       help="n'installer qu'une famille (diag = diagnostic gratuit, etc.)")
     inst.add_argument("--tous", action="store_true", help="tout le catalogue")
@@ -448,7 +450,7 @@ def main(arguments=None):
             bin_dir = installeur.preparer_dest(args.dest)
             print(f"Outils posés dans {args.dest} (exécutables : {bin_dir})\n")
         outils_catalogue = installeur.charger()
-        if not args.categorie and not args.tous and not args.famille:
+        if not args.categorie and not args.tous and not args.famille and not args.outil:
             print("Choisis : --famille diag|audit|secu|gate, --categorie \"...\", ou --tous\n")
             print("Familles :")
             for fam, liste in registre.par_famille().items():
@@ -458,7 +460,13 @@ def main(arguments=None):
                                       key=lambda couple: -couple[1]):
                 print(f"  {nombre:4}  {nom}")
             return
-        if args.famille:
+        if args.outil:
+            choisis = [o for o in outils_catalogue
+                       if o["nom"].lower() == args.outil.strip().lower()]
+            if not choisis:
+                raise SystemExit(f"Outil inconnu : {args.outil} (voir « python3 -m vigie "
+                                 "registre » pour les noms exacts)")
+        elif args.famille:
             noms_famille = {o["nom"].lower() for o in registre.par_famille()[args.famille]}
             choisis = [o for o in outils_catalogue if o["nom"].lower() in noms_famille]
         elif args.tous:
@@ -473,11 +481,18 @@ def main(arguments=None):
         if avant - len(choisis):
             print(f"({avant - len(choisis)} outils payants écartés)")
         if not choisis:
-            raise SystemExit(f"Aucun outil pour : {args.famille or args.categorie}")
+            raise SystemExit(f"Aucun outil pour : {args.outil or args.famille or args.categorie}"
+                             + (" (outil payant : Vigie ne l'installe pas)" if args.outil else ""))
         # Relance ciblée : on garde les outils déjà prêts tels quels, on ne réessaie
         # que ceux qui avaient échoué. Beaucoup plus rapide qu'une install complète.
         anciens_ok = []
-        if getattr(args, "reprendre", None) and os.path.exists(args.reprendre):
+        if args.outil and os.path.exists(args.rapport):
+            # Un seul outil : on garde le compte rendu des autres tel quel (il sert à dire
+            # pourquoi un outil a raté), seule la ligne de cet outil est refaite.
+            nom_choisi = choisis[0]["nom"].lower()
+            anciens_ok = [d for d in lire_bilan(args.rapport).get("details", [])
+                          if d.get("nom", "").lower() != nom_choisi]
+        elif getattr(args, "reprendre", None) and os.path.exists(args.reprendre):
             precedent = lire_bilan(args.reprendre)
             details = precedent.get("details", [])
             # Seuls les outils PRÊTS (installés ET qui démarrent) sont gardés : ceux qui

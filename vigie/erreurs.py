@@ -15,6 +15,10 @@ import re
 # (motif, explication). L'ordre compte : du plus précis au plus général.
 MOTIFS = [
     # --- Outils précis (avant les motifs généraux) ----------------------------
+    (r"Please generate a new session by doing => ghunt login|GHuntInvalidSession",
+     "La connexion de GHunt à Google n'est plus valable (Google la coupe de temps en "
+     "temps). Refais l'étape « Relier GHunt à un compte Google » : clique sur GHunt dans "
+     "la liste des outils, puis sur ce lien."),
     (r"permission denied while trying to connect to the docker",
      "Ton compte n'a pas encore le droit de se servir de Docker. Relance l'installeur de "
      "Vigie (il te donne ce droit), puis redémarre la machine."),

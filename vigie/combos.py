@@ -137,13 +137,32 @@ COMBOS = [
                 ("Blackbird", "cible"), ("Have I Been Pwned (adresse)", "cible")],
      "accord": "adresse",
      "note": "La recherche de fuites demande une clé Have I Been Pwned (facultative) : "
-             "sans clé, elle est notée « pas vérifiée » et le reste tourne normalement."},
+             "sans clé, elle est notée « pas vérifiée » et le reste tourne normalement. "
+             "Pour une adresse Gmail, Outlook, Orange… theHarvester n'est pas lancé : "
+             "fouiller tout le domaine d'un fournisseur ne dit rien sur la personne."},
     {"id": "failles", "titre": "Failles connues", "genre": "actif",
      "cible": "domaine",
      "but": "Lister les sous-domaines et vérifier que le site répond, puis chercher les "
             "failles connues (Nuclei) et les erreurs de réglage du serveur web (Nikto).",
      "etapes": [("Subfinder", "cible"), ("httpx", "cible"), ("Nuclei", "cible"),
                 ("Nikto", "cible")]},
+    # Demande d'Anass (07/12/2026) : l'enchaînement classique, où chaque outil reçoit ce
+    # que le précédent a trouvé (enchainement.py) : Subfinder -> sous-domaines ; Naabu ->
+    # portes ouvertes sur ces noms ; Nmap -> le logiciel derrière CES portes seulement ;
+    # Nuclei -> failles connues sur CES services. Actif : propres cibles seulement, et
+    # chaque sous-domaine est revérifié un par un avant d'être scanné.
+    {"id": "reseau", "titre": "Énumération réseau", "genre": "actif", "cible": "domaine",
+     "rapport": True,
+     "but": "Faire le tour de ce que le domaine expose sur Internet, en chaîne : Subfinder "
+            "trouve les sous-domaines, Naabu cherche leurs portes ouvertes, Nmap dit quel "
+            "logiciel répond derrière chaque porte, puis Nuclei cherche les failles connues "
+            "sur ces services. Chaque outil travaille sur ce que le précédent a trouvé.",
+     "etapes": [("Subfinder", "cible"), ("Naabu", "sous_domaines"),
+                ("Nmap", "portes_ouvertes"), ("Nuclei", "services")],
+     "note": "Compte 10 à 40 minutes selon le nombre de sous-domaines (15 au plus). Un "
+             "sous-domaine qui pointe ailleurs que chez toi (hébergeur, autre service) est "
+             "écarté : ce n'est pas ta cible. Le rapport est écrit tout seul à la fin ; "
+             "relis-le avant de l'envoyer."},
     {"id": "endpoints", "titre": "Pages et paramètres cachés", "genre": "actif",
      "cible": "domaine",
      "but": "Parcourir le site pour lister toutes ses pages (Katana), puis chercher les "
@@ -174,6 +193,9 @@ ACCORD_ADRESSE = ("J'ai l'accord écrit de la personne qui utilise cette adresse
 # hors de tes propres cibles.
 ACCORD_FUITES = ("J'ai l'accord écrit de l'entreprise ou de la personne concernée (ou c'est "
                  "moi) pour chercher ses fuites de données.")
+
+# Étapes qui reçoivent la sortie des précédentes (voir enchainement.py).
+CHAINES = {"sous_domaines", "portes_ouvertes", "services"}
 
 
 def accord_de(combo):
@@ -311,6 +333,10 @@ def preparer(ident, cible, accord=False, propre=None, adresse="", darkweb=False,
         etape = {"outil": nom, "cible": adresse if quoi == "adresse"
                  else _cible_etape(cible, quoi), "propre": False,
                  "saute": False, "raison": ""}
+        if quoi in CHAINES:
+            # Reçoit la sortie des étapes d'avant (enchainement.py) ; vérifié ici sur la
+            # cible du combo, puis chaque sous-domaine revérifié au moment du lancement.
+            etape["chaine"] = quoi
         fiche = lancer_seul.info(nom)
         try:
             if fiche and fiche.get("famille") == "gate":

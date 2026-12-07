@@ -272,8 +272,15 @@ def preparer(nom, cible, propre_ok=False):
         raise Refus(str(erreur)) from None
     if not cible and fiche.get("cible") != "aucune":
         raise Refus("Indique une cible (domaine, pseudo, e-mail… selon l'outil).")
+    # theHarvester sur gmail.com = 570 sous-domaines de Google : du bruit (07/12/2026).
+    from . import fournisseurs
+    sautee = fournisseurs.raison_sautee(vrai_nom, cible)
+    if sautee:
+        raise Refus(sautee)
     if vrai_nom.lower() in _AVEC_CHROME:
         environnement_outil(vrai_nom)     # sans Chrome : refus clair AVANT de lancer
+    if vrai_nom.lower() == "ghunt":
+        _ghunt_pret()
     ligne = ligne_lancement(nom, cible)
     if not ligne:
         role = fiche.get("role")
@@ -282,6 +289,25 @@ def preparer(nom, cible, propre_ok=False):
                     "à une cible." + (f" À quoi ça sert : ça {role}." if role else "")
                     + " Il s'utilise à la main pour l'instant.")
     return {"cible": cible, "remarques": [remarque] if remarque else [], "ligne": ligne}
+
+
+# Outils qui cherchent des informations sur une PERSONNE précise : ils ne partent
+# qu'avec la case « accord écrit de la personne (ou c'est moi) » cochée (interface).
+SUR_UNE_PERSONNE = {"ghunt"}
+
+
+class GHuntPasRelie(Refus):
+    """GHunt n'est pas encore relié à un compte Google sur cet ordinateur."""
+
+
+def _ghunt_pret():
+    from . import ghunt
+    if ghunt.commande() and not ghunt.connecte():
+        raise GHuntPasRelie(
+            "GHunt n'est pas encore relié à un compte Google. C'est obligatoire : Google "
+            "ne répond qu'à un compte connecté. Ça se fait une seule fois, en 3 minutes, "
+            "sur la page « Relier GHunt à un compte Google » (lien juste en dessous). "
+            "Utilise un compte Google jetable, créé pour ça.")
 
 
 # Où les outils posent leurs fichiers (captures, archives, documents téléchargés),
@@ -311,7 +337,8 @@ def _lecteur(nom):
     return None
 
 
-def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None):
+def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None,
+           cibles=None, ports=None):
     """Lance UN outil PASSIF sur la cible et renvoie le compte rendu.
 
     Le compte rendu contient toujours une explication en français (« explication »,
@@ -322,6 +349,9 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None):
     montrer l'avancement pendant que l'outil tourne.
     `variante` (facultatif) : une autre version de l'outil que son lecteur connaît
     (SpiderFoot « approfondi » : 25 sources, 20 min) ; mêmes garde-fous.
+    `cibles` / `ports` (facultatifs, combos enchaînés) : plusieurs machines déjà
+    vérifiées par l'appelant à la place de la seule cible, et des portes précises à la
+    place des « 1 000 habituelles » (enchainement.arguments).
     """
     import shutil
     prepa = preparer(nom, cible, propre_ok=propre_ok)
@@ -337,6 +367,10 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None):
         commande = ligne_v[0]
         arguments = [a.replace("{cible}", prepa["cible"]) for a in ligne_v[1:]]
         delai = delai_v
+    if cibles or ports:
+        from . import enchainement
+        arguments = enchainement.arguments(vrai_nom, arguments, prepa["cible"],
+                                           cibles=cibles, ports=ports)
     chemin = shutil.which(commande, path=outils.chemin_recherche())
     if lecteur and chemin:
         remarques += lecteur.avant_lancement(chemin)
@@ -419,6 +453,21 @@ def duree(secondes):
     return spiderfoot.duree(secondes)
 
 
+def comment_installer(nom):
+    """Pour un outil absent : installer LUI seul, et son dépôt officiel (07/12/2026,
+    Anass : « Blackbird pas installé, c'est clair, mais comment je l'installe ? »)."""
+    fiche = info(nom) or {}
+    vrai = fiche.get("nom") or nom
+    phrases = []
+    if fiche.get("installable", True) and not fiche.get("payant"):
+        phrases.append(f"Plus rapide, pour installer seulement {vrai} : dans un terminal "
+                       f"ouvert dans le dossier de Vigie, colle cette ligne : "
+                       f"python3 -m vigie installer --outil \"{vrai}\"")
+    if fiche.get("lien"):
+        phrases.append(f"Sa page officielle (mode d'emploi) : {fiche['lien']}")
+    return phrases
+
+
 def expliquer(nom, compte):
     """Les phrases en français qui disent ce qui s'est passé pendant le lancement."""
     phrases = []
@@ -434,6 +483,7 @@ def expliquer(nom, compte):
         phrases.append("Prochaine étape : relance l'installeur de Vigie (le fichier "
                        "« installer-… » à double-cliquer) : il ne réessaie que les outils "
                        "ratés.")
+        phrases += comment_installer(nom)
         return phrases
     if compte.get("panne"):
         return [f"{nom} s'est arrêté en erreur.", compte["panne"]]

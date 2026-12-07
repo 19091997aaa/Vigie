@@ -8,7 +8,7 @@ Have I Been Pwned (HIBP), « même en version simple ». Deux niveaux :
    « le site de cette entreprise a-t-il lui-même été piraté, avec ses données publiées ? »
    C'est une information publique sur l'entreprise (comme un article de presse) : aucune
    adresse n'est cherchée, aucune donnée personnelle n'est lue.
-2. **Une adresse** (clé HIBP payante, facultatif) : « cette adresse est-elle dans une
+2. **Une adresse** (clé HIBP payante, environ 4 € par mois, facultatif) : « cette adresse est-elle dans une
    fuite ? » (`/api/v3/breachedaccount/…`). HIBP ne la donne qu'avec une clé
    (haveibeenpwned.com/API/Key). Sans clé : Vigie le dit en français, explique comment
    l'ajouter, et le reste du combo tourne normalement.
@@ -54,11 +54,20 @@ _CLE = re.compile(r"[A-Za-z0-9]{16,64}")
 _ADRESSE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 _DOMAINE = re.compile(r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 
+# Message revu le 07/12/2026 (Anass : « on dirait qu'il faut un abonnement, je ne sais pas
+# si je peux tester gratuitement »). Vérifié sur haveibeenpwned.com/Subscription le
+# 07/12/2026 : la recherche d'une adresse PAR L'API demande une clé payante (la plus petite,
+# « Core 1 », environ 4,40 $ par mois) ; la clé de test gratuite ne marche que sur les
+# adresses d'essai de HIBP. Gratuit : taper l'adresse soi-même sur le site.
+SANS_CLE = ("Have I Been Pwned n'a pas pu vérifier les fuites : une clé API est nécessaire. "
+            "Sans clé, cette vérification est sautée.")
 COMMENT_AJOUTER = (
-    "Pour vérifier une adresse, HIBP demande une clé (abonnement payant, à partir de "
-    "quelques euros par mois, sur haveibeenpwned.com/API/Key). Une fois la clé reçue : "
-    "onglet « Combos », carte « Protection des e-mails », partie « Clé Have I Been "
-    "Pwned » : colle-la, clique « Garder la clé ». Vigie la garde sur cet ordinateur.")
+    "La clé se prend sur haveibeenpwned.com/API/Key. Il n'existe pas de clé gratuite "
+    "pour chercher une vraie adresse : la plus petite formule coûte environ 4 € par mois "
+    "(la clé de test gratuite ne marche que sur des adresses d'essai). Gratuit, mais à la "
+    "main : tape l'adresse toi-même sur haveibeenpwned.com. Une fois la clé reçue : onglet "
+    "« Combos », partie « Clé Have I Been Pwned » : colle-la, clique « Garder la clé ». "
+    "Vigie la garde sur cet ordinateur.")
 
 # Le genre de données perdues, en français (les « DataClasses » de HIBP).
 DONNEES_FR = {

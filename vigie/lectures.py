@@ -786,7 +786,15 @@ _UN = {"adresses e-mail": "adresse e-mail", "sous-domaines": "sous-domaine",
 
 
 def _theharvester(sortie, cible):
+    from . import fournisseurs
     texte = _propre(sortie)
+    if fournisseurs.fournisseur(cible):
+        # Ancien lancement sur gmail.com, outlook.com… : les machines du fournisseur.
+        return (f"theHarvester a regardé tout {fournisseurs.domaine(cible)} : ce sont les "
+                f"machines de {fournisseurs.fournisseur(cible)}, pas celles d'une personne "
+                "ou d'une société.",
+                "Bruit technique : ce résultat ne dit rien sur l'adresse vérifiée. Vigie "
+                "ne s'en sert pas (et ne lance plus theHarvester sur ces domaines).", [], [])
     nb = {}
     for quoi, motif in (("adresses e-mail", r"Emails found:\s*(\d+)"),
                         ("sous-domaines", r"Hosts found:\s*(\d+)"),
@@ -1240,6 +1248,21 @@ def _joli(domaine):
     return nom.capitalize()
 
 
+def comptes_adresse(sortie):
+    """Les sites où une ADRESSE a un compte (Holehe « [+] site », Blackbird « ✔️ [Site] »),
+    noms jolis (« Spotify »). Jamais l'adresse ni les morceaux de secours."""
+    noms = []
+    for ligne in _lignes(sortie):
+        m = re.match(r"^\[\+\]\s+([a-z0-9.-]+\.[a-z]{2,})\b", ligne, re.I)
+        if m and m.group(1).lower() != "email":
+            noms.append(_joli(m.group(1).lower()))
+            continue
+        m = _BLACKBIRD.match(ligne)
+        if m:
+            noms.append(m.group(1).strip())
+    return noms
+
+
 def _holehe(sortie, cible):
     """Holehe : « [+] site » = un compte existe, « [-] » = pas de compte, « [x] » = le
     site a refusé de répondre. Les morceaux d'adresse ou de téléphone de secours que
@@ -1328,12 +1351,12 @@ def _hibp(sortie, cible):
     qui = donnees.get("cible") or cible
     adresse = donnees.get("genre") == "adresse"
     if donnees.get("sans_cle"):
-        return (f"Fuites de l'adresse {qui} : pas vérifié (il faut une clé Have I Been "
-                "Pwned).",
+        from . import fuites as _fuites
+        return (f"Fuites de l'adresse {qui} : pas vérifié (une clé API Have I Been Pwned "
+                "est nécessaire).",
                 "Ce n'est pas un défaut de l'adresse : la vérification n'a simplement pas "
                 "été faite. Le reste du combo est valable.",
-                [f"Fuites de l'adresse : pas pu vérifier sans clé Have I Been Pwned. "
-                 f"{donnees.get('comment', '')}".strip()], [])
+                [f"{_fuites.SANS_CLE} {_fuites.COMMENT_AJOUTER}"], [])
     if donnees.get("erreur"):
         quoi = f"l'adresse {qui}" if adresse else f"le domaine {qui}"
         return (f"Fuites de données pour {quoi} : pas pu vérifier.",
@@ -1548,11 +1571,19 @@ def _nmap(sortie, cible):
         _, _, niveau, texte = bilan._porte(qui, p["port"], cible, p["produit"])
         lignes.append((niveau, texte))
     if not portes:
-        return ("Aucune porte ouverte sur les 1 000 testées.",
+        return ("Aucune porte ouverte parmi celles testées.",
                 "Rien n'est exposé sur Internet : c'est très bien.", [])
     graves, importants, _ = _graves(lignes)
-    l1 = (f"{_pluriel(len(portes), 'porte ouverte', 'portes ouvertes')} : "
-          + ", ".join(str(p["port"]) for _, p in portes[:10]) + ".")
+    machines = {qui for qui, _ in portes}
+    if len(machines) > 1:
+        # Plusieurs machines (combo « Énumération réseau ») : on dit laquelle a quoi.
+        l1 = (f"{_pluriel(len(portes), 'porte ouverte', 'portes ouvertes')} sur "
+              f"{len(machines)} machines : "
+              + ", ".join(f"{qui} ({p['port']})" for qui, p in portes[:8])
+              + (" …" if len(portes) > 8 else "") + ".")
+    else:
+        l1 = (f"{_pluriel(len(portes), 'porte ouverte', 'portes ouvertes')} : "
+              + ", ".join(str(p["port"]) for _, p in portes[:10]) + ".")
     l2 = ("Au moins une est dangereuse ouverte à tout Internet : à fermer en priorité."
           if graves else "Certaines méritent d'être vérifiées." if importants
           else "Ce sont des portes normales pour un site (web, e-mail).")
@@ -1726,6 +1757,14 @@ LECTURES = {
     "clamav": _clamav, "the sleuth kit": _fls, "wapiti": _wapiti,
 }
 LECTURES["katana"] = _katana
+
+
+def _ghunt(sortie, cible):
+    from . import ghunt
+    return ghunt.lecture(sortie, cible)
+
+
+LECTURES["ghunt"] = _ghunt
 
 
 # Outils qui n'écrivent RIEN tant qu'ils ne trouvent rien : arrêtés au temps maximum

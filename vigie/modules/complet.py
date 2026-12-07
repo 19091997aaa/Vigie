@@ -690,28 +690,49 @@ def analyser_archivebox(cible):
 # GHunt : seulement l'adresse DONNÉE par le dirigeant, avec son accord écrit.
 
 def analyser_ghunt(cible):
+    """Lit la sortie TEXTE de GHunt (ghunt.lire) : son option --json plante en 2.3.4,
+    et l'ancien code concluait alors « pas de compte Google » à tort (01/12/2026)."""
+    from .. import ghunt
     if not cible.emails:
         raise ControleImpossible("ne tourne que sur l'adresse Gmail donnée par le dirigeant, "
                                  "avec son accord écrit")
     if not cible.accord_dirigeant:
         raise ControleImpossible("accord écrit du dirigeant requis")
+    if not ghunt.connecte():
+        raise ControleImpossible("GHunt doit d'abord être relié une fois à un compte Google "
+                                 "(page « Relier GHunt à un compte Google » de l'interface)")
     constats, brut = [], {}
     for adresse in cible.emails:
-        with tempfile.TemporaryDirectory() as dossier:
-            chemin = os.path.join(dossier, "ghunt.json")
-            resultat = outils.executer_detail("ghunt", ["email", adresse, "--json", chemin],
-                                              delai=180, dossier=dossier)
-            if not os.path.exists(chemin):
-                if re.search(r"login|cookies|credentials", resultat.stdout + resultat.stderr, re.I):
-                    raise ControleImpossible("GHunt doit d'abord être relié une fois à un "
-                                             "compte Google (commande « ghunt login »)")
-                brut[adresse] = {"compte_google": False}
-                continue
-        brut[adresse] = {"compte_google": True}
+        resultat = outils.executer_detail("ghunt", ["email", adresse], delai=180)
+        texte = (resultat.stdout or "") + "\n" + (resultat.stderr or "")
+        faits = ghunt.lire(texte)
+        if faits is None:
+            if ghunt.session_perdue(texte):
+                raise ControleImpossible(ghunt.PHRASE_SESSION)
+            raise ControleImpossible("GHunt n'a rien renvoyé de lisible ("
+                                     + _derniere_ligne(texte) + ")")
+        brut[adresse] = {"compte_google": faits["trouve"],
+                         **({k: faits[k] for k in ("photo", "agenda", "services")}
+                            if faits["trouve"] else {})}
+        if not faits["trouve"]:
+            continue
         constats.append(Constat(
             BLOC, INFO, "Un compte Google est rattaché à l'adresse du dirigeant",
-            "Google montre publiquement certaines informations de ce compte (photo, avis "
-            "laissés sur Maps, agendas publics). À relire avec le dirigeant.",
+            "Google montre publiquement certaines informations de ce compte. À relire avec "
+            "le dirigeant.",
             "Vérifier les réglages de confidentialité du compte Google.",
             cle="google_dirigeant", hors_note=True))
+        if faits["maps"]:
+            constats.append(Constat(
+                BLOC, INFO, "Avis et photos Google Maps du dirigeant visibles par tous",
+                "Ils montrent les lieux fréquentés (" + ", ".join(
+                    f"{n} {quoi}" for quoi, n in faits["maps"].items()) + ").",
+                "Passer ses contributions Google Maps en privé (profil Maps > "
+                "Paramètres de profil).", cle="google_avis", hors_note=True))
+        if faits["agenda"]:
+            constats.append(Constat(
+                BLOC, IMPORTANT, "Agenda Google du dirigeant public",
+                "N'importe qui peut lire ses rendez-vous.",
+                "Agenda Google > Paramètres > Autorisations d'accès : décocher « Rendre "
+                "disponible publiquement ».", cle="google_agenda", hors_note=True))
     return constats, brut

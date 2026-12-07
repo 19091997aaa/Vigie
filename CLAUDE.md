@@ -376,8 +376,9 @@ page blanche (détail dans le terminal).
 
 **Deux niveaux de diagnostic, SpiderFoot à part (30/11/2026)** : demande d'Anass,
 SpiderFoot prenait 17 min et bloquait le combo. Deux versions (`spiderfoot.VARIANTES`) :
-**rapide** (11 sources les plus rapides : DNS, WHOIS, crt.sh, certificat, hébergeur,
-listes noires légères ; 10 min max ; par défaut dans « Lancer un outil » et les combos
+**rapide** (21 sources : DNS, DNS passif, WHOIS, crt.sh, certificat, hébergeur et son
+réseau, listes noires ; 10 min max ; 11 sources au départ, il finissait en ~2 min, élargi le
+01/12/2026 pour qu'il cherche ~5 min ; par défaut dans « Lancer un outil » et les combos
 passifs) et **approfondie** (les 25 sources, 20 min max). Combos : « Diagnostic standard »
 (id `rapport`, ZAP + Nmap + SpiderFoot rapide) et « Diagnostic approfondi » (id
 `approfondi`, SpiderFoot complet, présenté comme plus long). SpiderFoot y est lancé **à
@@ -535,6 +536,21 @@ oublié » ; jamais `--allow-loud`), jamais relancé. Sherlock « Blocked by bot
 Connecting », « Timeout Error » = on ne sait pas. Muets classés par raison (`lectures.raison_muet` :
 bloque les robots / trop lent / en panne), `lectures.presence_detail`.
 
+**GHunt lançable (01/12/2026)** : demande d'Anass (« quand j'appuie dessus, rien »). Page
+`/ghunt` (`vigie/ghunt.py` + `vigie/interface_ghunt.py`, routes POST `/ghunt/relier|ecouter|
+annuler|delier` depuis la machine seulement) : étape 1 = relier GHunt **une fois** à un compte
+Google **jetable** via l'extension officielle GHunt Companion (mode écoute, choix 1 de
+`ghunt login`, ou texte collé, choix 2, passé par l'entrée de GHunt). Ancienne connexion
+sauvegardée puis remise si ça rate. La connexion reste dans `~/.malfrats/ghunt/creds.m`
+(droits 600), jamais affichée ni copiée (`cacher_secrets`) ; Vigie note seulement nom/adresse
+du compte relié (`~/.config/vigie/ghunt.json`). Étape 2 = « Lancer un outil » avec la case
+**accord écrit** obligatoire (`lancer_seul.SUR_UNE_PERSONNE`, notée au journal) ; pas relié =
+`GHuntPasRelie`, refus en français affiché sur `/ghunt`. GHunt 2.3.4 : **`--json` plante**
+(`photos`/`reviews` non définis) → Vigie lit la sortie texte (`ghunt.lire`, aussi pour le
+diagnostic `complet.analyser_ghunt`, qui concluait à tort « pas de compte »). Clés de
+conséquences : `google_dirigeant`, `google_photo`, `google_avis`, `google_agenda`. Session
+expirée = motif dans `erreurs.py`.
+
 **Combo e-mails renforcé (01/12/2026)** : Anass le trouvait « bien trop léger ». Le combo
 `messagerie` = checkdmarc + **« Vigie e-mails »** + dnstwist. checkdmarc est lancé avec
 `--check-mx-tls` (relancé sans si la version ne connaît pas l'option) et lu en entier : SPF
@@ -599,6 +615,31 @@ par « Source : surface web », « Source : dark web (Robin/Darkdump) » ou les 
 recettes `darkdump` et `robin` (dépôts exacts, Python 3.12 à part ; Robin dans
 `GRATUITS_MALGRE_CLE`), `tor` dans la base apt de l'installeur Linux. Ollama n'est pas posé par
 Vigie : sans lui, Robin dit pourquoi et Darkdump tourne seul.
+
+**Combo « Énumération réseau » (07/12/2026)** : demande d'Anass, id `reseau` (genre actif,
+propres cibles seulement, rapport fusionné écrit tout seul). Premier combo **enchaîné**
+(`vigie/enchainement.py`) : Subfinder → Naabu reçoit le domaine + ses sous-domaines (15 au
+plus), **chacun revérifié comme propre cible** (un sous-domaine qui pointe ailleurs est écarté,
+raison affichée) → Nmap détaille seulement les portes vues par Naabu (`-p`, au lieu de ses
+1 000) → Nuclei teste les services trouvés (http/https pour un site, `machine:porte` sinon,
+20 au plus). Une étape est marquée par son entrée (`sous_domaines`, `portes_ouvertes`,
+`services` = `combos.CHAINES`) ; `lancer_seul.lancer(cibles=, ports=)` répète `-host`/`-u` et
+remplace `--top-ports`. Jamais « rien d'ouvert » sur l'avis du seul Naabu : Nmap vérifie avec
+ses 1 000 portes ; Nuclei n'est sauté que si Nmap (lisible) ne voit aucune porte. Une étape
+qui ne donne rien = la suivante repart de ce qu'on a. Chaque étape dit ce qu'elle reçoit.
+
+**Adresse Gmail et message HIBP (07/12/2026)** : retour d'Anass sur le combo « Une adresse
+e-mail » lancé sur une adresse Gmail. `vigie/fournisseurs.py` = messageries grand public
+(gmail.com, outlook.com, orange.fr…) : theHarvester n'est **jamais lancé** sur leur domaine
+(570 sous-domaines de Google = bruit), refus expliqué dans `lancer_seul.preparer` (donc
+étape « sautée » du combo) ; un vieux résultat = « bruit technique ». La conclusion met ces
+outils dans « Mis de côté (bruit technique) » et nomme les comptes trouvés (Holehe +
+Blackbird réunis, `lectures.comptes_adresse`). HIBP : « une clé API est nécessaire » ;
+**pas de clé gratuite** pour une vraie adresse (vérifié le 07/12/2026 : plus petite formule
+~4,40 $/mois ; la clé de test ne marche que sur les adresses d'essai) ; gratuit = taper
+l'adresse sur le site. Outil absent : `lancer_seul.comment_installer` donne la ligne
+`python3 -m vigie installer --outil "Nom"` (installe UN outil, garde le compte rendu des
+autres) et la page officielle.
 
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue

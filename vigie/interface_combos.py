@@ -9,8 +9,8 @@ import secrets
 import threading
 import urllib.parse
 
-from . import avancement, bilan, combos, interface_bilan, interface_outils, lancer_seul, \
-    manuel, mes_cibles, presence, rapport, verdict
+from . import avancement, bilan, combos, enchainement, interface_bilan, interface_outils, \
+    lancer_seul, manuel, mes_cibles, presence, rapport, verdict
 
 LANCEMENTS = {}
 VERROU = threading.Lock()
@@ -144,7 +144,8 @@ def formulaire_cle_hibp():
                if etat["presente"] else "")
     return f"""<div class="combo" id="cle-hibp"><h2>Clé Have I Been Pwned (facultatif)</h2>
 <p class="but">Pour savoir si une adresse e-mail est dans une fuite de données, Have I Been
-Pwned demande une clé (abonnement payant, sur haveibeenpwned.com/API/Key). Sans clé, les
+Pwned demande une clé API (sur haveibeenpwned.com/API/Key : pas de clé gratuite pour une vraie
+adresse, la plus petite formule coûte environ 4 € par mois). Sans clé, les
 combos tournent quand même ; seule cette vérification est notée « pas vérifiée ». La
 vérification du <b>domaine</b> (le site a-t-il été piraté ?) n'a pas besoin de clé.</p>
 <p class="note">{'Clé enregistrée (finit par « ' + html.escape(etat['fin']) + ' »).'
@@ -249,7 +250,7 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
                "etat": "saute" if e["saute"] else "attente", "raison": e["raison"],
                "explication": [], "resultat": "", "brut": "", "reussi": False,
                "commande": "", "lance_par_vigie": False, "saute": e["saute"],
-               "a_part": e.get("a_part", False), "page": ""}
+               "a_part": e.get("a_part", False), "page": "", "entree": ""}
               for e in plan["etapes"]]
     with VERROU:
         LANCEMENTS[ident] = {"etat": "en_cours", "combo": combo, "cible": plan["cible"],
@@ -258,6 +259,7 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
     def travail():
         sorties = []
         lances = []            # au format des lancements gardés (bilan.enregistrer)
+        precedentes = {}       # sorties des outils réussis, pour les étapes enchaînées
         fils = [_demarrer_a_part(ident, etape, prevu, combo, journal, resultats)
                 for etape, prevu in zip(etapes, plan["etapes"]) if prevu.get("a_part")]
         for etape, prevu in zip(etapes, plan["etapes"]):
@@ -268,20 +270,45 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
                 continue
             nom = etape["outil"]
             garde = prevu.get("garde") or ("propre cible" if prevu["propre"] else "passif")
+            en_plus = {}
+            if prevu.get("chaine"):
+                # Étape enchaînée : elle reçoit ce que les précédentes ont trouvé.
+                try:
+                    entree = enchainement.entree(prevu["chaine"], nom, plan["cible"],
+                                                 precedentes, propre)
+                except Exception as erreur:     # on repart de la cible du combo
+                    entree = {"cibles": [], "ports": [], "ecartes": [], "saute": "",
+                              "phrase": f"Entrée non calculée ({erreur}) : testé sur "
+                                        f"{plan['cible']} seulement."}
+                if prevu["chaine"] == "sous_domaines":
+                    precedentes["_hotes"] = entree["cibles"] or [plan["cible"]]
+                with VERROU:
+                    etape["entree"] = entree["phrase"]
+                if entree["saute"]:
+                    with VERROU:
+                        etape.update(etat="saute", raison=entree["saute"], saute=True)
+                    sorties.append({"outil": nom, "saute": True})
+                    continue
+                if entree["cibles"]:
+                    en_plus["cibles"] = entree["cibles"]
+                if entree["ports"]:
+                    en_plus["ports"] = entree["ports"]
             suivi = avancement.Suivi(habituel=avancement.habituel(journal, nom))
             with VERROU:
                 etape["etat"] = "en_cours"
                 LANCEMENTS[ident]["suivi"] = suivi
             if prevu["propre"]:
-                manuel._journal(journal, {
-                    "outil": nom, "cible": etape["cible"], "resultat": "lancé",
-                    "autorisation": ("accord écrit (case cochée)"
-                                     if prevu.get("garde") == "accord écrit" else
-                                     "propre cible (" + mes_cibles.ATTESTATION + ")"),
-                    "depuis": "Combos : " + combo["titre"]})
+                note = {"outil": nom, "cible": etape["cible"], "resultat": "lancé",
+                        "autorisation": ("accord écrit (case cochée)"
+                                         if prevu.get("garde") == "accord écrit" else
+                                         "propre cible (" + mes_cibles.ATTESTATION + ")"),
+                        "depuis": "Combos : " + combo["titre"]}
+                if en_plus.get("cibles"):
+                    note["cibles"] = en_plus["cibles"]
+                manuel._journal(journal, note)
             try:
                 compte = lancer_seul.lancer(nom, etape["cible"], propre_ok=prevu["propre"],
-                                            suivi=suivi)
+                                            suivi=suivi, **en_plus)
                 bon = combos.reussi(compte)
                 if compte.get("lance"):
                     bilan.enregistrer(resultats, nom, etape["cible"], compte.get("sortie"),
@@ -298,7 +325,11 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
                        "brut": brut.strip(), "commande": compte.get("commande", "")}
                 if bon and not compte.get("depasse"):
                     avancement.noter(journal, compte["outil"], compte.get("secondes"))
-                if bon:
+                # Pour l'étape suivante : un outil qui a tourné sans erreur compte, même
+                # s'il n'a rien écrit (Naabu n'écrit rien quand aucune porte n'est ouverte).
+                if bon or (compte.get("lance") and not compte.get("code")
+                           and not compte.get("panne") and not compte.get("depasse")):
+                    precedentes[nom.lower()] = compte.get("sortie") or ""
                     lances.append({"outil": compte.get("outil") or nom,
                                    "cible": etape["cible"], "sortie": compte.get("sortie"),
                                    "garde": garde})
@@ -455,6 +486,8 @@ def _ligne_etape(etape, suivi):
     elif etape["etat"] == "en_cours" and suivi is not None:
         av = suivi.etat()
         detail = f"En cours ({av['ecoule']}). {av['phrase']} {av['activite']}"
+    if etape.get("entree") and etape["etat"] != "saute":
+        detail = etape["entree"] + " " + detail
     return f"<li class='{etape['etat']}'>{texte}<small>{e(detail)}</small></li>"
 
 
@@ -508,6 +541,8 @@ def page_resultat(ident):
             if x["etat"] == "saute":
                 continue
             bloc = [f"<div class='outil-detail'><h3>{e(x['outil'])}</h3>"]
+            if x.get("entree"):
+                bloc.append(f"<p class='av-petit'>{e(x['entree'])}</p>")
             if x.get("explication"):
                 classe = "reussi" if x.get("reussi") else "explication"
                 bloc.append(f"<div class='{classe}'>"
