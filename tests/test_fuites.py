@@ -59,7 +59,11 @@ class Hibp(unittest.TestCase):
         self.assertTrue(r["sans_cle"])
         texte = lectures.resumer("Have I Been Pwned (adresse)", json.dumps(r), ADRESSE)
         self.assertIn("pas vérifié", texte)
-        self.assertIn("pas pu vérifier sans clé", texte)
+        self.assertIn("Have I Been Pwned n'a pas pu vérifier les fuites : une clé API est "
+                      "nécessaire.", texte)
+        self.assertIn("haveibeenpwned.com/API/Key", texte)
+        self.assertIn("Sans clé, cette vérification est sautée.", texte)
+        self.assertNotIn("abonnement payant", texte)
 
     def test_adresse_avec_cle(self):
         with mock.patch.object(fuites, "_demander", return_value=(404, None)):
@@ -167,7 +171,7 @@ class LeCombo(unittest.TestCase):
                            "comment": fuites.COMMENT_AJOUTER})
         c = verdict.conclure(COMBO, CIBLE, [_ok("Have I Been Pwned (adresse)", sans,
                                                 ADRESSE)])
-        self.assertTrue(any("sans clé" in a for a in c["a_confirmer"]))
+        self.assertTrue(any("une clé API est nécessaire" in a for a in c["a_confirmer"]))
 
     def test_page_combos(self):
         from vigie import interface_combos

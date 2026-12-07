@@ -20,7 +20,7 @@ Rien n'est inventé : sans sortie lisible, le verdict dit « on ne peut pas conc
 """
 import re
 
-from . import bilan, consequences, connaissances, lectures
+from . import bilan, consequences, connaissances, fournisseurs, lectures
 from .modeles import CRITIQUE, IMPORTANT, INFO, ORDRE
 
 # La question de chaque combo, et la réponse selon le verdict.
@@ -309,7 +309,16 @@ def conclure(combo, cible, sorties):
     "risques": [...], "actions": [...], "fiabilite"}.
     """
     question, reponses = QUESTIONS.get(combo.get("id"), _QUESTION_PAR_DEFAUT)
-    faits = [s for s in sorties if s.get("lance_par_vigie")]
+    # Adresse Gmail, Outlook… : theHarvester sur tout gmail.com = bruit technique, mis de
+    # côté (Anass, 07/12/2026). Les vrais résultats (comptes, fuites) passent devant.
+    bruit = []
+    for s in sorties:
+        phrase = fournisseurs.bruit(s["outil"], cible)
+        if phrase:
+            bruit.append(phrase if s.get("lance_par_vigie") else
+                         fournisseurs.raison_sautee(s["outil"], cible))
+    faits = [s for s in sorties if s.get("lance_par_vigie")
+             and not fournisseurs.bruit(s["outil"], cible)]
     lus, pannes, vides = [], [], []
     bien, problemes = [], {}               # problemes : clé -> dict
     a_confirmer = []
@@ -402,6 +411,19 @@ def conclure(combo, cible, sorties):
                 f" (sans doublon) : {', '.join(noms[:12])}" + (" …" if len(noms) > 12 else "")
                 + (f". {recoupes} vu{'s' if recoupes > 1 else ''} par plusieurs outils"
                    if recoupes and len(lus) > 1 else ""))
+    # Adresse : les comptes de tous les outils (Holehe, Blackbird) réunis, nommés.
+    if combo.get("cible") == "email" and "comptes_mail" in problemes:
+        par_site = {}
+        for s in faits:
+            if s["outil"] in lus:
+                for site in lectures.comptes_adresse(s.get("sortie") or ""):
+                    par_site.setdefault(site.lower(), site)
+        sites = list(par_site.values())
+        if sites:
+            noms = sites
+            problemes["comptes_mail"]["titre"] = (
+                f"L'adresse a un compte sur {len(sites)} site{'s' if len(sites) > 1 else ''}"
+                f" : {', '.join(noms[:12])}" + (" …" if len(noms) > 12 else ""))
     liste = sorted(problemes.values(), key=lambda p: (
         ORDRE[p["niveau"]], PRIORITE.index(p["base"]) if p["base"] in PRIORITE
         else len(PRIORITE), -len(p["outils"]), p["titre"]))
@@ -451,7 +473,7 @@ def conclure(combo, cible, sorties):
             "reste": max(0, len(liste) - MAX_PROBLEMES),
             "desaccords": desaccords, "a_confirmer": list(dict.fromkeys(a_confirmer)),
             "risques": risques, "actions": actions,
-            "fiabilite": fiabilite}
+            "fiabilite": fiabilite, "bruit": list(dict.fromkeys(bruit))}
 
 
 def _comptes(sorties, lus):
@@ -572,6 +594,8 @@ CSS = """
 .conclusion .ko li::before { content:"✗"; color:#a3241b; }
 .conclusion .ko li.info::before { content:"•"; color:#c98a00; }
 .conclusion .ecart li::before { content:"≠"; color:#5c6676; }
+.conclusion .bruit li { color:#5c6676; font-size:13px; }
+.conclusion .bruit li::before { content:"–"; color:#5c6676; }
 .conclusion .risque li::before { content:"!"; color:#a3241b; }
 .conclusion ol.faire { margin:4px 0 4px 20px; padding:0; }
 .conclusion ol.faire li { padding-left:2px; }
@@ -619,6 +643,9 @@ def en_html(c):
         titre = "Quoi faire" if len(c["actions"]) > 1 or c["niveau"] != "bon" else "Et ensuite"
         morceaux.append(f"<h3>{titre}</h3><ol class='faire'>"
                         + "".join(f"<li>{e(a)}</li>" for a in c["actions"]) + "</ol>")
+    if c.get("bruit"):
+        morceaux.append("<h3>Mis de côté (bruit technique)</h3><ul class='bruit'>"
+                        + "".join(f"<li>{e(b)}</li>" for b in c["bruit"]) + "</ul>")
     if c["fiabilite"]:
         morceaux.append(f"<p class='fiabilite'>{e(c['fiabilite'])}</p>")
     return "".join(morceaux) + "</div>"
