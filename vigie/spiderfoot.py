@@ -15,7 +15,7 @@ Restent 25 sources gratuites, sans clé, qui ne touchent la cible que comme un s
 visiteur (lire son certificat, résoudre ses noms) : noms et adresses, hébergeur, bureau
 d'enregistrement, faux domaines qui imitent le vrai, sous-domaines détournables, et
 présence sur les listes noires (spam, hameçonnage, logiciels malveillants).
-Deux versions (30/11/2026) : RAPIDE = 11 de ces sources, coupée à 10 min ; APPROFONDIE =
+Deux versions (30/11/2026) : RAPIDE = 21 de ces sources, coupée à 10 min ; APPROFONDIE =
 les 25, coupée à 20 min (voir VARIANTES).
 
 Le scan reste aussi dans la base de SpiderFoot : son interface (onglet « Ouvrir un
@@ -110,17 +110,27 @@ _CODE = {libelle: code for code, libelle in LIBELLES.items()}
 # --- Deux versions (demande d'Anass, 30/11/2026) ------------------------------------
 # Sur la VM, les 25 sources ont pris 17 minutes : trop pour un lancement « vite fait »,
 # et ça ralentissait tout le combo. Donc :
-#   - RAPIDE (par défaut, « Lancer un outil ») : les sources les plus rapides seulement
-#     (DNS, WHOIS, certificats publiés, quelques listes noires légères), 10 min au plus ;
+#   - RAPIDE (par défaut, « Lancer un outil », « Diagnostic standard ») : 21 sources,
+#     10 min au plus ;
 #   - APPROFONDIE (« Diagnostic approfondi ») : les 25 sources, 20 min au plus.
 # Dans les deux cas, au bout du temps Vigie coupe SpiderFoot et garde ce qu'il a déjà
 # trouvé (lancer_seul._executer + evenements(), qui lit une sortie tronquée).
+#
+# 01/12/2026, retour d'Anass : avec 11 sources, SpiderFoot RAPIDE avait tout fini en
+# ~2 min (il ne s'arrête pas au temps maximum, il s'arrête quand ses sources ont
+# répondu). Il « creusait » trop peu. On lui donne 10 sources de plus (DNS passif,
+# réseau de l'hébergeur, autres listes noires) pour qu'il cherche environ 5 min.
+# Restent réservées à l'approfondi : sfp_similar (des centaines de questions DNS, la
+# plus lente), sfp_threatminer (souvent injoignable), sfp_sorbs et sfp_uceprotect
+# (listes lentes à répondre).
 MODULES_RAPIDES = (
     "sfp_dnsresolve", "sfp_dnsraw",            # DNS public
     "sfp_crt",                                 # certificats publiés (crt.sh)
-    "sfp_whois", "sfp_hosting",                # qui a enregistré, qui héberge
+    "sfp_dnsdumpster", "sfp_robtex", "sfp_mnemonic", "sfp_urlscan",   # DNS « passif »
+    "sfp_whois", "sfp_hosting", "sfp_bgpview", # qui a enregistré, qui héberge, son réseau
     "sfp_sslcert", "sfp_subdomain_takeover",   # certificat, sous-domaines détournables
     "sfp_spamhaus", "sfp_quad9", "sfp_phishtank", "sfp_threatfox",   # listes noires
+    "sfp_spamcop", "sfp_surbl", "sfp_openphish", "sfp_cloudflaredns", "sfp_opendns",
 )
 DELAI = 10 * 60
 DELAI_APPROFONDI = 20 * 60

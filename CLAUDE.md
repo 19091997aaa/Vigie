@@ -376,8 +376,9 @@ page blanche (détail dans le terminal).
 
 **Deux niveaux de diagnostic, SpiderFoot à part (30/11/2026)** : demande d'Anass,
 SpiderFoot prenait 17 min et bloquait le combo. Deux versions (`spiderfoot.VARIANTES`) :
-**rapide** (11 sources les plus rapides : DNS, WHOIS, crt.sh, certificat, hébergeur,
-listes noires légères ; 10 min max ; par défaut dans « Lancer un outil » et les combos
+**rapide** (21 sources : DNS, DNS passif, WHOIS, crt.sh, certificat, hébergeur et son
+réseau, listes noires ; 10 min max ; 11 sources au départ, il finissait en ~2 min, élargi le
+01/12/2026 pour qu'il cherche ~5 min ; par défaut dans « Lancer un outil » et les combos
 passifs) et **approfondie** (les 25 sources, 20 min max). Combos : « Diagnostic standard »
 (id `rapport`, ZAP + Nmap + SpiderFoot rapide) et « Diagnostic approfondi » (id
 `approfondi`, SpiderFoot complet, présenté comme plus long). SpiderFoot y est lancé **à
