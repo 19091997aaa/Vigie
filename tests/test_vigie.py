@@ -1841,7 +1841,10 @@ class TestPresence(unittest.TestCase):
         finally:
             for r in rustines:
                 r.stop()
-        self.assertEqual([n for n, v in etats.items() if v], [])
+        # Seuls les contrôles écrits dans Vigie (Vigie e-mails, Have I Been Pwned) sont
+        # toujours là : rien à installer.
+        fournis = {"Vigie e-mails", "Have I Been Pwned", "Have I Been Pwned (adresse)"}
+        self.assertEqual([n for n, v in etats.items() if v and n not in fournis], [])
         self.assertGreater(len(etats), 200)
 
     def test_commande_verifiee_par_l_installation(self):

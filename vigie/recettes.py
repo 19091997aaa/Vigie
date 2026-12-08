@@ -1320,4 +1320,4 @@ def a_reparer():
 
 # Outil (minuscules) -> commande que sa recette écrit.
 LANCEURS_DE_RECETTE = {"spiderfoot": "spiderfoot", "blackbird": "blackbird",
-                       "darkdump": "darkdump"}
+                       "darkdump": "darkdump", "robin": "robin"}

@@ -45,6 +45,10 @@ PHRASE = "Je confirme vouloir faire une recherche dark web sur cette cible autor
 TOR = ("127.0.0.1", 9050)
 OLLAMA = "http://127.0.0.1:11434"
 DELAI_ROBIN = 15 * 60
+NUM_CTX = "8192"
+# Le modèle d'IA que l'installeur Linux pose pour Robin (petit : la VM n'a pas de carte
+# graphique). Un autre : VIGIE_MODELE_IA=… à l'installation, ROBIN_MODEL=… au lancement.
+MODELE_CONSEILLE = "llama3.2:3b"
 DELAI_DARKDUMP = 15 * 60
 
 _ADRESSE = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
@@ -125,7 +129,7 @@ def darkdump(cible, commande=None, executer=subprocess.run):
     """Darkdump en mode « breach » sur Ahmia, par Tor. Renvoie le résultat filtré."""
     cible = _cible(cible)
     resultat = {"outil": NOM_DARKDUMP, "source": SOURCE, "cible": cible}
-    commande = commande or shutil.which("darkdump") or shutil.which("darkdump-cli")
+    commande = commande or commande_darkdump()
     if not commande:
         resultat["erreur"] = ("Darkdump n'est pas installé sur cet ordinateur : relance "
                               "l'installeur de Vigie")
@@ -182,14 +186,34 @@ except PipelineError as e:
 """
 
 
-def dossier_robin():
-    """Le dossier de Robin posé par l'installeur (recettes.py), ou ""."""
+def _racines():
+    """Où l'installeur a pu poser les outils. Sur la VM, c'est le disque des outils
+    (/opt/vigie-outils, « --dest ») : la variable VIGIE_OUTILS_RACINE n'existe que
+    pendant l'installation, l'interface ne la voit pas (bug du 08/12/2026 : Robin
+    installé mais vu « pas installé »)."""
     from . import recettes
-    racine, _ = recettes.dossiers()
-    for d in (os.environ.get("VIGIE_ROBIN", ""), os.path.join(racine, "Robin")):
-        if d and os.path.exists(os.path.join(d, "pipeline.py")):
+    racines = [recettes.dossiers()[0], "/opt/vigie-outils",
+               os.path.expanduser("~/vigie-outils"),
+               os.path.expanduser("~/.local/share/vigie-outils")]
+    return [r for i, r in enumerate(racines) if r and r not in racines[:i]]
+
+
+def dossier_robin():
+    """Le dossier de Robin posé par l'installeur (recettes.py), ou "" (il faut aussi
+    son Python à part, « vigie-venv »)."""
+    for d in [os.environ.get("VIGIE_ROBIN", "")] + [os.path.join(r, "Robin")
+                                                    for r in _racines()]:
+        if d and os.path.exists(os.path.join(d, "pipeline.py")) and \
+                os.path.exists(os.path.join(d, "vigie-venv", "bin", "python")):
             return d
     return ""
+
+
+def commande_darkdump():
+    """La commande Darkdump posée par l'installeur, cherchée aussi dans les dossiers
+    d'outils de Vigie (/opt/vigie-outils/bin, ~/.local/bin), pas seulement le PATH."""
+    from . import outils
+    return outils.trouver("darkdump") or outils.trouver("darkdump-cli") or ""
 
 
 def modele_ollama(adresse=OLLAMA):
@@ -202,11 +226,11 @@ def modele_ollama(adresse=OLLAMA):
             modeles = json.loads(reponse.read().decode("utf-8")).get("models") or []
     except (OSError, ValueError):
         return ""
-    for m in modeles:
-        nom = m.get("name") or m.get("model")
-        if nom:
-            return nom
-    return ""
+    noms = [m.get("name") or m.get("model") for m in modeles if isinstance(m, dict)]
+    noms = [n for n in noms if n]
+    if MODELE_CONSEILLE in noms:
+        return MODELE_CONSEILLE
+    return noms[0] if noms else ""
 
 
 _ETAPES_FR = {"load_llm": "charger l'IA", "refine": "reformuler la recherche",
@@ -238,7 +262,10 @@ def robin(cible, executer=subprocess.run):
                               "lui, n'en a pas besoin")
         return resultat
     question = f'"{cible}" data breach leak credentials'
-    env = dict(os.environ, OLLAMA_BASE_URL=os.environ.get("OLLAMA_BASE_URL", OLLAMA))
+    # Robin demande à l'IA une mémoire de 32 768 mots par défaut : sur la VM (8 Go, sans
+    # carte graphique) ça déborde. 8 192 suffit pour 6 pages résumées (08/12/2026).
+    env = dict(os.environ, OLLAMA_BASE_URL=os.environ.get("OLLAMA_BASE_URL", OLLAMA),
+               OLLAMA_NUM_CTX=os.environ.get("OLLAMA_NUM_CTX", NUM_CTX))
     try:
         fini = executer([python, "-c", _SCRIPT_ROBIN, dossier, question, modele],
                         capture_output=True, text=True, timeout=DELAI_ROBIN, cwd=dossier,
