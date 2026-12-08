@@ -36,6 +36,12 @@ ASSURANCE_FRAUDE = ("La fraude au faux virement n'est pas toujours couverte : be
 
 # --- Les conséquences, par clé de constat -------------------------------------------
 
+# Demande d'Anass (07/12/2026) : rappeler UNE fois par rapport (près de « ce qui peut se
+# passer ») que ces vérifications sont automatisées par les attaquants.
+RAPIDITE = ("Des outils automatiques (du type ARTEX ou Rex) enchaînent ces mêmes "
+            "vérifications en quelques minutes. Un problème laissé ouvert peut donc être "
+            "exploité très vite.")
+
 CONSEQUENCES = {
     # ---------------- Mail : usurpation de votre adresse ----------------
     "spf": {
@@ -252,6 +258,17 @@ CONSEQUENCES = {
     },
     "coop": {
         "attaquant": "Une page piégée ouverte depuis votre site peut agir sur lui.",
+    },
+    "secret_expose": {
+        "attaquant": "Une clé d'accès ou un mot de passe est lisible dans les fichiers "
+                     "publics du site. Des robots ramassent ces clés en permanence et "
+                     "s'en servent en quelques minutes : envoyer des e-mails, lire des "
+                     "données, louer des serveurs à votre nom.",
+        "entreprise": "Factures du service concerné (serveurs, envois), données clients "
+                      "lues ou effacées, remise en état à payer.",
+        "loi": RGPD_SECURITE,
+        "assurance": "Un secret laissé en ligne est une négligence : l'assureur peut "
+                     "réduire l'indemnisation.",
     },
     "versions_visibles": {
         "attaquant": "Le site annonce les versions de ses logiciels. Un attaquant sait tout "

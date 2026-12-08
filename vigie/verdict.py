@@ -88,6 +88,13 @@ QUESTIONS["reseau"] = ("Le domaine laisse-t-il des portes d'entrée dangereuses 
     "attention": "Pas de porte dangereuse, mais des points à surveiller.",
     "mauvais": "Oui : des portes ou des services sont à vérifier et à corriger.",
     "urgent": "Oui : au moins une porte ou une faille grave, à fermer en priorité."})
+# Secrets exposés (07/12/2026) : TruffleHog + theHarvester + Nuclei « exposures ».
+QUESTIONS["secrets"] = ("Le site laisse-t-il traîner des secrets ?", {
+    "bon": "Non : aucune clé, aucun mot de passe ni fichier sensible visible.",
+    "attention": "Rien de secret, mais des points à surveiller.",
+    "mauvais": "Oui : des fichiers ou informations sensibles sont visibles.",
+    "urgent": "Oui : un secret ou un fichier sensible est lisible par tout le monde, à "
+              "retirer tout de suite."})
 _QUESTION_PAR_DEFAUT = ("Que disent les outils, tous ensemble ?", QUESTIONS["web"][1])
 
 # Gravité des clés que rendent les lectures (lectures.py). Même échelle que le rapport.
@@ -106,6 +113,8 @@ GRAVITE = {
     "fuite_site": IMPORTANT, "fuite_adresse": IMPORTANT,
     # Recherche dark web limitée (Robin, Darkdump, 07/12/2026).
     "fuite_darkweb": IMPORTANT,
+    # Secrets exposés (TruffleHog, 07/12/2026).
+    "secret_expose": CRITIQUE,
 }
 # Une même clé peut être plus grave selon la situation (le titre que donne la lecture).
 _GRAVITE_TITRE = [
@@ -151,6 +160,7 @@ TITRES = {
     "fuite_site": "Le site a été piraté et ses données publiées",
     "fuite_adresse": "L'adresse est dans une fuite de données",
     "fuite_darkweb": "La cible est citée sur le dark web",
+    "secret_expose": "Une clé secrète ou un mot de passe est lisible sur le site",
 }
 
 # 1 à 3 actions concrètes : ce que le dirigeant (ou son prestataire) fait, en une phrase.
@@ -214,6 +224,9 @@ ACTIONS = {
     "fuite_site": "Vérifier que la faille du site est corrigée, faire changer les mots de "
                   "passe des inscrits et, si ce n'est pas fait, déclarer la fuite à la CNIL.",
 }
+ACTIONS["secret_expose"] = (
+    "Changer tout de suite chaque clé ou mot de passe trouvé chez le service concerné "
+    "(l'ancien est à considérer comme volé), puis le retirer des pages et scripts du site.")
 RIEN_A_FAIRE = "Rien à corriger. Relancer ce combo dans 3 mois pour vérifier que ça tient."
 
 # Les outils qui vérifient une clé : s'ils l'ont lue sans la signaler, ils contredisent
@@ -242,7 +255,7 @@ _CLE_PAR_TEXTE = [
 _DOUTEUX = re.compile(r"fausse alerte|à vérifier|peut-être", re.I)
 
 # À gravité égale, ce qui compte le plus d'abord (et donc les actions dans cet ordre).
-PRIORITE = ["fuite_adresse", "fuite_darkweb", "spf", "dmarc", "spf_permissif", "spf_trop_long", "liste_noire", "starttls_mx",
+PRIORITE = ["secret_expose", "fuite_adresse", "fuite_darkweb", "spf", "dmarc", "spf_permissif", "spf_trop_long", "liste_noire", "starttls_mx",
             "certificat_mail", "domaines_imitateurs", "dkim", "dkim_faible",
             "dmarc_rapports", "mta_sts", "tls_rpt", "dnssec", "fuite_site", "comptes_mail"]
 
@@ -505,7 +518,12 @@ def conclure(combo, cible, sorties):
     else:
         fiabilite = (f"Conclusion tirée de {len(lus) + len(vides)} outils sur {total} "
                      "(les autres n'ont rien donné de lisible).")
+    # Le rappel « ces vérifications sont automatisées » : une seule fois, et seulement s'il
+    # y a quelque chose à corriger (Anass, 07/12/2026).
+    rapidite = consequences.RAPIDITE if niveau in ("attention", "mauvais", "urgent") \
+        else ""
     return {"question": question, "verdict": verdict, "niveau": niveau,
+            "rapidite": rapidite,
             "bien": list(dict.fromkeys(bien))[:MAX_BIEN],
             "problemes": [{k: p[k] for k in ("cle", "titre", "niveau", "outils")}
                           for p in liste[:MAX_PROBLEMES]],
@@ -627,6 +645,10 @@ def _risques(liste):
     return phrases[:MAX_RISQUES]
 
 
+_EXPOSITION = re.compile(r"disclosure|exposure|exposed|\.env\b|\.git\b|backup|\blog file",
+                         re.I)
+
+
 def _actions(liste):
     """1 à 3 actions concrètes, la plus urgente d'abord, sans doublon."""
     actions = []
@@ -639,6 +661,10 @@ def _actions(liste):
         elif p["base"] == "dmarc" and re.search(r"p=none|surveillance", p["titre"], re.I):
             action = ("Passer la règle DMARC de « none » à « quarantine » puis « reject » "
                       "(une ligne à changer dans le DNS) : les faux e-mails seront refusés.")
+        if not action and _EXPOSITION.search(p["titre"]):
+            # Nuclei « exposures » (.env, .git, sauvegarde, journal lisibles en ligne).
+            action = ("Retirer du site le fichier sensible trouvé (ou en bloquer l'accès), "
+                      "puis changer les mots de passe et clés qu'il contenait.")
         if not action:
             fiche = consequences.pour({"cle": p["base"], "titre": p["titre"],
                                        "niveau": p["niveau"]})
@@ -683,6 +709,7 @@ CSS = """
 .conclusion ol.faire li { padding-left:2px; }
 .conclusion ol.faire li::before { content:none; }
 .conclusion .qui { color:#5c6676; font-size:12.5px; }
+.conclusion .rapidite { font-weight:700; color:#8a1d16; margin:8px 0 4px; }
 .conclusion .note-verdict { font-weight:700; color:#9a5f00; margin:-6px 0 10px; }
 .conclusion .fiabilite { font-size:13px; color:#5c6676; margin:12px 0 0; }
 """
@@ -721,9 +748,13 @@ def en_html(c):
     if c.get("a_confirmer"):
         morceaux.append("<h3>Ce que Vigie n'a pas pu vérifier</h3><ul class='ecart'>"
                         + "".join(f"<li>{e(a)}</li>" for a in c["a_confirmer"]) + "</ul>")
+    if c["risques"] or c.get("rapidite"):
+        morceaux.append(f"<h3>{e(lectures.TITRE_RISQUES)}</h3>")
     if c["risques"]:
-        morceaux.append(f"<h3>{e(lectures.TITRE_RISQUES)}</h3><ul class='risque'>"
+        morceaux.append("<ul class='risque'>"
                         + "".join(f"<li>{e(r)}</li>" for r in c["risques"]) + "</ul>")
+    if c.get("rapidite"):
+        morceaux.append(f"<p class='rapidite'>{e(c['rapidite'])}</p>")
     if c["actions"]:
         titre = "Quoi faire" if len(c["actions"]) > 1 or c["niveau"] != "bon" else "Et ensuite"
         morceaux.append(f"<h3>{titre}</h3><ol class='faire'>"

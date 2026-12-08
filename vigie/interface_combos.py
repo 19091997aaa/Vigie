@@ -50,6 +50,10 @@ CSS = """
 .trouvailles td { padding:4px 10px 4px 0; vertical-align:top; font-size:14px; }
 .trouvailles .qui { color:#5c6676; font-size:12.5px; }
 .outil-detail { border-top:1px solid var(--trait); padding:10px 0; }
+.combo fieldset.modes { border:1px solid var(--trait); border-radius:8px; padding:6px 10px; margin:4px 0 10px; }
+.combo fieldset.modes legend { font-weight:700; font-size:13px; padding:0 4px; }
+.combo label.mode { display:flex; font-weight:400; gap:8px; align-items:flex-start; font-size:13px; margin:6px 0; }
+.combo .mode input { width:auto; margin-top:3px; }
 """
 
 _SYMBOLE = {"attente": "○", "en_cours": "✱", "fait": "✓", "rate": "✗", "saute": "–"}
@@ -102,6 +106,9 @@ def _carte(combo, etats):
                    "Consensus a déjà trouvé des comptes (plus long).</span></label>")
     if any(nom.startswith("Have I Been Pwned (adresse)") for nom, _ in combo["etapes"]):
         accord += _bloc_cle_hibp()
+    modes = combos.MODES.get(combo.get("modes"), {})
+    if modes:
+        accord = _bloc_modes(modes) + accord
     note = f"<p class='note'>{e(combo['note'])}</p>" if combo.get("note") else ""
     manque = ""
     if combo.get("manquants"):
@@ -115,6 +122,17 @@ def _carte(combo, etats):
 <input type="hidden" name="combo" value="{combo['id']}">
 <label>Cible<input name="cible" placeholder="{e(exemple, quote=True)}"></label>{accord}
 <button type="submit">Lancer ce combo</button></form></div>"""
+
+
+def _bloc_modes(modes):
+    """Le choix du mode (rapide / complet), le premier coché par défaut."""
+    e = html.escape
+    choix = "".join(
+        f"<label class='mode'><input type='radio' name='mode' value='{e(cle, quote=True)}'"
+        + (" checked" if i == 0 else "") + f"><span><b>{e(m['titre'])}</b> : "
+        f"{e(m['phrase'])}</span></label>"
+        for i, (cle, m) in enumerate(modes.items()))
+    return f"<fieldset class='modes'><legend>Mode</legend>{choix}</fieldset>"
 
 
 def _bloc_darkweb():
@@ -236,13 +254,15 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
     accord = (c.get("accord", [""])[0] or "") == "oui"
     adresse = (c.get("adresse", [""])[0] or "").strip()[:200]
     darkweb = (c.get("darkweb", [""])[0] or "") == "oui"
+    mode = (c.get("mode", [""])[0] or "").strip()[:20]
     forcer = [n for n in c.get("forcer", []) if n]
 
     def propre(nom, cible_outil):
         return interface_outils.verifier_propre_cible(nom, cible_outil, dossier_cibles)
 
     plan = combos.preparer(ident_combo, cible, accord=accord, propre=propre,
-                           adresse=adresse, darkweb=darkweb, forcer=forcer)
+                           adresse=adresse, darkweb=darkweb, forcer=forcer,
+                           mode=mode)
     combo = plan["combo"]
     if darkweb and combo.get("darkweb"):
         # Chaque demande de recherche dark web est notée, partie ou non.
@@ -269,7 +289,8 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
               for e in plan["etapes"]]
     with VERROU:
         LANCEMENTS[ident] = {"etat": "en_cours", "combo": combo, "cible": plan["cible"],
-                             "etapes": etapes, "suivi": None, "regroupe": None}
+                             "etapes": etapes, "suivi": None, "regroupe": None,
+                             "mode": plan.get("mode", "")}
 
     def travail():
         sorties = []
@@ -287,6 +308,11 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
             nom = etape["outil"]
             garde = prevu.get("garde") or ("propre cible" if prevu["propre"] else "passif")
             en_plus = {}
+            if prevu.get("reglage"):
+                # Mode rapide / complet, ou Nuclei « secrets » : ligne et temps ajustés.
+                en_plus["reglage"] = prevu["reglage"]
+                if enchainement.delai(nom, prevu["reglage"]):
+                    en_plus["delai"] = enchainement.delai(nom, prevu["reglage"])
             if prevu.get("secours"):
                 # Sherlock / Maigret : seulement si Consensus manque, plante ou ne trouve
                 # rien, ou si la case « lancer aussi … » est cochée (07/12/2026).
@@ -303,7 +329,9 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
                 # Étape enchaînée : elle reçoit ce que les précédentes ont trouvé.
                 try:
                     entree = enchainement.entree(prevu["chaine"], nom, plan["cible"],
-                                                 precedentes, propre)
+                                                 precedentes, propre,
+                                                 mode=plan.get("mode")
+                                                 or enchainement.MODE_PAR_DEFAUT)
                 except Exception as erreur:     # on repart de la cible du combo
                     entree = {"cibles": [], "ports": [], "ecartes": [], "saute": "",
                               "phrase": f"Entrée non calculée ({erreur}) : testé sur "
@@ -333,6 +361,8 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
                         "depuis": "Combos : " + combo["titre"]}
                 if en_plus.get("cibles"):
                     note["cibles"] = en_plus["cibles"]
+                if en_plus.get("reglage"):
+                    note["reglage"] = en_plus["reglage"]
                 manuel._journal(journal, note)
             try:
                 compte = lancer_seul.lancer(nom, etape["cible"], propre_ok=prevu["propre"],
@@ -540,6 +570,9 @@ def page_resultat(ident):
     morceaux = []
     if etat["etat"] == "fusion":
         titre = "Tous les outils ont fini : Vigie fusionne leurs résultats"
+    modes = combos.MODES.get(combo.get("modes"), {})
+    mode = (f"<span>Mode : {e(modes[etat['mode']]['titre'])}</span>"
+            if etat.get("mode") in modes else "")
     if en_cours:
         morceaux.append("<p>Les outils tournent l'un après l'autre. Cette page se met à "
                         "jour toute seule. La conclusion s'affichera ici à la fin.</p>")
@@ -593,6 +626,6 @@ def page_resultat(ident):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vigie - {e(combo['titre'])}</title><style>{rapport.CSS}{interface_outils.CSS}{CSS}{interface_bilan.CSS}{verdict.CSS}</style></head><body><main>
 <div class="couv"><div class="enseigne">{rapport.LOGO}<div class="mot">Vigie<small>Sécurité</small></div></div>
-<h1>{e(combo['titre'])} sur {e(etat['cible'])}</h1><div class="meta"><span>{e(titre)}</span></div></div>
+<h1>{e(combo['titre'])} sur {e(etat['cible'])}</h1><div class="meta"><span>{e(titre)}</span>{mode}</div></div>
 <div class="corps">{''.join(morceaux)}
 <p><a href="/combos">Lancer un autre combo</a> · <a href="/">Accueil</a></p></div></main></body></html>"""

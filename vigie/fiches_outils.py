@@ -199,6 +199,13 @@ FICHES = {
     # Avant : coupé à 5 min, sans rien avoir écrit (VM, 30/11/2026).
     "nuclei": _f("teste une cible contre des milliers de failles connues (modèles tout "
                  "prêts)", cible="inconnue", delai=40 * 60),
+    # TruffleHog lit un DOSSIER : Vigie y télécharge d'abord les pages et scripts publics
+    # du site (secrets_site.py), puis efface tout. --no-verification : aucun secret
+    # trouvé n'est jamais essayé (combo « Secrets exposés », 07/12/2026).
+    "trufflehog": _f("cherche des clés d'accès et mots de passe oubliés dans les pages et "
+                     "scripts publics d'un site (sans jamais s'en servir)", "domaine",
+                     ligne=["trufflehog", "filesystem", "{cible}", "--json", "--no-update",
+                            "--no-verification"], delai=10 * 60),
     "wapiti": _f("teste un site à la recherche de failles web (formulaires, pages)",
                  "url", ligne=["wapiti", "-u", "{cible}"]),
     "katana": _f("parcourt un site pour lister toutes ses pages et points d'entrée",

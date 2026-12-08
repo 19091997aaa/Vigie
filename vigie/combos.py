@@ -164,18 +164,37 @@ COMBOS = [
     # portes ouvertes sur ces noms ; Nmap -> le logiciel derrière CES portes seulement ;
     # Nuclei -> failles connues sur CES services. Actif : propres cibles seulement, et
     # chaque sous-domaine est revérifié un par un avant d'être scanné.
+    # Renforcé le 07/12/2026 : Nmap dit le logiciel ET sa version derrière chaque porte,
+    # et deux modes au choix sur la carte (MODES_RESEAU, enchainement.regler).
     {"id": "reseau", "titre": "Énumération réseau", "genre": "actif", "cible": "domaine",
-     "rapport": True,
+     "rapport": True, "modes": "reseau",
      "but": "Faire le tour de ce que le domaine expose sur Internet, en chaîne : Subfinder "
             "trouve les sous-domaines, Naabu cherche leurs portes ouvertes, Nmap dit quel "
-            "logiciel répond derrière chaque porte, puis Nuclei cherche les failles connues "
-            "sur ces services. Chaque outil travaille sur ce que le précédent a trouvé.",
+            "logiciel répond derrière chaque porte et en quelle version, puis Nuclei "
+            "cherche les failles connues sur ces services. Chaque outil travaille sur ce "
+            "que le précédent a trouvé.",
      "etapes": [("Subfinder", "cible"), ("Naabu", "sous_domaines"),
                 ("Nmap", "portes_ouvertes"), ("Nuclei", "services")],
-     "note": "Compte 10 à 40 minutes selon le nombre de sous-domaines (15 au plus). Un "
-             "sous-domaine qui pointe ailleurs que chez toi (hébergeur, autre service) est "
-             "écarté : ce n'est pas ta cible. Le rapport est écrit tout seul à la fin ; "
-             "relis-le avant de l'envoyer."},
+     "note": "Un sous-domaine qui pointe ailleurs que chez toi (hébergeur, autre service) "
+             "est écarté : ce n'est pas ta cible (15 machines au plus). Le rapport est écrit "
+             "tout seul à la fin ; relis-le avant de l'envoyer."},
+    # Demande d'Anass (07/12/2026) : les secrets laissés en ligne. TruffleHog lit les
+    # fichiers PUBLICS du site (pages, scripts : ce que charge un navigateur), Vigie les lui
+    # prépare (secrets_site.py) ; theHarvester compte les adresses e-mail publiques ;
+    # Nuclei essaie seulement ses modèles « exposures » (.env, .git, sauvegardes, jetons).
+    # Actif (Nuclei demande des fichiers qui ne sont pas liés) : propres cibles seulement.
+    # Aucun secret n'est essayé (TruffleHog --no-verification) ni gardé en clair.
+    {"id": "secrets", "titre": "Secrets exposés", "genre": "actif", "cible": "domaine",
+     "but": "Savoir si le site laisse traîner des secrets : clés d'accès ou mots de passe "
+            "oubliés dans ses pages et ses scripts (TruffleHog), fichiers sensibles "
+            "lisibles par tout le monde (.env, dossier .git, sauvegardes, journaux : "
+            "Nuclei), et combien d'adresses e-mail de la société sont publiques "
+            "(theHarvester).",
+     "etapes": [("TruffleHog", "cible"), ("theHarvester", "cible"), ("Nuclei", "cible")],
+     "reglages": {"Nuclei": "secrets"},
+     "note": "Compte 5 à 20 minutes. Vigie ne garde jamais un secret trouvé : seulement "
+             "son genre (clé AWS, jeton GitHub…) et le fichier où il est. Il n'essaie "
+             "jamais de s'en servir."},
     {"id": "endpoints", "titre": "Pages et paramètres cachés", "genre": "actif",
      "cible": "domaine",
      "but": "Parcourir le site pour lister toutes ses pages (Katana), puis chercher les "
@@ -187,6 +206,19 @@ COMBOS = [
 ]
 
 PAR_ID = {c["id"]: c for c in COMBOS}
+
+# Les modes du combo « Énumération réseau » (enchainement.regler les applique).
+MODES_RESEAU = {
+    "rapide": {"titre": "Rapide",
+               "phrase": "Les 1 000 portes les plus courantes. Nmap dit le logiciel et sa "
+                         "version derrière chaque porte trouvée. Compte 10 à 40 minutes."},
+    "complet": {"titre": "Complet (plus long)",
+                "phrase": "Toutes les portes (65 535) de chaque machine. Nmap essaie toutes "
+                          "ses façons de reconnaître un logiciel et lance ses vérifications "
+                          "sans risque ; Nuclei remonte aussi les failles faibles. Compte 1 "
+                          "à 3 heures."},
+}
+MODES = {"reseau": MODES_RESEAU}
 
 GENRES = {
     "passif": "Passif : libre (informations publiques)",
@@ -289,8 +321,17 @@ def _etape_darkweb(nom, cible, accord, darkweb, propre, tor):
     return etape
 
 
+def mode_de(combo, mode):
+    """Le mode choisi pour ce combo (le premier par défaut), ou "" s'il n'a pas de modes."""
+    modes = MODES.get(combo.get("modes"), {})
+    if not modes:
+        return ""
+    mode = (mode or "").strip().lower()
+    return mode if mode in modes else next(iter(modes))
+
+
 def preparer(ident, cible, accord=False, propre=None, adresse="", darkweb=False,
-             tor=None, forcer=()):
+             tor=None, forcer=(), mode=""):
     """Tout ce qu'on vérifie AVANT de lancer un combo.
 
     `propre(nom, cible)` dit si un outil actif peut partir sur cette cible (True), si
@@ -299,11 +340,15 @@ def preparer(ident, cible, accord=False, propre=None, adresse="", darkweb=False,
     Tor tourne (par défaut darkweb.tor_disponible). `forcer` : les outils « en secours »
     à lancer quoi qu'il arrive (cases « lancer aussi … », combo pseudo). Renvoie
     {"combo", "cible", "etapes": [{"outil", "cible", "propre", "saute", "raison"}]}.
-    Lève Refus si le combo entier ne peut pas partir.
+    Lève Refus si le combo entier ne peut pas partir. `mode` : « rapide » ou « complet »
+    pour un combo qui en a (Énumération réseau) ; chaque étape concernée reçoit alors
+    « reglage » (enchainement.regler).
     """
     combo = PAR_ID.get(ident)
     if not combo:
         raise Refus("Combo inconnu.")
+    from . import enchainement
+    mode = mode_de(combo, mode)
     cible = _cible_combo(combo, cible)
     if combo["genre"] == "personne" and not accord:
         raise Refus("Ce combo cherche des informations sur une personne : coche la case "
@@ -358,6 +403,9 @@ def preparer(ident, cible, accord=False, propre=None, adresse="", darkweb=False,
         etape = {"outil": nom, "cible": adresse if quoi == "adresse"
                  else _cible_etape(cible, quoi), "propre": False,
                  "saute": False, "raison": ""}
+        reglage = combo.get("reglages", {}).get(nom) or mode
+        if reglage and enchainement.reglage_connu(nom, reglage):
+            etape["reglage"] = reglage
         if quoi == SECOURS:
             etape["secours"] = True
             etape["force"] = nom in set(forcer or ())
@@ -391,7 +439,8 @@ def preparer(ident, cible, accord=False, propre=None, adresse="", darkweb=False,
     if all(e["saute"] for e in etapes):
         raise Refus("Aucun outil de ce combo ne peut partir : "
                     + " ".join(e["raison"] for e in etapes))
-    return {"combo": combo, "cible": cible, "etapes": etapes, "adresse": adresse}
+    return {"combo": combo, "cible": cible, "etapes": etapes, "adresse": adresse,
+            "mode": mode}
 
 
 def reussi(compte):

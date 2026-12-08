@@ -628,6 +628,25 @@ remplace `--top-ports`. Jamais « rien d'ouvert » sur l'avis du seul Naabu : Nm
 ses 1 000 portes ; Nuclei n'est sauté que si Nmap (lisible) ne voit aucune porte. Une étape
 qui ne donne rien = la suivante repart de ce qu'on a. Chaque étape dit ce qu'elle reçoit.
 
+**Énumération réseau renforcée + combo « Secrets exposés » (07/12/2026)** : demande d'Anass.
+Combo `reseau` : **deux modes** au choix sur la carte (`combos.MODES_RESEAU`, case `mode`,
+rapide par défaut) appliqués par `enchainement.regler` via `lancer_seul.lancer(reglage=)` :
+**rapide** = 1 000 portes, Nmap `-sV` intensité normale (plus `--version-light`) ;
+**complet** = Naabu `-p -` (toutes les portes, `-rate 500`), Nmap `--version-all --script
+"default and safe"` (et `-p-` s'il ne reçoit rien de Naabu), Nuclei aussi `low`. Temps max par
+outil et réglage : `enchainement.DELAIS`. La lecture Nmap liste « Derrière machine, porte N :
+logiciel version (service) » (`lectures.SERVICES_FR`). Combo **`secrets`** (actif = propres
+cibles) : TruffleHog → theHarvester → Nuclei réglage `secrets` (`-t http/exposures/`, toutes
+gravités). TruffleHog lit un dossier : `vigie/secrets_site.py` (lecteur de `lancer_seul`)
+télécharge l'accueil + 10 pages du site + leurs scripts et `.map` (domaine et sous-domaines
+seulement), lance `trufflehog filesystem … --no-verification` (**jamais un secret essayé**,
+art. 323-1), puis réécrit la sortie **sans aucune valeur** (genre, adresse, ligne) et efface le
+dossier. Clé `secret_expose` (critique, fiche de Conséquences, scénario `vol_de_donnees`).
+**Phrase « outils automatisés »** (`consequences.RAPIDITE`, « du type ARTEX ou Rex… en
+quelques minutes ») : UNE fois dans la conclusion d'un combo (sous « Ce qui peut se passer »,
+seulement s'il y a quelque chose à corriger) et UNE fois dans le rapport (section « Ce qu'un
+escroc pourrait faire », texte et HTML).
+
 **Adresse Gmail et message HIBP (07/12/2026)** : retour d'Anass sur le combo « Une adresse
 e-mail » lancé sur une adresse Gmail. `vigie/fournisseurs.py` = messageries grand public
 (gmail.com, outlook.com, orange.fr…) : theHarvester n'est **jamais lancé** sur leur domaine

@@ -377,7 +377,25 @@ def _pseudos(sortie, cible):
         yield ("compte", site, INFO, f"{site} : {url}")
 
 
+def _trufflehog(sortie, cible):
+    """TruffleHog sur les fichiers publics du site : UNE ligne pour tous les secrets
+    (clé « secret_expose », même fiche de Conséquences), jamais leur valeur."""
+    from . import secrets_site
+    donnees = secrets_site.lire(sortie) or {}
+    secrets = donnees.get("secrets") or []
+    if not secrets:
+        return
+    genres = ", ".join(sorted({s["genre"] for s in secrets})[:6])
+    ou = ", ".join(dict.fromkeys(s["url"] for s in secrets))
+    yield ("faille", "secret_expose", CRITIQUE,
+           f"{len(secrets)} clé{'s' if len(secrets) > 1 else ''} secrète"
+           f"{'s' if len(secrets) > 1 else ''} ou mot{'s' if len(secrets) > 1 else ''} de "
+           f"passe lisible{'s' if len(secrets) > 1 else ''} dans les fichiers publics du "
+           f"site ({genres}) : {ou[:300]}")
+
+
 LECTEURS = {
+    "trufflehog": _trufflehog,
     "nuclei": _nuclei, "nikto": _lignes_traduites("nikto"),
     "tlsx": _lignes_traduites("tlsx"), "sslscan": _lignes_traduites("sslscan", ".xml"),
     "nmap": _nmap, "naabu": _naabu, "spiderfoot": _spiderfoot, "dnstwist": _dnstwist,

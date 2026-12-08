@@ -26,6 +26,31 @@ import re
 
 from . import combos
 
+# Les deux modes du combo « Énumération réseau » (demande d'Anass, 07/12/2026). Le mode se
+# choisit sur la carte du combo ; il change la ligne de Naabu, Nmap et Nuclei seulement.
+#   rapide  : les 1 000 portes les plus courantes ; Nmap identifie le logiciel et sa
+#             version derrière chaque porte trouvée (-sV, intensité normale).
+#   complet : les 65 535 portes ; Nmap essaie TOUTES ses sondes de version et lance ses
+#             scripts de détection « sûrs » (catégories default ET safe : pas d'attaque,
+#             pas de mot de passe essayé) ; Nuclei remonte aussi les failles faibles.
+MODES = combos.MODES_RESEAU
+MODE_PAR_DEFAUT = "rapide"
+
+# Combo « Secrets exposés » (07/12/2026) : Nuclei seulement avec ses modèles
+# « exposures » (fichiers de configuration, sauvegardes, journaux, clés et jetons laissés
+# en ligne), toutes gravités : un .env lisible est « high », une clé d'API dans une page
+# est souvent « info » mais compte quand même.
+NUCLEI_EXPOSITIONS = "http/exposures/"
+
+# Temps maximum par outil et par réglage (au-delà, l'outil est arrêté et ce qu'il a déjà
+# trouvé est gardé). Sans entrée : celui de sa fiche.
+DELAIS = {
+    ("naabu", "rapide"): 15 * 60, ("naabu", "complet"): 60 * 60,
+    ("nmap", "rapide"): 25 * 60, ("nmap", "complet"): 90 * 60,
+    ("nuclei", "rapide"): 40 * 60, ("nuclei", "complet"): 90 * 60,
+    ("nuclei", "secrets"): 20 * 60,
+}
+
 # Au-delà, l'enchaînement serait trop long : on garde les premiers (domaine d'abord).
 MAX_HOTES = 15
 MAX_SERVICES = 20
@@ -148,7 +173,63 @@ def filtrer_propres(nom, liste, propre, domaine):
     return gardes, ecartes
 
 
-def entree(quoi, nom, domaine, precedentes, propre):
+def reglage_connu(nom, reglage):
+    """Vrai si `reglage` (rapide, complet, secrets) change la ligne de cet outil."""
+    return ((nom or "").strip().lower(), reglage) in DELAIS
+
+
+def delai(nom, reglage):
+    """Le temps maximum (secondes) d'un outil pour ce réglage, ou None (celui de sa fiche)."""
+    return DELAIS.get(((nom or "").strip().lower(), reglage))
+
+
+def portes_nmap(mode):
+    """Ce que Nmap teste quand il ne reçoit pas de portes de Naabu, en français."""
+    return ("toutes ses portes (65 535)" if mode == "complet"
+            else "ses 1 000 portes habituelles")
+
+
+def _remplacer_valeur(args, option, valeur):
+    if option in args and args.index(option) + 1 < len(args):
+        i = args.index(option)
+        return args[:i + 1] + [valeur] + args[i + 2:]
+    return args + [option, valeur]
+
+
+def regler(nom, args, reglage):
+    """La ligne d'un outil ajustée au réglage du combo (voir MODES et DELAIS)."""
+    nom = (nom or "").strip().lower()
+    args = list(args)
+    if not reglage_connu(nom, reglage):
+        return args
+    if nom == "naabu" and reglage == "complet":
+        if "-top-ports" in args:
+            i = args.index("-top-ports")
+            args[i:i + 2] = ["-p", "-"]
+        args = _remplacer_valeur(args, "-rate", "500")
+    elif nom == "nmap":
+        # Services + versions : -sV à son intensité normale (plus « --version-light »,
+        # qui ne tentait que les sondes les plus probables).
+        args = [a for a in args if a != "--version-light"]
+        if "-sV" not in args:
+            args.insert(0, "-sV")
+        if reglage == "complet":
+            if "--top-ports" in args:              # pas de portes reçues de Naabu
+                i = args.index("--top-ports")
+                args[i:i + 2] = ["-p-"]
+            i = args.index("-sV") + 1
+            args[i:i] = ["--version-all", "--script", "default and safe"]
+    elif nom == "nuclei":
+        if reglage == "complet":
+            args = _remplacer_valeur(args, "-severity", "low,medium,high,critical")
+        elif reglage == "secrets":
+            args = _remplacer_valeur(args, "-severity", "info,low,medium,high,critical")
+            if "-t" not in args:
+                args += ["-t", NUCLEI_EXPOSITIONS]
+    return args
+
+
+def entree(quoi, nom, domaine, precedentes, propre, mode=MODE_PAR_DEFAUT):
     """L'entrée d'une étape enchaînée, d'après les sorties des étapes précédentes.
 
     `precedentes` : {nom d'outil en minuscules : sortie} des outils qui ont RÉUSSI, plus
@@ -179,7 +260,7 @@ def entree(quoi, nom, domaine, precedentes, propre):
                 # Jamais « rien d'ouvert » sur l'avis d'un seul outil : Nmap vérifie.
                 res["cibles"] = verifies
                 res["phrase"] = ("Naabu n'a vu aucune porte ouverte : Nmap vérifie quand "
-                                 "même avec ses 1 000 portes habituelles sur "
+                                 f"même avec {portes_nmap(mode)} sur "
                                  f"{_machines(verifies)}.")
                 return res
             res["cibles"] = sorted(vues, key=lambda h: (h not in verifies,
@@ -191,12 +272,12 @@ def entree(quoi, nom, domaine, precedentes, propre):
                              f"{'s' if len(res['ports']) > 1 else ''} ("
                              + ", ".join(map(str, res["ports"][:15]))
                              + (" …" if len(res["ports"]) > 15 else "")
-                             + f") sur {_machines(res['cibles'])} : il détaille seulement "
-                             "celles-là.")
+                             + f") sur {_machines(res['cibles'])} : il dit quel logiciel, "
+                             "et quelle version, répond derrière chacune.")
         else:
             res["cibles"] = verifies
-            res["phrase"] = (f"Naabu n'a rien donné : Nmap teste lui-même ses 1 000 "
-                             f"portes habituelles sur {_machines(verifies)}.")
+            res["phrase"] = (f"Naabu n'a rien donné : Nmap teste lui-même "
+                             f"{portes_nmap(mode)} sur {_machines(verifies)}.")
         return res
     if quoi == "services":
         verifies = precedentes.get("_hotes") or [domaine]
@@ -259,13 +340,14 @@ def _phrase_machines(cibles, ecartes, total, source):
 _OPTIONS_CIBLE = {"-u", "-host", "-target", "-h", "-d"}
 
 
-def arguments(nom, args, cible, cibles=None, ports=None):
+def arguments(nom, args, cible, cibles=None, ports=None, reglage=None):
     """Les arguments d'un outil avec plusieurs cibles et/ou des portes précises.
 
     `args` : la ligne habituelle construite pour `cible`. Une option suivie de la cible
     (« -u cible », « -host cible ») est répétée pour chaque cible ; une cible seule à sa
     place (Nmap) est remplacée par toutes. `ports` remplace « --top-ports N » par
-    « -p a,b,c » (Nmap) ou « -top-ports N » par « -p a,b,c » (Naabu)."""
+    « -p a,b,c » (Nmap) ou « -top-ports N » par « -p a,b,c » (Naabu). `reglage`
+    (rapide, complet, secrets) ajuste ensuite la ligne (regler)."""
     sortie = []
     i = 0
     while i < len(args):
@@ -285,4 +367,4 @@ def arguments(nom, args, cible, cibles=None, ports=None):
             continue
         sortie.append(a)
         i += 1
-    return sortie
+    return regler(nom, sortie, reglage) if reglage else sortie

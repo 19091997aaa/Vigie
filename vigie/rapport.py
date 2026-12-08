@@ -163,7 +163,7 @@ def en_texte(rapport, public="technique"):
             lignes.append(f"  {scenario['texte']}")
             if scenario.get("reflexes"):
                 lignes.append("  Si ça arrive : " + " ".join(scenario["reflexes"]))
-        lignes.append("")
+        lignes += [consequences.RAPIDITE, ""]
     if public == "executif" and _a_consequences(rapport):
         lignes.append("LES CONSÉQUENCES, POINT PAR POINT :")
         for bloc in rapport["blocs"].values():
@@ -582,7 +582,8 @@ def _menace(rapport):
     return (f'<section class="menace"><h2>Ce qu\'un escroc pourrait faire</h2>'
             f'<p class="sous">Scénarios réels, rendus possibles par ce qui a été trouvé '
             f'ci-dessous. Rien ne dit qu\'une attaque est en cours — c\'est ce qui est '
-            f'ouvert aujourd\'hui.</p>{cas}</section>')
+            f'ouvert aujourd\'hui.</p>{cas}'
+            f'<p class="rapidite"><b>{e(consequences.RAPIDITE)}</b></p></section>')
 
 
 def _capture(rapport):
