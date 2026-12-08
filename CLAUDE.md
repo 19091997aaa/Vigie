@@ -641,6 +641,25 @@ l'adresse sur le site. Outil absent : `lancer_seul.comment_installer` donne la l
 `python3 -m vigie installer --outil "Nom"` (installe UN outil, garde le compte rendu des
 autres) et la page officielle.
 
+**Consensus dans le combo pseudo (07/12/2026)** : demande d'Anass. Consensus (OSINT Experts
+Society) réunit les listes de 19 outils (Sherlock, Maigret, WhatsMyName, user-scanner, Holehe…),
+sans doublon, avec une note de fiabilité. **Source vérifiée** : paquet PyPI `consensus-osint`
+0.4.15 = l'officiel (publié par l'auteur, renvoie au dépôt OSINT-Experts-Society/Consensus-OSINT,
+GPL-3.0), commande `consensus` ; installé par la doc (`pipx install consensus-osint[modules]`,
+pas de recette). Ligne (`fiches_outils`) : `consensus scan username:<pseudo> --jsonl --no-breach
+--no-extract --top 3000`, 15 min ; **jamais** `--allow-loud`, `--ai`, `-r`, ni recherche de fuites.
+`vigie/consensus.py` lit le JSONL : un compte par site (`_service_host`), « à vérifier » comme
+Consensus lui-même (`_weak_rule`, page qui ne cite pas le pseudo, nom différent) ; les adresses de
+ses listes d'origine ne sont jamais des comptes. Combo `pseudos` : Consensus → Osintgram (étape
+`instagram` : **jamais lancé**, raison affichée : la v2 est une page web avec clé HikerAPI payante ou
+compte Instagram et lit les abonnés) → Sherlock et Maigret en **secours** (étape `secours`,
+`consensus.decision_secours` : Consensus absent → « Consensus non installé, résultats
+Sherlock/Maigret uniquement. », planté, ou aucun compte sûr ; sinon sautés) ; cases `forcer`
+« Lancer aussi Sherlock/Maigret ». Résultats de Consensus en premier, source « Trouvé par Consensus
+(corrélation de plusieurs outils) » (regroupement et conclusion), indices faibles dans « Ce que
+Vigie n'a pas pu vérifier ». user-scanner et Social Analyzer quittent ce combo (restent dans
+« Lancer un outil »). Hors diag gratuit (`registre.HORS_DIAG_GRATUIT`). Catalogue : 225 outils.
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section

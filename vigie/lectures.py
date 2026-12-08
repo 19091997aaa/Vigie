@@ -1190,7 +1190,11 @@ def _ressemble_user_scanner(sortie):
 def comptes_trouves(sortie):
     """{site: adresse} des comptes VRAIMENT trouvés (lignes « trouvé » seulement ; repli
     sur les adresses de la sortie uniquement pour un format inconnu)."""
-    from . import combos
+    from . import combos, consensus
+    if consensus.ressemble(sortie):
+        # Consensus : seulement les comptes qu'il donne pour sûrs (les « à vérifier » sont
+        # dits à part, jamais comptés comme des comptes).
+        return consensus.comptes_surs(sortie)
     d = presence_detail(sortie)
     if d["trouves"] or d["absents"] or d["muets"] or d["expres"] \
             or _ressemble_user_scanner(sortie):
@@ -1240,6 +1244,11 @@ def _profils(sortie, cible):
     puces += pas_de_reponse(muets, d["expres"])
     return (f"Ton pseudo « {cible} » est visible sur {_pluriel(len(noms), 'site')} : {apercu}.",
             l2, puces, ["comptes_pseudo"])
+
+
+def _consensus(sortie, cible):
+    from . import consensus
+    return consensus.lecture(sortie, cible)
 
 
 def _joli(domaine):
@@ -1742,7 +1751,7 @@ LECTURES = {
     "theharvester": _theharvester, "metagoofil": _metagoofil, "sslyze": _sslyze,
     "whatweb": _whatweb, "lighthouse": _lighthouse, "pa11y": _pa11y,
     "linkchecker": _linkchecker, "gowitness": _gowitness, "wpprobe": _wpprobe,
-    "sherlock": _profils, "maigret": _profils, "social analyzer": _profils,
+    "consensus": _consensus, "sherlock": _profils, "maigret": _profils, "social analyzer": _profils,
     "user-scanner": _profils, "holehe": _holehe, "blackbird": _blackbird,
     "have i been pwned": _hibp, "have i been pwned (adresse)": _hibp, "phoneinfoga": _phoneinfoga,
     "robin (dark web)": _darkweb, "darkdump (dark web)": _darkweb,
@@ -1791,6 +1800,9 @@ RIEN = {
     "httpx": "Le site ne répond pas à cette adresse (éteint, ou bloque les robots). "
              "Vérifie l'adresse dans un navigateur.",
     "dnsx": "Aucun nom de ce domaine ne répond : vérifie l'orthographe du domaine.",
+    "consensus": "Consensus n'a trouvé ce pseudo sur aucun des sites vérifiés (il réunit "
+                 "les listes de 19 outils) : personne ne peut retrouver de compte public à "
+                 "ce nom.",
     "sherlock": "Ce pseudo n'a été trouvé sur aucun des sites vérifiés.",
     "maigret": "Ce pseudo n'a été trouvé sur aucun des sites vérifiés.",
     "social analyzer": "Ce pseudo n'a été trouvé sur aucun réseau social vérifié.",

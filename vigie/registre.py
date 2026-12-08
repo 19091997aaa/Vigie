@@ -78,7 +78,8 @@ RETIRES = {"adguard home"}
 # Darkdump (07/12/2026) : dark web, seulement dans le combo « Fuites de données » (case
 # dark web + propre cible ou accord écrit + Tor). Jamais dans le diagnostic gratuit. Robin
 # reste listé dans le rapport du diagnostic comme « écarté » (diag_gratuit.OUTILS).
-HORS_DIAG_GRATUIT = {"blackbird", "darkdump"}
+# Consensus (07/12/2026) : comptes d'un pseudo, combo « Comptes d'un pseudo » avec accord.
+HORS_DIAG_GRATUIT = {"blackbird", "darkdump", "consensus"}
 
 # Les outils du dark web : jamais lancés tels quels depuis « Lancer un outil ». Vigie passe
 # par ses propres contrôles « Robin (dark web) » / « Darkdump (dark web) » (darkweb.py), qui

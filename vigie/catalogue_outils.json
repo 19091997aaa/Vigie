@@ -14,6 +14,13 @@
   "lien": "https://github.com/soxoj/maigret"
  },
  {
+  "nom": "Consensus",
+  "categorie": "OSINT : pseudos, e-mails, images, métadonnées",
+  "role": "Cherche un pseudo sur des milliers de sites en réunissant 19 outils (Sherlock, Maigret…), sans doublon et avec une note de fiabilité.",
+  "besoin": "rien",
+  "lien": "https://github.com/OSINT-Experts-Society/Consensus-OSINT"
+ },
+ {
   "nom": "ArchiveBox",
   "categorie": "OSINT : pseudos, e-mails, images, métadonnées",
   "role": "Archive des pages web pour garder une preuve d'une page qui peut disparaître.",

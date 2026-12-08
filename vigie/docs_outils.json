@@ -22,6 +22,17 @@
   "statut": "lu"
  },
  {
+  "nom": "Consensus",
+  "lien": "https://github.com/OSINT-Experts-Society/Consensus-OSINT",
+  "categorie": "OSINT : pseudos, e-mails, images, métadonnées",
+  "facette": "pseudos",
+  "install": "pipx install consensus-osint[modules]  (paquet PyPI officiel « consensus-osint », publié par OSINT Experts Society, vérifié le 07/12/2026 ; la doc donne pip install \"consensus-osint[modules,pdf]\")",
+  "usage": "consensus scan username:{cible} --jsonl --no-breach  (cible = pseudo ; aussi email: et phone:)",
+  "annexes": "Réunit les listes de sites et modules de 19 projets (Sherlock, Maigret, WhatsMyName, user-scanner, Holehe…), sans doublon, avec une note de fiabilité par résultat. Vigie : jamais de recherche de fuites (--no-breach), jamais --allow-loud, --ai ni -r. Licence GPL-3.0.",
+  "cle_api": "non",
+  "statut": "lu"
+ },
+ {
   "nom": "ArchiveBox",
   "lien": "https://github.com/ArchiveBox/ArchiveBox",
   "categorie": "OSINT : pseudos, e-mails, images, métadonnées",
