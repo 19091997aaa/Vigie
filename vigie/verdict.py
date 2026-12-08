@@ -20,7 +20,7 @@ Rien n'est inventé : sans sortie lisible, le verdict dit « on ne peut pas conc
 """
 import re
 
-from . import bilan, consequences, connaissances, fournisseurs, lectures
+from . import bilan, consensus, consequences, connaissances, fournisseurs, lectures
 from .modeles import CRITIQUE, IMPORTANT, INFO, ORDRE
 
 # La question de chaque combo, et la réponse selon le verdict.
@@ -348,6 +348,7 @@ def conclure(combo, cible, sorties):
     lus, pannes, vides = [], [], []
     bien, problemes = [], {}               # problemes : clé -> dict
     a_confirmer = []
+    notes = []             # dit juste sous la réponse (Consensus absent : on bascule)
 
     def ajouter(cle, titre, niveau, outil):
         base = _cle_base(cle)
@@ -365,6 +366,9 @@ def conclure(combo, cible, sorties):
     for s in faits:
         nom = s["outil"]
         if not s.get("reussi"):
+            if nom == consensus.NOM and s.get("absent"):
+                notes.append(consensus.ABSENT)
+                continue
             pannes.append(nom)
             continue
         sortie = s.get("sortie") or ""
@@ -412,7 +416,14 @@ def conclure(combo, cible, sorties):
         for puce in puces:
             if _PAS_VERIFIE.search(puce):
                 a_confirmer.append(f"{puce} ({nom})")
-        if not cles and not graves:
+        douteux = consensus.comptes(sortie)["a_verifier"] if nom == consensus.NOM else {}
+        if douteux:
+            noms = list(douteux)
+            a_confirmer.append(
+                f"{len(noms)} compte{'s' if len(noms) > 1 else ''} peut-être là, à vérifier "
+                f"à la main (indice faible) : {', '.join(noms[:8])}"
+                + (" …" if len(noms) > 8 else "") + f" ({nom})")
+        if not cles and not graves and not douteux:
             bien.append(f"{l1} ({nom})")
         # Le « parce qu'il y a ci et ça » : chaque protection en place, une par ligne.
         for b in _bons_points(puces):
@@ -432,11 +443,24 @@ def conclure(combo, cible, sorties):
         if sites:
             noms = [s["nom"] for s in sites]
             recoupes = sum(1 for s in sites if len(s["outils"]) > 1)
-            problemes["comptes_pseudo"]["titre"] = (
-                f"Le pseudo est visible sur {len(sites)} site{'s' if len(sites) > 1 else ''}"
-                f" (sans doublon) : {', '.join(noms[:12])}" + (" …" if len(noms) > 12 else "")
-                + (f". {recoupes} vu{'s' if recoupes > 1 else ''} par plusieurs outils"
-                   if recoupes and len(lus) > 1 else ""))
+            par_consensus = [s["nom"] for s in sites if consensus.NOM in s["outils"]]
+            autres = [s for s in sites if consensus.NOM not in s["outils"]]
+            debut = (f"Le pseudo est visible sur {len(sites)} site"
+                     f"{'s' if len(sites) > 1 else ''} (sans doublon)")
+            if par_consensus:
+                # Les résultats de Consensus d'abord, avec leur source (Anass, 07/12/2026).
+                titre = (f"{debut}. {consensus.SOURCE} : {', '.join(par_consensus[:12])}"
+                         + (" …" if len(par_consensus) > 12 else ""))
+                if autres:
+                    qui = sorted({o for s in autres for o in s["outils"]})
+                    titre += (f". Vu en plus par {' et '.join(qui)} seulement : "
+                              + ", ".join(s["nom"] for s in autres[:8])
+                              + (" …" if len(autres) > 8 else ""))
+            else:
+                titre = (f"{debut} : {', '.join(noms[:12])}" + (" …" if len(noms) > 12 else "")
+                         + (f". {recoupes} vu{'s' if recoupes > 1 else ''} par plusieurs "
+                            "outils" if recoupes and len(lus) > 1 else ""))
+            problemes["comptes_pseudo"]["titre"] = titre
     # Adresse : les comptes de tous les outils (Holehe, Blackbird) réunis, nommés.
     if combo.get("cible") == "email" and "comptes_mail" in problemes:
         par_site = {}
@@ -506,7 +530,8 @@ def conclure(combo, cible, sorties):
             "reste": max(0, len(liste) - MAX_PROBLEMES),
             "desaccords": desaccords, "a_confirmer": list(dict.fromkeys(a_confirmer)),
             "risques": risques, "actions": actions,
-            "fiabilite": fiabilite, "bruit": list(dict.fromkeys(bruit))}
+            "fiabilite": fiabilite, "bruit": list(dict.fromkeys(bruit)),
+            "notes": list(dict.fromkeys(notes))}
 
 
 def _sources_des_fuites(problemes, sorties, bien, cible):
@@ -567,7 +592,8 @@ def _comptes(sorties, lus):
             site = par_site.setdefault(cle, {"nom": joli, "outils": []})
             if s["outil"] not in site["outils"]:
                 site["outils"].append(s["outil"])
-    return sorted(par_site.values(), key=lambda x: (-len(x["outils"]), x["nom"].lower()))
+    return sorted(par_site.values(), key=lambda x: (consensus.NOM not in x["outils"],
+                                                    -len(x["outils"]), x["nom"].lower()))
 
 
 def _desaccords(combo, liste, lectures_par_outil, pannes, lus, sorties):
@@ -684,6 +710,7 @@ CSS = """
 .conclusion ol.faire li::before { content:none; }
 .conclusion .qui { color:#5c6676; font-size:12.5px; }
 .conclusion .rapidite { font-weight:700; color:#8a1d16; margin:8px 0 4px; }
+.conclusion .note-verdict { font-weight:700; color:#9a5f00; margin:-6px 0 10px; }
 .conclusion .fiabilite { font-size:13px; color:#5c6676; margin:12px 0 0; }
 """
 
@@ -697,6 +724,8 @@ def en_html(c):
     morceaux = [f"<div class='conclusion {_COULEUR[c['niveau']]}'>",
                 f"<p class='question'>{e(c['question'])}</p>",
                 f"<p class='verdict'>{e(c['verdict'])}</p>"]
+    for note in c.get("notes") or []:
+        morceaux.append(f"<p class='note-verdict'>{e(note)}</p>")
     if c["bien"] or c["problemes"]:
         morceaux.append("<h3>Pourquoi</h3>")
     if c["bien"]:

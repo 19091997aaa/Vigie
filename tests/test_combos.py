@@ -15,12 +15,16 @@ class TestDefinitions(unittest.TestCase):
     def test_outils_existent_et_se_lancent(self):
         for combo in combos.COMBOS:
             self.assertFalse(combos.resume_combos()[combos.COMBOS.index(combo)]["manquants"])
-            for nom, _ in combo["etapes"]:
+            for nom, quoi in combo["etapes"]:
+                if quoi == "instagram":          # Osintgram : jamais lancé par Vigie
+                    continue
                 self.assertTrue(lancer_seul.lancable_ici(nom), nom)
 
     def test_aucun_outil_offensif(self):
         for combo in combos.COMBOS:
-            for nom, _ in combo["etapes"]:
+            for nom, quoi in combo["etapes"]:
+                if quoi == "instagram":          # Osintgram : jamais lancé par Vigie
+                    continue
                 self.assertNotEqual(lancer_seul.info(nom)["famille"], "gate", nom)
 
     def test_combo_actif_seulement_outils_qui_demandent_autorisation_ou_passifs(self):

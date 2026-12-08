@@ -9,7 +9,7 @@ import secrets
 import threading
 import urllib.parse
 
-from . import avancement, bilan, combos, enchainement, interface_bilan, interface_outils, \
+from . import avancement, bilan, combos, consensus, enchainement, interface_bilan, interface_outils, \
     lancer_seul, manuel, mes_cibles, presence, rapport, verdict
 
 LANCEMENTS = {}
@@ -65,10 +65,19 @@ def _champs(corps):
 
 def _carte(combo, etats):
     e = html.escape
+    def badge(nom):
+        return ("<span class='m-installe'>installé</span>" if etats.get(nom)
+                else "<span class='m-absent'>pas installé</span>")
+
+    precisions = {"instagram": " <i>(seulement si le pseudo peut être un compte Instagram ; "
+                               "jamais lancé tout seul)</i>",
+                  combos.SECOURS: " <i>(en secours : seulement si Consensus n'est pas "
+                                  "installé, plante ou ne trouve rien, ou si tu coches sa "
+                                  "case)</i>"}
     outils = "".join(
-        f"<li>{e(nom)}" + ("<span class='m-installe'>installé</span>" if etats.get(nom)
-                          else "<span class='m-absent'>pas installé</span>") + "</li>"
-        for nom, _ in combo["etapes"])
+        f"<li>{e(nom)}{precisions.get(quoi, '')}"
+        + ("" if quoi == "instagram" else badge(nom)) + "</li>"
+        for nom, quoi in combo["etapes"])
     outils += "".join(
         f"<li>{e(nom)} <i>(à part, en même temps, sur sa propre page)</i>"
         + ("<span class='m-installe'>installé</span>" if etats.get(nom)
@@ -91,6 +100,10 @@ def _carte(combo, etats):
                    f"<span>{e(phrase)}</span></label>")
     if combo.get("darkweb"):
         accord += _bloc_darkweb()
+    for nom in combo.get("forcer", ()):
+        accord += (f"<label class='accord'><input type='checkbox' name='forcer' "
+                   f"value='{e(nom, quote=True)}'><span>Lancer aussi {e(nom)}, même si "
+                   "Consensus a déjà trouvé des comptes (plus long).</span></label>")
     if any(nom.startswith("Have I Been Pwned (adresse)") for nom, _ in combo["etapes"]):
         accord += _bloc_cle_hibp()
     modes = combos.MODES.get(combo.get("modes"), {})
@@ -242,12 +255,14 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
     adresse = (c.get("adresse", [""])[0] or "").strip()[:200]
     darkweb = (c.get("darkweb", [""])[0] or "") == "oui"
     mode = (c.get("mode", [""])[0] or "").strip()[:20]
+    forcer = [n for n in c.get("forcer", []) if n]
 
     def propre(nom, cible_outil):
         return interface_outils.verifier_propre_cible(nom, cible_outil, dossier_cibles)
 
     plan = combos.preparer(ident_combo, cible, accord=accord, propre=propre,
-                           adresse=adresse, darkweb=darkweb, mode=mode)
+                           adresse=adresse, darkweb=darkweb, forcer=forcer,
+                           mode=mode)
     combo = plan["combo"]
     if darkweb and combo.get("darkweb"):
         # Chaque demande de recherche dark web est notée, partie ou non.
@@ -269,7 +284,8 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
                "etat": "saute" if e["saute"] else "attente", "raison": e["raison"],
                "explication": [], "resultat": "", "brut": "", "reussi": False,
                "commande": "", "lance_par_vigie": False, "saute": e["saute"],
-               "a_part": e.get("a_part", False), "page": "", "entree": ""}
+               "a_part": e.get("a_part", False), "page": "", "entree": "",
+               "secours": e.get("secours", False)}
               for e in plan["etapes"]]
     with VERROU:
         LANCEMENTS[ident] = {"etat": "en_cours", "combo": combo, "cible": plan["cible"],
@@ -280,6 +296,7 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
         sorties = []
         lances = []            # au format des lancements gardés (bilan.enregistrer)
         precedentes = {}       # sorties des outils réussis, pour les étapes enchaînées
+        comptes = {}           # compte rendu de chaque outil lancé (Consensus : secours)
         fils = [_demarrer_a_part(ident, etape, prevu, combo, journal, resultats)
                 for etape, prevu in zip(etapes, plan["etapes"]) if prevu.get("a_part")]
         for etape, prevu in zip(etapes, plan["etapes"]):
@@ -296,6 +313,18 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
                 en_plus["reglage"] = prevu["reglage"]
                 if enchainement.delai(nom, prevu["reglage"]):
                     en_plus["delai"] = enchainement.delai(nom, prevu["reglage"])
+            if prevu.get("secours"):
+                # Sherlock / Maigret : seulement si Consensus manque, plante ou ne trouve
+                # rien, ou si la case « lancer aussi … » est cochée (07/12/2026).
+                part, phrase = consensus.decision_secours(nom, comptes.get("Consensus"),
+                                                          prevu.get("force"))
+                if not part:
+                    with VERROU:
+                        etape.update(etat="saute", raison=phrase, saute=True)
+                    sorties.append({"outil": nom, "saute": True})
+                    continue
+                with VERROU:
+                    etape["entree"] = phrase
             if prevu.get("chaine"):
                 # Étape enchaînée : elle reçoit ce que les précédentes ont trouvé.
                 try:
@@ -338,6 +367,7 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
             try:
                 compte = lancer_seul.lancer(nom, etape["cible"], propre_ok=prevu["propre"],
                                             suivi=suivi, **en_plus)
+                comptes[nom] = compte
                 bon = combos.reussi(compte)
                 if compte.get("lance"):
                     bilan.enregistrer(resultats, nom, etape["cible"], compte.get("sortie"),
@@ -364,7 +394,8 @@ def lancer(corps, dossier_cibles=None, journal="journal", resultats=None,
                                    "garde": garde})
                 sorties.append({"outil": nom, "reussi": bon, "lance_par_vigie": True,
                                 "sortie": compte.get("sortie") or "",
-                                "cible": etape["cible"]})
+                                "cible": etape["cible"],
+                                "absent": bool(compte.get("absent"))})
             except Exception as erreur:   # un outil qui plante n'arrête pas le combo
                 maj = {"etat": "rate", "lance_par_vigie": True, "explication": [str(erreur)]}
                 sorties.append({"outil": nom, "reussi": False, "lance_par_vigie": True,
@@ -495,7 +526,9 @@ def _fusion(regroupe, nom_rapport, cible):
 def _ligne_etape(etape, suivi):
     e = html.escape
     texte = f"{_SYMBOLE[etape['etat']]} <b>{e(etape['outil'])}</b> sur {e(etape['cible'])}"
-    detail = {"attente": "En attente.", "fait": "Terminé.",
+    detail = {"attente": ("En attente : seulement si Consensus n'est pas installé, plante "
+                          "ou ne trouve rien (ou si tu as coché sa case)."
+                          if etape.get("secours") else "En attente."), "fait": "Terminé.",
               "rate": "N'a pas donné de résultat (voir plus bas).",
               "saute": "Sauté : " + etape.get("raison", "")}.get(etape["etat"], "")
     if etape.get("a_part"):

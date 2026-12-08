@@ -121,12 +121,25 @@ COMBOS = [
      "etapes": [("dnstwist", "cible"), ("SpiderFoot", "cible")],
      "note": "uncover (ce que Shodan et Censys ont déjà vu) n'est pas dans ce combo : il "
              "faut des clés payantes de ces services, et Vigie ne sait pas encore le lancer."},
+    # Demande d'Anass (07/12/2026) : Consensus devient l'outil principal (il réunit les
+    # listes de 19 outils, dont Sherlock, Maigret et user-scanner, sans doublon et avec une
+    # note de fiabilité). Osintgram seulement si le pseudo peut être un nom Instagram (il
+    # n'est jamais lancé tout seul, voir consensus.OSINTGRAM_PAS_AUTO). Sherlock et Maigret
+    # en SECOURS : seulement si Consensus manque, plante ou ne trouve rien, ou si la case
+    # « lancer aussi … » est cochée. user-scanner et Social Analyzer quittent ce combo
+    # (Consensus contient déjà les vérifications de user-scanner) mais restent dans
+    # « Lancer un outil ».
     {"id": "pseudos", "titre": "Comptes d'un pseudo", "genre": "personne",
      "cible": "pseudo",
-     "but": "Sur quels sites un pseudo a un compte. Quatre outils, car chacun en rate : "
-            "ensemble, ils se recoupent, et Vigie en tire une seule réponse sans doublon.",
-     "etapes": [("Sherlock", "cible"), ("Maigret", "cible"), ("user-scanner", "cible"),
-                ("Social Analyzer", "cible")]},
+     "but": "Sur quels sites un pseudo a un compte. Consensus d'abord : il réunit les "
+            "listes de 19 outils (Sherlock, Maigret, WhatsMyName…) en une seule recherche, "
+            "sans doublon, et dit si chaque compte est sûr ou à vérifier. Sherlock et "
+            "Maigret ne tournent qu'en secours, ou si tu coches leur case.",
+     "etapes": [("Consensus", "cible"), ("Osintgram", "instagram"),
+                ("Sherlock", "secours"), ("Maigret", "secours")],
+     "forcer": ("Sherlock", "Maigret"),
+     "note": "Compte 5 à 15 minutes. Si Consensus n'est pas installé, Vigie lance "
+             "automatiquement Sherlock et Maigret à sa place."},
     {"id": "email", "titre": "Une adresse e-mail", "genre": "personne",
      "cible": "email",
      "but": "Sur quels sites l'adresse est inscrite (Holehe, Blackbird), si elle apparaît "
@@ -228,6 +241,8 @@ ACCORD_FUITES = ("J'ai l'accord écrit de l'entreprise ou de la personne concern
 
 # Étapes qui reçoivent la sortie des précédentes (voir enchainement.py).
 CHAINES = {"sous_domaines", "portes_ouvertes", "services"}
+# Étapes « en secours » (combo pseudo) : décidées APRÈS Consensus (consensus.decision_secours).
+SECOURS = "secours"
 
 
 def accord_de(combo):
@@ -316,13 +331,14 @@ def mode_de(combo, mode):
 
 
 def preparer(ident, cible, accord=False, propre=None, adresse="", darkweb=False,
-             tor=None, mode=""):
+             tor=None, forcer=(), mode=""):
     """Tout ce qu'on vérifie AVANT de lancer un combo.
 
     `propre(nom, cible)` dit si un outil actif peut partir sur cette cible (True), si
     l'outil est passif (False), ou lève lancer_seul.Refus (cible pas à soi).
     `darkweb` : la case « recherche dark web » cochée (combo « fuites ») ; `tor()` dit si
-    Tor tourne (par défaut darkweb.tor_disponible). Renvoie
+    Tor tourne (par défaut darkweb.tor_disponible). `forcer` : les outils « en secours »
+    à lancer quoi qu'il arrive (cases « lancer aussi … », combo pseudo). Renvoie
     {"combo", "cible", "etapes": [{"outil", "cible", "propre", "saute", "raison"}]}.
     Lève Refus si le combo entier ne peut pas partir. `mode` : « rapide » ou « complet »
     pour un combo qui en a (Énumération réseau) ; chaque étape concernée reçoit alors
@@ -365,6 +381,15 @@ def preparer(ident, cible, accord=False, propre=None, adresse="", darkweb=False,
             if etape:
                 etapes.append(etape)
             continue
+        if quoi == "instagram":
+            # Osintgram : jamais lancé tout seul (page web, clé payante ou compte Instagram,
+            # données des abonnés). L'étape dit seulement pourquoi.
+            from . import consensus
+            etapes.append({"outil": nom, "cible": cible, "propre": False, "saute": True,
+                           "raison": consensus.OSINTGRAM_PAS_AUTO
+                           if consensus.ressemble_instagram(cible)
+                           else consensus.OSINTGRAM_PAS_INSTAGRAM})
+            continue
         if quoi == "email":
             if "@" not in cible:
                 continue                   # cible = un domaine : pas d'adresse à vérifier
@@ -381,6 +406,9 @@ def preparer(ident, cible, accord=False, propre=None, adresse="", darkweb=False,
         reglage = combo.get("reglages", {}).get(nom) or mode
         if reglage and enchainement.reglage_connu(nom, reglage):
             etape["reglage"] = reglage
+        if quoi == SECOURS:
+            etape["secours"] = True
+            etape["force"] = nom in set(forcer or ())
         if quoi in CHAINES:
             # Reçoit la sortie des étapes d'avant (enchainement.py) ; vérifié ici sur la
             # cible du combo, puis chaque sous-domaine revérifié au moment du lancement.
@@ -453,6 +481,12 @@ def adresses_web(texte):
 
 def profils(texte):
     """{site : adresse du profil} pour les profils trouvés (une ligne « [+] » ou une URL)."""
+    from . import consensus
+    if consensus.ressemble(texte):
+        # Consensus écrit du JSON plein d'adresses (ses listes d'origine) : on ne garde que
+        # ses comptes sûrs, rangés par nom de machine.
+        return {(urllib.parse.urlsplit(url).hostname or nom).lower().removeprefix("www."): url
+                for nom, url in consensus.comptes_surs(texte).items()}
     trouves = {}
     for ligne in _SANS_COULEUR.sub("", texte or "").splitlines():
         bas = ligne.lower()
@@ -582,8 +616,11 @@ def regrouper(combo, cible, resultats):
                    else list(trouvailles.items()))
         recoupees = sum(1 for _, v in rangees if len(v) > 1)
         e = "e" if feminin else ""
-        phrase = (f"{len(rangees)} {unite}{'s' if feminin and len(rangees) > 1 else ''} "
-                  f"différent{e}{'s' if len(rangees) > 1 else ''}")
+        # « 2 sites différents », « 3 noms de machine différents » (le 1er mot au pluriel).
+        mots = unite.split(" ", 1)
+        if len(rangees) > 1:
+            mots[0] += "s"
+        phrase = f"{len(rangees)} {' '.join(mots)} différent{e}{'s' if len(rangees) > 1 else ''}"
         if len(bons) > 1:
             phrase += (f", dont {recoupees} vu{e}{'s' if recoupees > 1 else ''} par "
                        "plusieurs outils (recoupés)" if recoupees else
@@ -614,15 +651,29 @@ def regrouper(combo, cible, resultats):
         ajouter("Fuites trouvées (une ligne par fuite, sans doublon)", lignes, "fuite",
                 feminin=True, trier=False)
     elif combo["cible"] in ("pseudo", "email"):
-        premiere, vus = {}, {}
+        from . import consensus
+        premiere, vus, douteux = {}, {}, {}
         for r in bons:
             if r["outil"] == "theHarvester":
                 continue
+            # Consensus d'abord, avec sa source dite clairement (demande d'Anass, 07/12).
+            qui = consensus.ETIQUETTE if r["outil"] == consensus.NOM else r["outil"]
             for site, url in profils(r.get("sortie", "")).items():
                 premiere.setdefault(site, url)
-                vus.setdefault(site, set()).add(r["outil"])
-        ajouter("Comptes trouvés (un par site, sans doublon)",
-                {f"{site} : {premiere[site]}": v for site, v in vus.items()}, "site")
+                vus.setdefault(site, set()).add(qui)
+            if r["outil"] == consensus.NOM:
+                for nom, url in consensus.comptes(r.get("sortie", ""))["a_verifier"].items():
+                    douteux[f"{nom} : {url}"] = {consensus.NOM}
+        rangees = sorted(vus.items(), key=lambda x: (consensus.ETIQUETTE not in x[1],
+                                                     -len(x[1]), x[0]))
+        ajouter("Comptes trouvés (un par site, sans doublon ; ceux de Consensus d'abord)",
+                {f"{site} : {premiere[site]}": v for site, v in rangees}, "site",
+                trier=False)
+        if douteux:
+            blocs.append({"titre": "Peut-être là, à vérifier à la main (indice faible "
+                                   "selon Consensus)",
+                          "lignes": [(chose, sorted(v)) for chose, v in douteux.items()][:40],
+                          "reste": max(0, len(douteux) - 40)})
     if faits and not bons:
         bilan.append("Aucun outil n'a rien rendu : regarde plus bas ce qui s'est passé "
                      "pour chacun.")
@@ -634,7 +685,8 @@ def resume_combos():
     noms = {o["nom"] for o in registre.charger()} | {o["nom"] for o in lancer_seul.INTERNES}
     sortie = []
     for combo in COMBOS:
-        manquants = [n for n, *_ in list(combo["etapes"]) + list(combo.get("a_part", ()))
-                     if n not in noms]
+        # Osintgram (« instagram ») n'est jamais lancé par Vigie : pas « absent ».
+        manquants = [n for n, *quoi in list(combo["etapes"]) + list(combo.get("a_part", ()))
+                     if n not in noms and quoi[:1] != ["instagram"]]
         sortie.append(dict(combo, manquants=manquants))
     return sortie

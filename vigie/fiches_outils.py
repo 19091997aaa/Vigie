@@ -65,6 +65,18 @@ FICHES = {
     # on me voit, où on ne me voit pas »).
     "sherlock": _f("cherche sur quels sites (réseaux sociaux, forums…) un pseudo existe",
                    "pseudo", ligne=["sherlock", "{cible}", "--print-all", "--no-color"]),
+    # Consensus (07/12/2026) : 19 outils réunis (Sherlock, Maigret, WhatsMyName…), sans
+    # doublon. --jsonl = une ligne par compte trouvé, au fil de l'eau ; --no-breach : jamais
+    # de recherche de fuites (règles d'or) ; --no-extract : pas de noms ni de biographies
+    # recopiés ; --top 3000 : les 3 000 sites les plus utiles (le tout = 12 000, trop long).
+    # Jamais --allow-loud (préviendrait la personne), --ai, ni -r (suivrait d'autres gens).
+    "consensus": _f("cherche un pseudo sur des milliers de sites en réunissant 19 outils "
+                    "(Sherlock, Maigret, WhatsMyName…), sans doublon et en disant si chaque "
+                    "compte est sûr ou à vérifier", "pseudo",
+                    ligne=["consensus", "scan", "username:{cible}", "--jsonl", "--no-breach",
+                           "--no-extract", "--top", "3000", "--timeout", "15",
+                           "--no-update-check", "--no-color", "--no-footer",
+                           "--no-animation"], delai=15 * 60),
     "maigret": _f("cherche un pseudo sur des milliers de sites et rassemble ce qui est "
                   "public sur la personne", "pseudo"),
     # « python3 -m social-analyzer » (deviné) ne marche pas : un nom de module ne peut pas
