@@ -97,9 +97,10 @@ attendre_apt
 # Responder, yara-python…) quand aucune version toute prête n'existe pour ce Python.
 # tor : pour la recherche dark web limitée du combo « Fuites de données » (Robin,
 # Darkdump) ; Ubuntu le démarre tout seul (port 9050, cet ordinateur seulement).
+# zstd : pour décompresser Ollama (l'IA locale de Robin, plus bas).
 $SUDO $APT install -y python3 python3-pip python3-venv python3-dev build-essential \
   pipx golang-go npm git curl unzip jq \
-  perl libnet-ssleay-perl libxml-writer-perl libjson-perl ruby ruby-addressable tor \
+  perl libnet-ssleay-perl libxml-writer-perl libjson-perl ruby ruby-addressable tor zstd \
   || echo "  [!] apt a signalé un souci ; je vérifie quand même les outils de base"
 
 # Secours : si pipx n'est pas venu par apt (vieilles versions), on le pose via pip.
@@ -190,6 +191,59 @@ if [ -n "$memoire_go" ] && [ "$memoire_go" -lt 4 ]; then
 fi
 (cd "$racine" && python3 -m vigie installer --tous --parallele "${VIGIE_PARALLELE:-auto}" \
     $dest_arg $reprise_arg --rapport "$HOME/vigie-installation.json")
+
+titre "IA locale pour Robin (Ollama, gratuit, tout reste sur cet ordinateur)"
+# Robin (recherche dark web du combo « Fuites de données ») a besoin d'une IA. Vigie pose
+# Ollama par son script officiel (pris dans la publication GitHub d'Ollama, empreinte
+# vérifiée) puis UN petit modèle : la VM n'a pas de carte graphique, un gros modèle
+# serait trop lent. Les modèles vont sur le disque des outils s'il y en a un (le disque
+# système de la VM s'est déjà rempli avec Docker). Pas assez de place = étape sautée.
+MODELE_IA="${VIGIE_MODELE_IA:-llama3.2:3b}"
+place_go="$(df -Pm "${dest:-$HOME}" 2>/dev/null | awk 'NR==2{print int($4/1024)}')"
+if [ -n "$place_go" ] && [ "$place_go" -lt 8 ]; then
+  echo "  [!] Moins de 8 Go libres : Ollama n'est pas posé (Robin le dira ; Darkdump marche sans)."
+else
+  if ! command -v ollama >/dev/null 2>&1; then
+    ollama_tmp="$(mktemp -d)"
+    base_ollama="https://github.com/ollama/ollama/releases/latest/download"
+    if curl -fsSL -o "$ollama_tmp/install.sh" "$base_ollama/install.sh" \
+       && curl -fsSL -o "$ollama_tmp/sommes.txt" "$base_ollama/sha256sum.txt"; then
+      attendu="$(awk '$2=="./install.sh"{print $1}' "$ollama_tmp/sommes.txt")"
+      reel="$(sha256sum "$ollama_tmp/install.sh" | awk '{print $1}')"
+      if [ -n "$attendu" ] && [ "$attendu" = "$reel" ]; then
+        echo "  Installation d'Ollama (script officiel, empreinte vérifiée)…"
+        sh "$ollama_tmp/install.sh" || echo "  [!] Ollama n'a pas pu s'installer"
+      else
+        echo "  [!] Empreinte du script d'Ollama différente : je ne le lance pas."
+      fi
+    else
+      echo "  [!] Téléchargement d'Ollama raté (internet ?) : relance plus tard."
+    fi
+    rm -rf "$ollama_tmp"
+  fi
+  if command -v ollama >/dev/null 2>&1; then
+    # Modèles sur le disque des outils (service « ollama » d'Ubuntu, utilisateur ollama).
+    if [ -n "$dest" ] && id ollama >/dev/null 2>&1 && command -v systemctl >/dev/null 2>&1; then
+      $SUDO mkdir -p "$dest/ollama-modeles" /etc/systemd/system/ollama.service.d
+      $SUDO chown ollama:ollama "$dest/ollama-modeles"
+      printf '[Service]\nEnvironment="OLLAMA_MODELS=%s"\n' "$dest/ollama-modeles" \
+        | $SUDO tee /etc/systemd/system/ollama.service.d/vigie.conf >/dev/null
+      $SUDO systemctl daemon-reload
+      $SUDO systemctl enable ollama >/dev/null 2>&1 || true
+      $SUDO systemctl restart ollama || true
+    fi
+    for _ in $(seq 1 30); do
+      curl -fs http://127.0.0.1:11434/api/tags >/dev/null 2>&1 && break; sleep 1
+    done
+    if ollama list 2>/dev/null | awk 'NR>1{print $1}' | grep -qx "$MODELE_IA"; then
+      echo "  [ok] Ollama et le modèle $MODELE_IA sont là"
+    else
+      echo "  Téléchargement du modèle $MODELE_IA (~2 Go, une seule fois)…"
+      ollama pull "$MODELE_IA" && echo "  [ok] Modèle $MODELE_IA prêt" \
+        || echo "  [!] Le modèle n'a pas pu être téléchargé : relance ce script plus tard"
+    fi
+  fi
+fi
 
 titre "Nettoyage des caches de compilation (récupère de la place)"
 # Le cache de compilation Go peut peser des dizaines de Go. Les OUTILS déjà posés

@@ -144,7 +144,31 @@ def installe(nom, verifies=None):
 
 
 def etat(verifies=None):
-    """{nom du registre : True / False / None} pour tous les outils, en une passe."""
+    """{nom du registre : True / False / None} pour tous les outils, en une passe.
+
+    Les contrôles de Vigie (lancer_seul.INTERNES : Vigie e-mails, Have I Been Pwned,
+    Robin et Darkdump « dark web ») sont dedans aussi : avant le 08/12/2026 ils n'y
+    étaient pas, et l'onglet Combos les disait « pas installé » alors qu'ils marchaient.
+    """
     if verifies is None:
         verifies = rapport_installation()
-    return {o["nom"]: installe(o["nom"], verifies) for o in registre.charger()}
+    etats = {o["nom"]: installe(o["nom"], verifies) for o in registre.charger()}
+    etats.update(etat_internes())
+    return etats
+
+
+def etat_interne(nom):
+    """Un contrôle de Vigie : True s'il peut tourner ici. Ceux écrits en Python dans Vigie
+    (Vigie e-mails, Have I Been Pwned) sont toujours là ; Robin et Darkdump « dark web »
+    ont besoin du vrai outil, posé par l'installeur."""
+    from . import darkweb
+    if nom == darkweb.NOM_ROBIN:
+        return bool(darkweb.dossier_robin())
+    if nom == darkweb.NOM_DARKDUMP:
+        return bool(darkweb.commande_darkdump())
+    return True
+
+
+def etat_internes():
+    from . import lancer_seul
+    return {o["nom"]: etat_interne(o["nom"]) for o in lancer_seul.INTERNES}

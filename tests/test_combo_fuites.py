@@ -376,5 +376,66 @@ class Interface(unittest.TestCase):
         self.assertIn("Vos données ont-elles fuité ?", page)
 
 
+class PresenceOutilsCombos(unittest.TestCase):
+    """08/12/2026 : sur la VM, l'onglet Combos disait « pas installé » pour Have I Been
+    Pwned, Vigie e-mails, Robin et Darkdump : ils n'étaient pas dans presence.etat()."""
+
+    def test_controles_de_vigie_toujours_la(self):
+        from vigie import presence
+        with mock.patch.object(darkweb, "dossier_robin", return_value=""), \
+                mock.patch.object(darkweb, "commande_darkdump", return_value=""):
+            etats = presence.etat_internes()
+        self.assertTrue(etats["Vigie e-mails"])
+        self.assertTrue(etats["Have I Been Pwned"])
+        self.assertTrue(etats["Have I Been Pwned (adresse)"])
+        self.assertFalse(etats["Robin (dark web)"])
+        self.assertFalse(etats["Darkdump (dark web)"])
+
+    def test_robin_trouve_sur_le_disque_des_outils(self):
+        # Pendant l'interface, VIGIE_OUTILS_RACINE n'existe pas : Robin posé dans
+        # /opt/vigie-outils (« --dest ») doit quand même être trouvé.
+        with tempfile.TemporaryDirectory() as d:
+            robin = os.path.join(d, "Robin")
+            os.makedirs(os.path.join(robin, "vigie-venv", "bin"))
+            open(os.path.join(robin, "pipeline.py"), "w").close()
+            open(os.path.join(robin, "vigie-venv", "bin", "python"), "w").close()
+            env = {k: v for k, v in os.environ.items()
+                   if k not in ("VIGIE_ROBIN", "VIGIE_OUTILS_RACINE")}
+            with mock.patch.dict(os.environ, env, clear=True), \
+                    mock.patch.object(darkweb, "_racines", return_value=["/nulle-part", d]):
+                self.assertEqual(darkweb.dossier_robin(), robin)
+
+    def test_robin_sans_python_a_part_pas_installe(self):
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, "pipeline.py"), "w").close()
+            with mock.patch.dict(os.environ, {"VIGIE_ROBIN": d}), \
+                    mock.patch.object(darkweb, "_racines", return_value=[]):
+                self.assertEqual(darkweb.dossier_robin(), "")
+
+    def test_modele_conseille_prefere(self):
+        reponse = mock.MagicMock()
+        reponse.__enter__.return_value.read.return_value = json.dumps(
+            {"models": [{"name": "mistral:7b"}, {"name": darkweb.MODELE_CONSEILLE}]}).encode()
+        with mock.patch.dict(os.environ, {"ROBIN_MODEL": ""}), \
+                mock.patch("urllib.request.urlopen", return_value=reponse):
+            self.assertEqual(darkweb.modele_ollama(), darkweb.MODELE_CONSEILLE)
+
+    def test_badges_de_la_carte(self):
+        from vigie import interface_combos, fuites
+        etats = {"Robin (dark web)": True, "Darkdump (dark web)": False}
+        with mock.patch.object(fuites, "resume", return_value={"presente": False}), \
+                mock.patch.object(darkweb, "modele_ollama", return_value=""):
+            self.assertIn("fourni avec Vigie", interface_combos._badge("Have I Been Pwned", etats))
+            hibp = interface_combos._badge("Have I Been Pwned (adresse)", etats)
+            self.assertIn("fourni avec Vigie", hibp)
+            self.assertIn("sans clé payante", hibp)
+            self.assertIn("fourni avec Vigie", interface_combos._badge("Vigie e-mails", etats))
+            robin = interface_combos._badge("Robin (dark web)", etats)
+            self.assertIn("installé", robin)
+            self.assertIn("Ollama", robin)
+            self.assertIn("pas installé",
+                          interface_combos._badge("Darkdump (dark web)", etats))
+
+
 if __name__ == "__main__":
     unittest.main()

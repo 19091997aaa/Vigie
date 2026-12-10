@@ -63,11 +63,29 @@ def _champs(corps):
     return urllib.parse.parse_qs(corps, keep_blank_values=True)
 
 
+def _badge(nom, etats):
+    """Le badge d'un outil du combo. Les contrôles écrits dans Vigie (Vigie e-mails, Have
+    I Been Pwned) n'ont rien à installer : « fourni avec Vigie ». Ce qui manque encore
+    (clé HIBP payante, IA de Robin) est dit à côté, pas en « pas installé »."""
+    from . import darkweb, fuites
+    internes = {o["nom"] for o in lancer_seul.INTERNES}
+    if nom in internes and nom not in darkweb.NOMS:
+        texte = "<span class='m-installe'>fourni avec Vigie</span>"
+        if nom == "Have I Been Pwned (adresse)" and not fuites.resume()["presente"]:
+            texte += "<span class='m-absent'>sans clé payante : pas vérifié</span>"
+        return texte
+    if not etats.get(nom):
+        return "<span class='m-absent'>pas installé</span>"
+    texte = "<span class='m-installe'>installé</span>"
+    if nom == darkweb.NOM_ROBIN and not darkweb.modele_ollama():
+        texte += "<span class='m-absent'>il manque son IA (Ollama)</span>"
+    return texte
+
+
 def _carte(combo, etats):
     e = html.escape
     def badge(nom):
-        return ("<span class='m-installe'>installé</span>" if etats.get(nom)
-                else "<span class='m-absent'>pas installé</span>")
+        return _badge(nom, etats)
 
     precisions = {"instagram": " <i>(seulement si le pseudo peut être un compte Instagram ; "
                                "jamais lancé tout seul)</i>",
@@ -80,8 +98,7 @@ def _carte(combo, etats):
         for nom, quoi in combo["etapes"])
     outils += "".join(
         f"<li>{e(nom)} <i>(à part, en même temps, sur sa propre page)</i>"
-        + ("<span class='m-installe'>installé</span>" if etats.get(nom)
-           else "<span class='m-absent'>pas installé</span>") + "</li>"
+        + _badge(nom, etats) + "</li>"
         for nom, *_ in combo.get("a_part", ()))
     exemple = {"domaine": "pavillon-noir.tech", "pseudo": "un pseudo",
                "email": "contact@exemple.fr",

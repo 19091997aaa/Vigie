@@ -679,6 +679,17 @@ Sherlock/Maigret uniquement. », planté, ou aucun compte sûr ; sinon sautés) 
 Vigie n'a pas pu vérifier ». user-scanner et Social Analyzer quittent ce combo (restent dans
 « Lancer un outil »). Hors diag gratuit (`registre.HORS_DIAG_GRATUIT`). Catalogue : 225 outils.
 
+**Outils du combo Fuites vus « pas installé » (08/12/2026)** : `presence.etat()` ne
+contenait pas les contrôles de Vigie (`lancer_seul.INTERNES`) → Vigie e-mails et Have I Been
+Pwned (écrits dans Vigie) disaient « pas installé ». Désormais `presence.etat_internes()` :
+badge « fourni avec Vigie » (+ « sans clé payante : pas vérifié » pour HIBP adresse),
+Robin/Darkdump « dark web » = vrai outil présent. `darkweb.dossier_robin()` /
+`commande_darkdump()` cherchent aussi dans `/opt/vigie-outils` (VIGIE_OUTILS_RACINE n'existe
+que pendant l'installation). L'installeur Linux pose **Ollama** (script officiel de la
+publication GitHub, empreinte vérifiée, modèles sur le disque des outils) + le modèle
+`llama3.2:3b` (`VIGIE_MODELE_IA` pour un autre ; sauté sous 8 Go libres) ; Robin le préfère
+et tourne avec `OLLAMA_NUM_CTX=8192` (32 768 par défaut = trop pour 8 Go de RAM).
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section
