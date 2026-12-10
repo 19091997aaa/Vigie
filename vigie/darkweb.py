@@ -221,6 +221,12 @@ def modele_ollama(adresse=OLLAMA):
     choisi = (os.environ.get("ROBIN_MODEL") or "").strip()
     if choisi:
         return choisi
+    # L'IA locale choisie dans « Ta clé d'IA » passe avant le 1er modèle venu
+    # (10/12/2026 : le 1er modèle d'Ollama d'Anass était un WhiteRabbitNeo cassé).
+    from . import cles_ia
+    reglage = cles_ia.lire()
+    if reglage and reglage["fournisseur"] == "ollama" and reglage["modele"]:
+        return reglage["modele"]
     try:
         with urllib.request.urlopen(adresse + "/api/tags", timeout=5) as reponse:
             modeles = json.loads(reponse.read().decode("utf-8")).get("models") or []

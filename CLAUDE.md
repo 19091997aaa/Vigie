@@ -291,6 +291,18 @@ fournisseur + clé (+ modèle pour Strix), gardée dans `~/.config/vigie/cles-ia
 relit (`set -a; . fichier`). Sans clé : refus en français avec bouton vers le formulaire
 (après la case d'engagement). Clé validée (lettres, chiffres, - . _) car lue par bash.
 Badge `à la main` renommé **`hors Vigie`** (Anass croyait devoir installer à la main).
+**Serveurs compatibles OpenAI (10/12/2026)** : demande d'Anass, « une API avec les tokens le
+moins cher possible ». `cles_ia.FOURNISSEURS` gagne `inferway` (adresse et modèle remplis
+seuls : `https://api.inferway.ai/v1`, `qwen/qwen4-35b-a3b-uncensored`, 1,5 M tokens/jour
+gratuits puis au token ; société récente, pas de données clients), `ollama` (IA locale,
+`http://127.0.0.1:11434/v1`, sans clé : fausse clé `CLE_OLLAMA`, modèle obligatoire) et
+`compatible` (NanoGPT, serveur loué… : adresse + clé + modèle). `cles_ia.COMPATIBLES` ;
+variables données : `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_API_BASE`, `LLM_API_BASE`,
+`OPENAI_MODEL`, `STRIX_LLM=openai/<modèle>`. Adresse : https obligatoire sauf 127.0.0.1 /
+localhost, aucun caractère qui casse le fichier lu par bash. Robin prend le modèle de l'IA
+locale réglée ici avant le 1er modèle d'Ollama (`darkweb.modele_ollama`). Rappel affiché :
+un agent autonome (Strix, ARTEX) peut consommer des dizaines de millions de tokens par test
+(~50 M pour un run Strix complet) ; résultats clients = IA locale seulement.
 Catalogue : clic sur un nom lançable = case cible + bouton Lancer sous le nom.
 
 **Disque des outils plein (28/11/2026, soir)** : le disque de 50 Go de la VM est arrivé à

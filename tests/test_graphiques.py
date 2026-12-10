@@ -414,6 +414,56 @@ class CleIA(unittest.TestCase):
                               capture_output=True, text=True, timeout=10)
         self.assertEqual(fini.stdout.split(), ["sk-proj-abcdefghijklmnop"] * 2 + ["openai/gpt-5"])
 
+    def test_inferway_adresse_et_modele_remplis_tout_seuls(self):
+        self.cles_ia.enregistrer("inferway", "inferway_live_abcdefghijklmnop1234")
+        env = self.cles_ia.environnement()
+        self.assertEqual(env["OPENAI_API_KEY"], "inferway_live_abcdefghijklmnop1234")
+        self.assertEqual(env["OPENAI_BASE_URL"], "https://api.inferway.ai/v1")
+        self.assertEqual(env["LLM_API_BASE"], "https://api.inferway.ai/v1")
+        self.assertEqual(env["OPENAI_MODEL"], "qwen/qwen4-35b-a3b-uncensored")
+        self.assertEqual(env["STRIX_LLM"], "openai/qwen/qwen4-35b-a3b-uncensored")
+        self.assertNotIn("abcdefghijklmnop", self.cles_ia.resume())
+
+    def test_ia_locale_sans_cle(self):
+        texte = self.cles_ia.enregistrer("ollama", "", "huihui_ai/qwen3.5-abliterated:9b")
+        self.assertIn("rien ne sort", texte)
+        env = self.cles_ia.environnement()
+        self.assertEqual(env["OPENAI_BASE_URL"], "http://127.0.0.1:11434/v1")
+        self.assertEqual(env["OPENAI_MODEL"], "huihui_ai/qwen3.5-abliterated:9b")
+        self.assertTrue(env["OPENAI_API_KEY"])               # les outils veulent une clé
+        with self.assertRaises(self.cles_ia.Refus):          # le modèle est obligatoire
+            self.cles_ia.enregistrer("ollama", "", "")
+
+    def test_robin_prend_le_modele_de_l_ia_locale(self):
+        from vigie import darkweb
+        self.cles_ia.enregistrer("ollama", "", "huihui_ai/qwen3.5-abliterated:9b")
+        with mock.patch.dict(os.environ, {"ROBIN_MODEL": ""}):
+            self.assertEqual(darkweb.modele_ollama(), "huihui_ai/qwen3.5-abliterated:9b")
+
+    def test_autre_serveur_adresse_obligatoire_et_sure(self):
+        with self.assertRaises(self.cles_ia.Refus):          # pas d'adresse
+            self.cles_ia.enregistrer("compatible", "sk-abcdefghijklmnop", "glm-5.3")
+        for mauvaise in ("http://exemple.com/v1",             # clé en clair sur Internet
+                         "https://exemple.com/v1'; rm -rf ~; echo '",
+                         "ftp://exemple.com"):
+            with self.assertRaises(self.cles_ia.Refus):
+                self.cles_ia.enregistrer("compatible", "sk-abcdefghijklmnop", "glm-5.3",
+                                         mauvaise)
+        self.cles_ia.enregistrer("compatible", "sk-abcdefghijklmnop", "z-ai/glm-5.3",
+                                 "https://nano-gpt.com/api/v1/")
+        env = self.cles_ia.environnement()
+        self.assertEqual(env["OPENAI_BASE_URL"], "https://nano-gpt.com/api/v1")
+        self.assertIn("nano-gpt.com", self.cles_ia.resume())
+
+    def test_fichier_compatible_lisible_par_bash(self):
+        import subprocess
+        self.cles_ia.enregistrer("inferway", "inferway_live_abcdefghijklmnop1234")
+        fini = subprocess.run(["bash", "-c", f"set -a; . '{self.cles_ia.fichier()}'; "
+                               "echo $OPENAI_BASE_URL $STRIX_LLM"],
+                              capture_output=True, text=True, timeout=10)
+        self.assertEqual(fini.stdout.split(), ["https://api.inferway.ai/v1",
+                                               "openai/qwen/qwen4-35b-a3b-uncensored"])
+
     def test_outil_ia_sans_cle_demande_la_cle_en_francais(self):
         with self.assertRaises(graphiques.Refus) as refus:
             graphiques.ouvrir("PentestGPT", engagement=True, journal=self.dossier)
