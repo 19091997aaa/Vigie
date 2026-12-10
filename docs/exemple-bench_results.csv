@@ -1,0 +1,6 @@
+horodatage,run_id,evenement,outil,modele,tokens_entree,tokens_sortie,latence_ms,cumul_run,qui,action,decision,detail
+2026-12-10T18:32:41.966+00:00,run-1,appel,decepticon-eco,qwen2.5-coder:7b,2100000,2100000,0,4200000,,,,
+2026-12-10T18:32:41.966+00:00,run-2,appel,decepticon-eco,qwen2.5-coder:7b,1300000,1300000,0,2600000,,,,
+2026-12-10T18:32:41.967+00:00,run-3,appel,decepticon-eco,qwen2.5-coder:7b,1200000,1200000,0,2400000,,,,
+2026-12-10T18:32:41.967+00:00,run-1,budget_atteint,decepticon-eco,qwen2.5-coder:7b,,,,5000000,,,,appel refusé : plafond de 5000000 tokens atteint
+2026-12-10T18:32:41.967+00:00,run-3,approbation,,,,,,,operateur,delete,refus,rm -rf /var/www/html
