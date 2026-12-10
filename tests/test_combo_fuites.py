@@ -416,7 +416,9 @@ class PresenceOutilsCombos(unittest.TestCase):
         reponse = mock.MagicMock()
         reponse.__enter__.return_value.read.return_value = json.dumps(
             {"models": [{"name": "mistral:7b"}, {"name": darkweb.MODELE_CONSEILLE}]}).encode()
+        from vigie import cles_ia
         with mock.patch.dict(os.environ, {"ROBIN_MODEL": ""}), \
+                mock.patch.object(cles_ia, "lire", return_value=None), \
                 mock.patch("urllib.request.urlopen", return_value=reponse):
             self.assertEqual(darkweb.modele_ollama(), darkweb.MODELE_CONSEILLE)
 

@@ -242,16 +242,28 @@ def bloc_cle_ia(ok=""):
                "<button type='submit'>Effacer la clé</button></form>") if actuelle else ""
     bandeau = f"<div class='bandeau'>{e(ok)}</div>" if ok else ""
     return f"""<div class="cle-ia" id="cle-ia"><h2>Ta clé d'IA</h2>{bandeau}{etat}
-<p class="aide">Les outils d'IA ont besoin d'une clé (un code payant, pris sur le site du
-fournisseur : console.anthropic.com pour Claude, platform.openai.com pour ChatGPT…).
+<p class="aide">Les outils d'IA ont besoin d'une clé, prise sur le site du fournisseur.
 Colle-la ici <b>une seule fois</b> : Vigie la garde sur cette machine (jamais sur GitHub)
 et la donne à chaque outil d'IA que tu ouvres.</p>
+<ul class="aide">
+<li><b>Le moins cher : Inferway</b> (inferway.ai). Modèles non censurés, 1,5 million de
+tokens gratuits par jour, puis paiement au token. Le modèle est rempli tout seul.</li>
+<li><b>Gratuit et privé : ton IA locale (Ollama)</b>. Pas de clé, rien ne sort de cette
+machine, mais un petit modèle. Donne le nom du modèle installé.</li>
+<li><b>Autre serveur compatible OpenAI</b> (NanoGPT, serveur loué…) : donne l'adresse, la
+clé et le modèle.</li>
+</ul>
+<p class="aide">Attention : un outil d'IA autonome (Strix, ARTEX…) peut consommer des
+dizaines de millions de tokens en un seul test. Avec une clé payante, vérifie ton solde.
+Les résultats de tes clients ne doivent passer que par ton IA locale.</p>
 <form method="post" action="/ouvrir/cle" class="cle-form">
 <label>Fournisseur<select name="fournisseur">{choix}</select></label>
-<label>Ta clé<input name="cle" type="password" autocomplete="off" required
+<label>Ta clé (vide pour l'IA locale)<input name="cle" type="password" autocomplete="off"
  placeholder="colle ta clé ici"></label>
-<label>Modèle (facultatif, pour Strix)<input name="modele" autocomplete="off"
- placeholder="laisse vide si tu ne sais pas"></label>
+<label>Modèle (facultatif sauf IA locale et autre serveur)<input name="modele"
+ autocomplete="off" placeholder="laisse vide si tu ne sais pas"></label>
+<label>Adresse du serveur (seulement « autre serveur »)<input name="url" autocomplete="off"
+ placeholder="https://…/v1"></label>
 <button type="submit">{'Remplacer la clé' if actuelle else 'Enregistrer la clé'}</button>
 </form>{effacer}</div>"""
 
@@ -263,7 +275,8 @@ def enregistrer_cle(corps):
         return page(ok=cles_ia.effacer())
     try:
         texte = cles_ia.enregistrer(champs.get("fournisseur", [""])[0],
-                                    champs.get("cle", [""])[0], champs.get("modele", [""])[0])
+                                    champs.get("cle", [""])[0], champs.get("modele", [""])[0],
+                                    champs.get("url", [""])[0])
     except (cles_ia.Refus, OSError) as erreur:
         return page(str(erreur))
     return page(ok=texte)
