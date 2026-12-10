@@ -38,6 +38,19 @@ class Constat:
     # Utile au dirigeant mais pas une faille (« site sous WordPress », « page lente ») :
     # affiché dans le rapport, sans retirer de points. Décision d'Anass du 21/11/2026.
     hors_note: bool = False
+    # Preuve d'une trouvaille venue du moteur d'audit (T3, 10/12/2026). Un constat
+    # « confirmé » montre une preuve brute, une commande rejouable et un horodatage ;
+    # sinon il est « à vérifier » (vigie/guard.py tranche). Vide pour les contrôles
+    # internes de Vigie, qui sont déjà sûrs.
+    preuve: str = ""         # la preuve brute (sortie d'outil) — gardée pour l'humain
+    commande: str = ""       # la commande qui rejoue la trouvaille
+    horodatage: str = ""     # quand la trouvaille a été faite
+    confiance: str = ""      # « confirmé » / « à vérifier » (rempli par guard.valider)
+    technique: str = ""      # technique MITRE ATT&CK (ex. T1190), pour comparer les outils
+    # T6 : la requête et la réponse HTTP brutes capturées (par mitmproxy, voir T6).
+    # Gardées pour l'humain, JAMAIS recopiées telles quelles dans le rapport du client.
+    requete_brute: str = ""
+    reponse_brute: str = ""
 
     def en_dict(self):
         return asdict(self)

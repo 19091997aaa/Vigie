@@ -3,7 +3,7 @@ import html
 import json
 import os
 
-from . import __version__, connaissances, consequences, failles, scenarios
+from . import __version__, connaissances, consequences, failles, guard, scenarios
 from .modeles import CRITIQUE, IMPORTANT, INFO, OK, fusionner, note, trier
 
 LIBELLES = {CRITIQUE: "Critique", IMPORTANT: "Important", INFO: "À savoir", OK: "Correct"}
@@ -13,6 +13,28 @@ def date_fr(date):
     """2026-11-20 -> 20/11/2026"""
     morceaux = date.split("-")
     return "/".join(reversed(morceaux)) if len(morceaux) == 3 else date
+
+
+def _est_trouvaille_moteur(constat):
+    """Un constat du moteur d'audit (il porte une preuve/commande/trace), par opposition à
+    un contrôle interne de Vigie (déjà sûr, pas à valider)."""
+    return any(constat.get(c) for c in ("preuve", "commande", "requete_brute",
+                                        "reponse_brute", "confiance", "technique"))
+
+
+def _noter_confiance(constat):
+    """Remplit « confiance » (T3) : un constat du moteur d'audit sans preuve complète est
+    marqué « à vérifier ». Les contrôles internes de Vigie ne sont pas touchés."""
+    if not _est_trouvaille_moteur(constat):
+        return constat
+    verdict = guard.valider(constat)
+    constat["confiance"] = verdict["etat"]
+    constat["confiance_manques"] = verdict["manques"]
+    if verdict.get("alerte"):
+        constat["confiance_alerte"] = verdict["alerte"]
+    if not constat.get("technique") and verdict["techniques"]:
+        constat["technique"] = verdict["techniques"][0]["id"]
+    return constat
 
 
 def construire(societe, cible, date, constats, brut, non_realises, autorisation):
@@ -30,6 +52,7 @@ def construire(societe, cible, date, constats, brut, non_realises, autorisation)
     def _avec_consequences(constat):
         donnees = constat.en_dict()
         donnees["consequences"] = consequences.pour(donnees, autorise)
+        _noter_confiance(donnees)
         return donnees
 
     return {
@@ -179,10 +202,18 @@ def en_texte(rapport, public="technique"):
         if public == "executif":
             continue
         for numero, constat in enumerate(bloc["constats"], 1):
-            lignes.append(f"{numero}. [{LIBELLES[constat['niveau']]}] {constat['titre']}")
+            marque = ""
+            if constat.get("confiance") == "à vérifier":
+                marque = "  [À VÉRIFIER — preuve incomplète]"
+            lignes.append(f"{numero}. [{LIBELLES[constat['niveau']]}] {constat['titre']}{marque}")
             lignes.append(f"   {constat['explication']}")
             if constat.get("hors_note"):
                 lignes.append("   (Pour information : ce point ne compte pas dans la note.)")
+            if constat.get("confiance") == "à vérifier":
+                lignes.append("   À vérifier par un humain avant d'en parler au client "
+                              f"(il manque : {', '.join(constat.get('confiance_manques') or [])}).")
+            elif constat.get("confiance") == "confirmé" and constat.get("commande"):
+                lignes.append(f"   Confirmé. Pour rejouer : {constat['commande']}")
             fiche = _consequences(constat)
             if fiche:
                 lignes.append("   Conséquences :")
@@ -373,6 +404,10 @@ h2 .scoreb { flex:none; font-size:12px; font-weight:800; letter-spacing:0; color
   margin:10px 0 0 !important; }
 .correction b { color:var(--navy); }
 .sources { font-size:12.5px !important; color:var(--gris); margin:8px 0 0 !important; }
+.averifier { font-size:13px; font-weight:700; color:#8a5300; background:#fff6e5;
+  border-left:4px solid #e0a500; padding:8px 10px; border-radius:6px; margin:8px 0; }
+.confirme { font-size:12.5px; color:#1b6b2f; margin:8px 0; }
+.confirme code { background:#eef7f0; padding:1px 5px; border-radius:4px; }
 .CRITIQUE { border-left-color:#b3261e; } .CRITIQUE .etiquette { background:#fbe9e7; color:#b3261e; }
 .IMPORTANT { border-left-color:#c07a12; } .IMPORTANT .etiquette { background:#fcf0dc; color:#9a5f00; }
 .INFO { border-left-color:#2f5fa7; } .INFO .etiquette { background:#e8effa; color:#2f5fa7; }
@@ -810,11 +845,19 @@ def _corps_detaille(rapport):
             if constat.get("hors_note"):
                 sources = ('<p class="sources">Pour information : ce point ne compte pas '
                            'dans la note.</p>') + sources
+            confiance = ""
+            if constat.get("confiance") == "à vérifier":
+                manques = ", ".join(constat.get("confiance_manques") or [])
+                confiance = ('<p class="averifier">À vérifier par un humain avant d\'en '
+                             f'parler au client (il manque&nbsp;: {e(manques)}).</p>')
+            elif constat.get("confiance") == "confirmé" and constat.get("commande"):
+                confiance = ('<p class="confirme">Confirmé. Pour rejouer&nbsp;: '
+                             f'<code>{e(constat["commande"])}</code></p>')
             corps.append(
                 f'<section class="constat {constat["niveau"]}">'
                 f'<span class="etiquette">{e(LIBELLES[constat["niveau"]])}</span>'
                 f'<h3>{e(constat["titre"])}</h3>'
-                f'<p>{e(constat["explication"])}</p>{correction}{sources}</section>')
+                f'<p>{e(constat["explication"])}</p>{confiance}{correction}{sources}</section>')
     if rapport["non_realises"]:
         corps.append('<h2>Contrôles non réalisés</h2><ul class="nonfait">')
         corps += [f'<li>{e(element["module"])} — {e(element["raison"])}</li>'

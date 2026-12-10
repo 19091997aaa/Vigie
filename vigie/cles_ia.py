@@ -95,6 +95,53 @@ def effacer():
         return "Aucune clé d'IA n'était enregistrée."
 
 
+# --- Plafond de tokens par run (T2) -----------------------------------------
+# Demande d'Anass (10/12/2026) : un run du moteur d'audit qui dérape peut consommer
+# énormément de tokens (facture surprise sur une IA payante). On garde ici, à côté de la
+# clé, un plafond par run. Le proxy de mesure (bench_logger.py) le lit et arrête
+# proprement un run qui le dépasse. Réglage simple (un nombre), pas un secret.
+BUDGET_DEFAUT = 5_000_000
+
+
+def _fichier_budget():
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.join(base, "vigie", "budget-ia.txt")
+
+
+def budget_par_run():
+    """Le plafond de tokens par run : réglage enregistré, sinon VIGIE_MAX_TOKENS_PAR_RUN,
+    sinon la valeur par défaut (5 000 000)."""
+    try:
+        with open(_fichier_budget(), encoding="utf-8") as f:
+            valeur = int(f.read().strip())
+            if valeur > 0:
+                return valeur
+    except (OSError, ValueError):
+        pass
+    try:
+        valeur = int(os.environ.get("VIGIE_MAX_TOKENS_PAR_RUN", "") or 0)
+        if valeur > 0:
+            return valeur
+    except ValueError:
+        pass
+    return BUDGET_DEFAUT
+
+
+def enregistrer_budget(tokens):
+    """Change le plafond de tokens par run. Lève Refus si ce n'est pas un nombre positif."""
+    try:
+        valeur = int(str(tokens).replace(" ", "").replace("_", ""))
+    except (ValueError, TypeError):
+        raise Refus("Le plafond doit être un nombre de tokens (par exemple 5000000).")
+    if valeur < 1000:
+        raise Refus("Un plafond si bas arrêterait le run tout de suite. Mets au moins 1000.")
+    chemin = _fichier_budget()
+    os.makedirs(os.path.dirname(chemin), mode=0o700, exist_ok=True)
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write(str(valeur) + "\n")
+    return f"Plafond réglé à {valeur:,} tokens par run.".replace(",", " ")
+
+
 def environnement():
     """Les variables à donner aux outils d'IA (vide sans clé)."""
     cle = lire()

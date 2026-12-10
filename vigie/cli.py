@@ -330,6 +330,18 @@ def main(arguments=None):
     pst.add_argument("--sans-mise-a-jour", action="store_true",
                      help="ne pas mettre à jour la base de virus et les règles avant")
 
+    prx = commandes.add_parser("proxy-ia",
+                               help="proxy de mesure entre le moteur d'audit et l'IA locale "
+                                    "(tokens, budget, accords)")
+    prx.add_argument("--port", type=int, default=None)
+    prx.add_argument("--amont", default=None, help="l'IA à mesurer (défaut : Ollama local)")
+
+    commandes.add_parser("essai-moteur",
+                         help="jouer le test des 3 runs (rappel/précision/variance, simulé)")
+
+    pur = commandes.add_parser("purge", help="ménage RGPD : effacer les vieilles preuves")
+    pur.add_argument("--cible", default="", help="tout effacer d'une cible (droit à l'oubli)")
+
     man = commandes.add_parser("manuel", help="lancer un outil manuel (actif), sur autorisation")
     man.add_argument("--outil", required=True, help="nmap ou nuclei")
     man.add_argument("--cible", required=True)
@@ -659,6 +671,39 @@ def main(arguments=None):
     if args.commande == "interface":
         from . import interface as serveur
         serveur.servir(args.port, args.reseau_local, args.sortie)
+        return
+
+    if args.commande == "proxy-ia":
+        from . import bench_logger
+        try:
+            bench_logger.lancer(port=args.port or bench_logger.PORT, amont=args.amont)
+        except bench_logger.ConfigRefusee as refus:
+            raise SystemExit(str(refus))
+        except ModuleNotFoundError:
+            raise SystemExit("Il manque fastapi et uvicorn. Installe-les : "
+                             "pip install fastapi uvicorn")
+        return
+
+    if args.commande == "essai-moteur":
+        from . import essai_moteur
+        from . import bench_logger
+        texte, _ = essai_moteur.lancer()
+        print("Test du moteur d'audit — 3 runs simulés sur pavillon-noir.tech\n")
+        print(texte)
+        print(f"\nJournal des tokens écrit : {bench_logger.CSV}")
+        return
+
+    if args.commande == "purge":
+        from . import graph, retention
+        connexion = graph.ouvrir()
+        try:
+            if args.cible:
+                n = retention.oublier_cible(connexion, args.cible)
+                print(f"{n} trouvaille(s) de {args.cible} effacée(s) (droit à l'oubli).")
+            else:
+                print(retention.resume(retention.passer(connexion)))
+        finally:
+            connexion.close()
         return
 
     try:
