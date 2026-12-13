@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import (__version__, interface_bilan, interface_collecte, interface_combos,
                interface_duel, interface_ghunt, interface_graphiques, interface_manuel,
-               interface_outils, rapport)
+               installer_web, interface_outils, rapport)
 from .cli import dossier_rapport, lancer, nettoyer_domaine
 from .modeles import Cible, ControleImpossible
 
@@ -448,6 +448,11 @@ def fabrique(sortie, code):
                 self._envoyer(200, interface_combos.page_resultat(combo.group(1)),
                               [("Cache-Control", "no-store")])
                 return
+            installation = re.fullmatch(r"/installer/([A-Za-z0-9_-]{8,40})", adresse.path)
+            if installation and installer_web.page(installation.group(1)):
+                self._envoyer(200, installer_web.page(installation.group(1)),
+                              [("Cache-Control", "no-store")])
+                return
             if adresse.path == "/outils-un":
                 self._envoyer(200, interface_outils.page())
                 return
@@ -545,6 +550,24 @@ def fabrique(sortie, code):
                 corps = self.rfile.read(taille).decode("utf-8", "replace")
                 self._envoyer(200, interface_graphiques.enregistrer_cle(corps),
                               [("Cache-Control", "no-store")])
+                return
+            if self.path == "/outil/installer":
+                # Installer un outil : seulement depuis la machine elle-même.
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    self._envoyer(403, interface_combos.page(
+                        "Installer un outil se fait depuis l'ordinateur où tourne Vigie, "
+                        "pas depuis le téléphone."))
+                    return
+                taille = min(int(self.headers.get("Content-Length", "0") or 0), 4096)
+                champs = urllib.parse.parse_qs(
+                    self.rfile.read(taille).decode("utf-8", "replace"))
+                try:
+                    ident = installer_web.demarrer(champs.get("outil", [""])[0][:100],
+                                                   champs.get("retour", ["/combos"])[0][:200])
+                except installer_web.Refus as erreur:
+                    self._envoyer(400, interface_combos.page(str(erreur)))
+                    return
+                self._envoyer(303, "", [("Location", f"/installer/{ident}")])
                 return
             if self.path == "/outil/brancher":
                 # Relier un programme de la machine : seulement depuis la machine

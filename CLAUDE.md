@@ -699,6 +699,17 @@ publication GitHub, empreinte vérifiée, modèles sur le disque des outils) + l
 `llama3.2:3b` (`VIGIE_MODELE_IA` pour un autre ; sauté sous 8 Go libres) ; Robin le préfère
 et tourne avec `OLLAMA_NUM_CTX=8192` (32 768 par défaut = trop pour 8 Go de RAM).
 
+**Bouton « Installer » dans les combos (13/12/2026)** : retour d'Anass, le combo pseudo
+disait « Consensus n'est pas installé ». L'installeur pose bien Consensus (essayé : `python3 -m
+vigie installer --outil "Consensus"` = prêt), mais il fallait le relancer après la mise à jour.
+Désormais chaque outil « pas installé » d'un combo a un bouton **Installer**
+(`vigie/installer_web.py`, POST `/outil/installer` depuis la machine seulement, suivi
+`/installer/<id>` qui se recharge toutes les 3 s) : même commande que l'installeur pour UN
+outil (`--outil`, compte rendu `~/vigie-installation.json`, `--dest /opt/vigie-outils` si ce
+disque existe), une installation à la fois, jamais un outil payant, inconnu ou « à la main ».
+Un échec est expliqué (`erreurs.expliquer_installation`) ; besoin des droits administrateur =
+renvoi vers `installer-linux.command`.
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section
