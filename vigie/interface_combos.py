@@ -10,7 +10,7 @@ import threading
 import urllib.parse
 
 from . import avancement, bilan, combos, consensus, enchainement, interface_bilan, interface_outils, \
-    lancer_seul, manuel, mes_cibles, presence, rapport, verdict
+    installer_web, lancer_seul, manuel, mes_cibles, presence, rapport, verdict
 
 LANCEMENTS = {}
 VERROU = threading.Lock()
@@ -75,7 +75,10 @@ def _badge(nom, etats):
             texte += "<span class='m-absent'>sans clé payante : pas vérifié</span>"
         return texte
     if not etats.get(nom):
-        return "<span class='m-absent'>pas installé</span>"
+        texte = "<span class='m-absent'>pas installé</span>"
+        if installer_web.proposable(nom):
+            texte += installer_web.bouton(nom, "/combos")
+        return texte
     texte = "<span class='m-installe'>installé</span>"
     if nom == darkweb.NOM_ROBIN and not darkweb.modele_ollama():
         texte += "<span class='m-absent'>il manque son IA (Ollama)</span>"
@@ -231,7 +234,7 @@ def page(message="", info=""):
     return f"""<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vigie - Combos</title><style>{rapport.CSS}{interface_outils.CSS}{CSS}</style></head><body><main>
+<title>Vigie - Combos</title><style>{rapport.CSS}{interface_outils.CSS}{CSS}{installer_web.CSS}</style></head><body><main>
 <div class="couv"><div class="enseigne">{rapport.LOGO}<div class="mot">Vigie<small>Sécurité</small></div></div>
 <h1>Combos d'outils</h1><div class="meta"><span>Plusieurs outils, une cible, un clic</span></div></div>
 <div class="corps">{bandeau}
