@@ -703,6 +703,46 @@
    ]
   },
   {
+   "id": "mots_de_passe_en_clair",
+   "titre": "Des mots de passe qui circulent en clair",
+   "gravite": "haute",
+   "resume": "Avec Telnet, FTP, POP3 ou IMAP sans chiffrement, le mot de passe passe en clair : quelqu'un sur le chemin peut le lire puis entrer à votre place.",
+   "recit": "Une porte comme Telnet (23), FTP (21), POP3 (110) ou IMAP (143) envoie tout sans chiffrement, mot de passe compris. Un attaquant placé sur le chemin (Wi-Fi d'hôtel ou de gare, box piratée, réseau d'un prestataire) peut le lire tel quel. Avec ce mot de passe, il entre sur le serveur, dépose un faux fichier sur le site, ou lit et envoie des e-mails en votre nom. Ces portes sont aussi visées en continu par des robots qui essaient des milliers de mots de passe.",
+   "comment_ca_commence": "Une porte Telnet, FTP, POP3 ou IMAP sans chiffrement ouverte sur Internet.",
+   "ce_que_ca_coute": [
+    "Accès au serveur ou à la messagerie volé.",
+    "Site modifié ou piégé, e-mails envoyés en votre nom.",
+    "Manque de sécurité reprochable au titre du RGPD."
+   ],
+   "signes": [
+    "Connexions à des heures ou depuis des pays inhabituels.",
+    "Fichiers du site modifiés que personne n'a touchés.",
+    "E-mails envoyés que personne n'a écrits."
+   ],
+   "premiers_reflexes": [
+    "Changez les mots de passe des comptes qui passaient par ces portes.",
+    "Demandez à votre hébergeur de fermer les portes non chiffrées.",
+    "Appelez votre prestataire informatique, ou un prestataire labellisé ExpertCyber (liste sur cybermalveillance.gouv.fr)."
+   ],
+   "prevention": [
+    "Fermer Telnet et utiliser SSH à la place.",
+    "Remplacer FTP par SFTP.",
+    "Ne garder que la relève d'e-mails chiffrée (IMAPS 993, POP3S 995)."
+   ],
+   "techniques": [
+    "T1557",
+    "T1110.001",
+    "T1078"
+   ],
+   "constats": [],
+   "motifs": [
+    "\\b(ports?|portes?)\\b[^.]*?\\b(21|23|110|143)\\b",
+    "Telnet|\\bFTP\\b|\\bPOP3\\b|\\bIMAP\\b|en clair"
+   ],
+   "failles": [],
+   "cas": []
+  },
+  {
    "id": "administration_exposee",
    "titre": "Une page d'administration visible de tous",
    "gravite": "haute",
@@ -738,8 +778,8 @@
    ],
    "motifs": [
     "administration|cPanel|phpmyadmin|webmin",
-    "\\b(ports?|portes?)\\b[^.]*?\\b(2082|2083|2086|2087|8080|8443|10000|3306|1433|5432|27017|6379|21|23)\\b",
-    "base de données|Telnet|\\bFTP\\b"
+    "\\b(ports?|portes?)\\b[^.]*?\\b(2082|2083|2086|2087|8080|8443|10000|3306|1433|5432|27017|6379)\\b",
+    "base de données"
    ],
    "failles": [
     "F21",

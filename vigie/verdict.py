@@ -363,6 +363,8 @@ def conclure(combo, cible, sorties):
                 p["titre"] = titre
 
     lectures_par_outil = {}
+    cles_portes = set()            # les problèmes « porte ouverte » (machine:porte)
+    toutes_portes = {}             # toutes les portes vues, même normales (le compte)
     for s in faits:
         nom = s["outil"]
         if not s.get("reussi"):
@@ -384,6 +386,14 @@ def conclure(combo, cible, sorties):
         graves = [(cle, niveau, texte) for genre, cle, niveau, texte in trouves
                   if genre in ("faille", "porte") and niveau in (CRITIQUE, IMPORTANT, INFO)
                   and not (genre == "porte" and niveau == INFO)]
+        for genre, cle, niveau, texte in trouves:
+            if genre == "porte":
+                t = toutes_portes.setdefault(cle, {"cle": cle, "niveau": niveau,
+                                                   "texte": texte, "outils": []})
+                if nom not in t["outils"]:
+                    t["outils"].append(nom)
+                if niveau not in (INFO, "OK"):
+                    cles_portes.add(cle)
         # Un outil que seul le lecteur du bilan sait lire (ZAP, SpiderFoot, Nmap…) et qui
         # n'a rien relevé : c'est une bonne nouvelle, pas une sortie illisible.
         lisible = nom.lower() in bilan.LECTEURS or (
@@ -476,6 +486,10 @@ def conclure(combo, cible, sorties):
                 f" : {', '.join(noms[:12])}" + (" …" if len(noms) > 12 else ""))
     if combo.get("id") == "fuites":
         _sources_des_fuites(problemes, sorties, bien, cible)
+    en_bref, portes_douteuses = "", []
+    if toutes_portes:
+        en_bref, portes_douteuses = _portes_reunies(problemes, cles_portes, toutes_portes,
+                                                    faits, cible)
     liste = sorted(problemes.values(), key=lambda p: (
         ORDRE[p["niveau"]], PRIORITE.index(p["base"]) if p["base"] in PRIORITE
         else len(PRIORITE), -len(p["outils"]), p["titre"]))
@@ -488,7 +502,11 @@ def conclure(combo, cible, sorties):
         # combo e-mails) ne change pas la réponse : il est ajouté à côté, et la couleur
         # suit le plus grave des deux.
         a_cote = HORS_QUESTION.get(combo.get("id"), set())
-        dans = [p for p in liste if p["base"] not in a_cote]
+        # Une porte que Nmap ne confirme pas ne fait pas la réponse : elle est dite à
+        # côté (« À vérifier : … »), avec sa gravité.
+        dans = [p for p in liste if p["base"] not in a_cote and not p.get("a_verifier")]
+        douteux = [p for p in liste if p.get("a_verifier")
+                   and p["niveau"] in (CRITIQUE, IMPORTANT)]
         hors = [p for p in liste if p["base"] in a_cote
                 and p["niveau"] in (CRITIQUE, IMPORTANT)]
         niveau = _niveau(dans)
@@ -501,8 +519,17 @@ def conclure(combo, cible, sorties):
                 p["titre"][0].lower() + p["titre"][1:] for p in hors[:2]) + "."
             if ORDRE[_RANG[_niveau(hors)]] < ORDRE[_RANG[niveau]]:
                 niveau = _niveau(hors)
+        if douteux:
+            if niveau in ("bon", "attention"):
+                niveau = "attention"
+                verdict = ("Aucune porte dangereuse confirmée par Nmap, mais Naabu en "
+                           "signale : à vérifier à la main.")
+            verdict += " En priorité : " + " ; ".join(
+                _nom_porte(p) for p in douteux[:3]) + "."
 
     desaccords = _desaccords(combo, liste, lectures_par_outil, pannes, lus, sorties)
+    if portes_douteuses:
+        desaccords.insert(0, portes_douteuses)
     risques = _risques(liste)
     actions = _actions(liste) if niveau != "inconnu" else []
     if niveau == "bon":
@@ -523,15 +550,56 @@ def conclure(combo, cible, sorties):
     rapidite = consequences.RAPIDITE if niveau in ("attention", "mauvais", "urgent") \
         else ""
     return {"question": question, "verdict": verdict, "niveau": niveau,
-            "rapidite": rapidite,
+            "rapidite": rapidite, "en_bref": en_bref,
             "bien": list(dict.fromkeys(bien))[:MAX_BIEN],
-            "problemes": [{k: p[k] for k in ("cle", "titre", "niveau", "outils")}
+            "problemes": [{**{k: p[k] for k in ("cle", "titre", "niveau", "outils")},
+                           "a_verifier": bool(p.get("a_verifier"))}
                           for p in liste[:MAX_PROBLEMES]],
             "reste": max(0, len(liste) - MAX_PROBLEMES),
             "desaccords": desaccords, "a_confirmer": list(dict.fromkeys(a_confirmer)),
             "risques": risques, "actions": actions,
             "fiabilite": fiabilite, "bruit": list(dict.fromkeys(bruit)),
             "notes": list(dict.fromkeys(notes))}
+
+
+def _portes_reunies(problemes, cles_portes, toutes_portes, faits, cible):
+    """Une ligne par porte (toutes machines réunies), confirmée ou non par Nmap, à la place
+    des lignes « machine:porte ». Renvoie (la phrase qui compte comme la liste, la phrase
+    « Naabu voit, Nmap ne confirme pas » ou "")."""
+    nmap = bilan.nmap_vu(faits)
+    groupes = bilan.grouper_portes(list(toutes_portes.values()), cible, nmap)
+    for cle in cles_portes:
+        problemes.pop(cle, None)
+    for g in groupes:
+        if g["niveau"] in (INFO, "OK") or g.get("port") is None:
+            continue
+        problemes[g["cle"]] = {"cle": g["cle"], "base": g["cle"], "titre": g["texte"],
+                               "niveau": g["niveau"], "outils": list(g["outils"]),
+                               "port": g["port"], "machines": g["machines"],
+                               "a_verifier": g["a_verifier"]}
+    en_bref = bilan.resume_portes(groupes, cible, nmap)
+    doutes = sorted((g for g in groupes if g["a_verifier"]), key=lambda g: g["port"])
+    phrase = ""
+    if doutes and nmap["lu"]:
+        outils = sorted({o for g in doutes for o in g["outils"]})
+        nums = [str(g["port"]) for g in doutes]
+        liste = nums[0] if len(nums) == 1 else ", ".join(nums[:-1]) + f" et {nums[-1]}"
+        pluriel = len(nums) > 1
+        phrase = (f"{' et '.join(outils)} voi{'ent' if len(outils) > 1 else 't'} "
+                  f"{'les portes' if pluriel else 'la porte'} {liste} "
+                  f"ouverte{'s' if pluriel else ''}, mais Nmap, qui "
+                  f"{'les' if pluriel else 'la'} a retestée{'s' if pluriel else ''}, ne "
+                  f"{'les' if pluriel else 'la'} voit pas. Cela arrive quand un pare-feu, la "
+                  "box ou un antivirus répond à la place du serveur. Vigie "
+                  f"{'les' if pluriel else 'la'} garde « à vérifier » : à contrôler à la main.")
+    return en_bref, phrase
+
+
+def _nom_porte(p):
+    """« la porte 23 (Telnet) » d'après la ligne réunie."""
+    m = re.search(r"\(([^()]*)\)\.", p["titre"]) or re.search(r"\(([^()]*)\)", p["titre"])
+    quoi = f" ({m.group(1)})" if m else ""
+    return f"la porte {p['port']}{quoi}" if p.get("port") is not None else p["titre"]
 
 
 def _sources_des_fuites(problemes, sorties, bien, cible):
@@ -600,6 +668,8 @@ def _desaccords(combo, liste, lectures_par_outil, pannes, lus, sorties):
     """Ce qui ne colle pas entre les outils, dit simplement."""
     phrases = []
     for p in liste:
+        if p.get("port") is not None:      # les portes : une seule phrase, plus haut
+            continue
         muets = [nom for nom in lectures_par_outil
                  if p["base"] in COUVRE.get(nom, ())
                  and nom not in (o.lower() for o in p["outils"])]
@@ -628,14 +698,33 @@ def _desaccords(combo, liste, lectures_par_outil, pannes, lus, sorties):
     return phrases
 
 
+# Les portes qui font passer les mots de passe en clair (Telnet, FTP, POP3, IMAP).
+PORTES_EN_CLAIR = {21, 23, 110, 143}
+
+
 def _risques(liste):
     """Ce qui peut se passer, à partir des problèmes importants d'abord."""
     importants = [p for p in liste if p["niveau"] in (CRITIQUE, IMPORTANT)] or liste
+    phrases = []
+    # Les portes en clair trouvées ICI, nommées (Anass, 13/12/2026 : le scénario doit
+    # coller aux trouvailles, pas venir d'un stock générique).
+    en_clair = [p for p in importants if p.get("port") in PORTES_EN_CLAIR]
+    if en_clair:
+        noms = [_nom_porte(p) for p in en_clair]
+        liste_noms = noms[0] if len(noms) == 1 else ", ".join(noms[:-1]) + f" et {noms[-1]}"
+        machines = bilan.liste_machines(sorted({m for p in en_clair for m in p["machines"]}))
+        doute = all(p.get("a_verifier") for p in en_clair)
+        phrases.append(
+            f"Sur {machines}, {liste_noms} "
+            f"{'font' if len(noms) > 1 else 'fait'} passer les mots de passe en clair"
+            + (" (si Nmap se trompe et qu'elles sont bien ouvertes)" if doute else "")
+            + " : quelqu'un sur le chemin (Wi-Fi public, box, prestataire) peut les lire, "
+            "puis entrer sur le serveur ou dans la messagerie à votre place.")
     cles = [(p["base"], p["titre"]) for p in importants[:3]]
-    phrases = lectures.ce_qui_peut_se_passer(cles)
+    phrases += [ph for ph in lectures.ce_qui_peut_se_passer(cles) if ph not in phrases]
     # Les problèmes sans fiche dans consequences.py (ports Nmap, failles Nuclei, alertes
     # ZAP) : le scénario de la base de connaissances, reconnu par le titre.
-    if not phrases:
+    if len(phrases) <= (1 if en_clair else 0):
         for p in importants[:3]:
             for s in connaissances.scenarios_du_constat(
                     {"cle": p["base"], "titre": p["titre"], "niveau": p["niveau"]})[:1]:
@@ -653,6 +742,18 @@ def _actions(liste):
     """1 à 3 actions concrètes, la plus urgente d'abord, sans doublon."""
     actions = []
     for p in liste:
+        if p.get("port") is not None:
+            # Une porte : son action à elle, qui nomme toutes ses machines ; les portes
+            # qui se corrigent ensemble (110 et 143) = une seule action.
+            modele = bilan.ACTIONS_PORTES.get(p["port"])
+            ensemble = [q for q in liste if q.get("port") is not None and modele
+                        and bilan.ACTIONS_PORTES.get(q["port"]) is modele] or [p]
+            action = bilan.action_porte(ensemble, cible=(p.get("machines") or [""])[0])
+            if action not in actions:
+                actions.append(action)
+            if len(actions) >= MAX_ACTIONS:
+                break
+            continue
         action = ACTIONS.get(p["base"])
         if p["base"] == "dmarc" and re.search(r"quarantine|quarantaine", p["titre"], re.I):
             action = ("Passer la règle DMARC de « quarantine » à « reject » (une ligne à "
@@ -711,6 +812,7 @@ CSS = """
 .conclusion .qui { color:#5c6676; font-size:12.5px; }
 .conclusion .rapidite { font-weight:700; color:#8a1d16; margin:8px 0 4px; }
 .conclusion .note-verdict { font-weight:700; color:#9a5f00; margin:-6px 0 10px; }
+.conclusion .en-bref { font-weight:700; color:#13294b; margin:-4px 0 10px; }
 .conclusion .fiabilite { font-size:13px; color:#5c6676; margin:12px 0 0; }
 """
 
@@ -726,6 +828,8 @@ def en_html(c):
                 f"<p class='verdict'>{e(c['verdict'])}</p>"]
     for note in c.get("notes") or []:
         morceaux.append(f"<p class='note-verdict'>{e(note)}</p>")
+    if c.get("en_bref"):
+        morceaux.append(f"<p class='en-bref'>{e(c['en_bref'])}</p>")
     if c["bien"] or c["problemes"]:
         morceaux.append("<h3>Pourquoi</h3>")
     if c["bien"]:
@@ -735,7 +839,9 @@ def en_html(c):
         lignes = []
         for p in c["problemes"]:
             classe = " class='info'" if p["niveau"] == INFO else ""
-            lignes.append(f"<li{classe}><b>{_MOT_NIVEAU.get(p['niveau'], '')}</b> : "
+            mot = _MOT_NIVEAU.get(p['niveau'], '') + (" (à vérifier)" if p.get("a_verifier")
+                                                       and p["niveau"] != INFO else "")
+            lignes.append(f"<li{classe}><b>{mot}</b> : "
                           f"{e(p['titre'])} <span class='qui'>(vu par "
                           f"{e(', '.join(p['outils']))})</span></li>")
         if c.get("reste"):

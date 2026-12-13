@@ -243,3 +243,67 @@ class TestCombo(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --- Conclusion du combo réseau, retours d'Anass du 13/12/2026 ----------------------
+_HOTES = ["pavillon-noir.tech", "www.pavillon-noir.tech"]
+_PORTES = (21, 23, 80, 110, 143)
+
+
+def _sorties_reseau(nmap_confirme):
+    naabu = "\n".join(json.dumps({"host": h, "ip": "1.2.3.4", "port": p})
+                      for h in _HOTES for p in _PORTES)
+    def etat(p):
+        return "open" if p == 80 or nmap_confirme else "filtered"
+    nmap = '<?xml version="1.0"?><nmaprun>' + "".join(
+        f'<host><status state="up"/><address addr="1.2.3.4" addrtype="ipv4"/>'
+        f'<hostnames><hostname name="{h}"/></hostnames><ports>'
+        + "".join(f'<port protocol="tcp" portid="{p}"><state state="{etat(p)}"/>'
+                  f'<service name="x"/></port>' for p in _PORTES)
+        + "</ports></host>" for h in _HOTES) + "</nmaprun>"
+    return [{"outil": "Subfinder", "reussi": True, "lance_par_vigie": True,
+             "sortie": "\n".join(_HOTES)},
+            {"outil": "Naabu", "reussi": True, "lance_par_vigie": True, "sortie": naabu},
+            {"outil": "Nmap", "reussi": True, "lance_par_vigie": True, "sortie": nmap},
+            {"outil": "Nuclei", "reussi": True, "lance_par_vigie": True, "sortie": ""}]
+
+
+class TestConclusionReseau(unittest.TestCase):
+    def _conclure(self, nmap_confirme):
+        combo = next(c for c in combos.COMBOS if c["id"] == "reseau")
+        return verdict.conclure(combo, "pavillon-noir.tech", _sorties_reseau(nmap_confirme))
+
+    def test_une_ligne_par_porte_et_le_compte_colle(self):
+        c = self._conclure(True)
+        portes = [p for p in c["problemes"] if p["cle"].startswith("porte:")]
+        self.assertEqual(len(portes), 4)        # 21, 23, 110, 143 (80 = le site, normal)
+        for p in portes:
+            self.assertIn("pavillon-noir.tech et www.pavillon-noir.tech", p["titre"])
+        self.assertIn("5 portes ouvertes (21, 23, 80, 110, 143)", c["en_bref"])
+
+    def test_actions_par_gravite_telnet_d_abord_avec_www(self):
+        c = self._conclure(True)
+        self.assertIn("porte 23 (Telnet)", c["actions"][0])
+        self.assertIn("www.pavillon-noir.tech", c["actions"][0])
+        self.assertIn("110 et 143", c["actions"][1])     # une seule action pour les deux
+        self.assertIn("SFTP", c["actions"][2])
+        self.assertEqual(c["niveau"], "urgent")
+
+    def test_risque_colle_aux_trouvailles(self):
+        c = self._conclure(True)
+        texte = " ".join(c["risques"])
+        self.assertIn("en clair", texte)
+        self.assertIn("Telnet", texte)
+        self.assertNotIn("administration", texte)
+
+    def test_porte_que_nmap_ne_confirme_pas_reste_a_verifier(self):
+        c = self._conclure(False)
+        self.assertIn("1 porte ouverte (80)", c["en_bref"])
+        self.assertIn("ne confirme pas", c["en_bref"])
+        telnet = next(p for p in c["problemes"] if p["cle"] == "porte:23")
+        self.assertTrue(telnet["a_verifier"])
+        self.assertEqual(c["problemes"][0]["cle"], "porte:23")   # toujours en tête
+        self.assertTrue(c["actions"][0].startswith("Vérifier si la porte 23"))
+        self.assertEqual(c["niveau"], "attention")
+        self.assertIn("la porte 23 (Telnet)", c["verdict"])
+        self.assertIn("(à vérifier)", verdict.en_html(c))

@@ -239,6 +239,181 @@ def _porte(qui, port, cible, detail=""):
             f"{qui} : porte {port} ouverte, {quoi}{detail}. {pourquoi}")
 
 
+# --- Une porte = une ligne, toutes machines réunies (Anass, 13/12/2026) ----------------
+# Sur pavillon-noir.tech, le résumé disait « 2 portes ouvertes » (Nmap) et la liste en
+# montrait 10 (Naabu, 5 portes × 2 machines). Désormais : une ligne par porte, qui nomme
+# ses machines, et chaque porte dit si Nmap (qui la reteste et parle au service) la
+# confirme. Une porte vue par Naabu seul, que Nmap a retestée sans la voir ouverte, reste
+# affichée avec sa gravité mais « à vérifier » (jamais un point grave sur l'avis d'un
+# seul outil réseau).
+_CLE_PORTE = re.compile(r"^(?P<qui>.+):(?P<port>\d+)$")
+
+
+def nmap_vu(liste):
+    """Ce que Nmap a vu dans ces lancements ({"outil", "sortie"}) :
+    {"lu": bool, "machines": {machine ou IP testée}, "ouvertes": {(machine, porte)},
+     "produits": {(machine, porte): logiciel}}. Machine = nom ET adresse IP."""
+    vu = {"lu": False, "machines": set(), "ouvertes": set(), "produits": {}}
+    for lancement in liste:
+        sortie = lancement.get("sortie") or ""
+        if (lancement.get("outil") or "").strip().lower() != "nmap" or "<nmaprun" not in sortie:
+            continue
+        try:
+            appareils = _par_fichier(ports.lire_nmap, sortie, ".xml")
+        except Exception:  # noqa: BLE001 : une sortie coupée ne casse rien
+            continue
+        for a in appareils:
+            noms = {n.lower() for n in (a["nom"], a["ip"]) if n}
+            if not noms:
+                continue
+            vu["lu"] = True
+            vu["machines"] |= noms
+            for p in a["ports"]:
+                for n in noms:
+                    vu["ouvertes"].add((n, p["port"]))
+                    if p.get("produit"):
+                        vu["produits"][(n, p["port"])] = p["produit"]
+    return vu
+
+
+def liste_machines(machines, cible=""):
+    """« a.fr et www.a.fr », « 3 machines (a, b, c) » : la cible d'abord."""
+    machines = sorted(dict.fromkeys(machines), key=lambda m: (m != cible, m.count("."), m))
+    if len(machines) == 1:
+        return machines[0]
+    if len(machines) == 2:
+        return f"{machines[0]} et {machines[1]}"
+    return (f"{len(machines)} machines (" + ", ".join(machines[:4])
+            + (" …" if len(machines) > 4 else "") + ")")
+
+
+def grouper_portes(portes, cible, nmap):
+    """Les trouvailles « porte » ({"cle": "machine:porte", "niveau", "texte", "outils"})
+    réunies en une ligne par numéro de porte. Chaque ligne garde sa gravité et dit :
+    "machines", "port", "confirmee" (Nmap la voit ouverte sur au moins une machine),
+    "a_verifier" (Naabu seul, Nmap l'a retestée sans la voir, ou aucun Nmap lisible)."""
+    par_port = {}
+    autres = []
+    for t in portes:
+        m = _CLE_PORTE.match(t.get("cle") or "")
+        if not m:
+            autres.append(t)
+            continue
+        port = int(m["port"])
+        g = par_port.setdefault(port, {"machines": [], "outils": [], "niveau": t["niveau"]})
+        if m["qui"] not in g["machines"]:
+            g["machines"].append(m["qui"])
+        for o in t["outils"]:
+            if o not in g["outils"]:
+                g["outils"].append(o)
+        if ORDRE[t["niveau"]] < ORDRE[g["niveau"]]:
+            g["niveau"] = t["niveau"]
+    sortie = []
+    for port, g in par_port.items():
+        machines = g["machines"]
+        _, _, niveau, _ = _porte(machines[0], port, cible)
+        table = {**ports.PORTS, **PORTS_INTERNET} if (_sur_internet(machines[0])
+                                                      and _sur_internet(cible)) else ports.PORTS
+        _, quoi, pourquoi = table.get(port, ports.INCONNU)
+        confirmees = [q for q in machines if (q.lower(), port) in nmap["ouvertes"]]
+        produit = next((nmap["produits"][(q.lower(), port)] for q in machines
+                        if (q.lower(), port) in nmap["produits"]), "")
+        detail = f" ({produit})" if produit else ""
+        par_nmap = any(o.lower() == "nmap" for o in g["outils"])
+        testees = [q for q in machines if q.lower() in nmap["machines"]]
+        texte = (f"Porte {port} ouverte sur {liste_machines(machines, cible)} : "
+                 f"{quoi}{detail}. {pourquoi}")
+        a_verifier = False
+        if not confirmees and not par_nmap:
+            a_verifier = True
+            seuls = " et ".join(g["outils"]) or "un seul outil"
+            if testees:
+                texte += (f" À vérifier : vue par {seuls} seulement ; Nmap l'a retestée et "
+                          "ne la voit pas ouverte.")
+            else:
+                texte += f" À vérifier : vue par {seuls} seulement."
+        elif confirmees and len(confirmees) < len(machines) and testees:
+            texte += f" Nmap la confirme sur {liste_machines(confirmees, cible)}."
+        sortie.append({"genre": "porte", "cle": f"porte:{port}", "niveau": g["niveau"],
+                       "texte": texte, "outils": g["outils"], "machines": machines,
+                       "port": port, "confirmee": bool(confirmees or par_nmap),
+                       "a_verifier": a_verifier})
+    return sortie + autres
+
+
+# Quoi faire pour une porte, en clair. {machines} = les machines concernées.
+ACTIONS_PORTES = {
+    23: "Faire fermer la porte 23 (Telnet) sur {machines} : demander à l'hébergeur de "
+        "couper Telnet. Pour administrer le serveur, utiliser SSH à la place.",
+    21: "Remplacer le FTP par SFTP (transfert chiffré) et faire fermer la porte 21 sur "
+        "{machines}.",
+    110: "Ne garder que la relève d'e-mails chiffrée (IMAPS 993, POP3S 995) et faire fermer "
+         "{portes} sur {machines} : à régler chez l'hébergeur de la messagerie, puis "
+         "vérifier que les téléphones et ordinateurs utilisent bien la version chiffrée.",
+    3389: "Fermer le bureau à distance (porte 3389) sur {machines} et passer par un VPN.",
+}
+ACTIONS_PORTES[143] = ACTIONS_PORTES[110]
+_PAR_DEFAUT_PORTE = ("Faire fermer {portes} sur {machines} si personne ne s'en sert, sinon "
+                     "la réserver aux adresses de l'entreprise.")
+
+
+def action_porte(groupes, cible=""):
+    """L'action pour une ou plusieurs portes de même genre (110 + 143 = une seule action)."""
+    portes = sorted({g["port"] for g in groupes})
+    machines = liste_machines(sorted({m for g in groupes for m in g["machines"]}), cible)
+    nom = (f"la porte {portes[0]}" if len(portes) == 1 else
+           "les portes " + ", ".join(map(str, portes[:-1])) + f" et {portes[-1]}")
+    modele = ACTIONS_PORTES.get(portes[0], _PAR_DEFAUT_PORTE)
+    texte = modele.format(machines=machines, portes=nom)
+    if all(g.get("a_verifier") for g in groupes):
+        texte = (f"Vérifier si {nom} est vraiment ouverte (Nmap ne l'a pas confirmée), et si "
+                 "oui : " + texte[0].lower() + texte[1:])
+        if len(portes) > 1:
+            texte = texte.replace("est vraiment ouverte", "sont vraiment ouvertes").replace(
+                "ne l'a pas confirmée", "ne les a pas confirmées")
+    return texte
+
+
+def resume_portes(groupes, cible, nmap):
+    """La phrase qui compte comme la liste : « Nmap confirme 1 porte ouverte (80) sur
+    a.fr et www.a.fr. Naabu en voit 4 autres que Nmap ne confirme pas (21, 23, 110, 143) :
+    à vérifier. » Vide s'il n'y a aucune porte."""
+    groupes = [g for g in groupes if g.get("port") is not None]
+    if not groupes:
+        return ""
+    sures = sorted((g for g in groupes if not g["a_verifier"]), key=lambda g: g["port"])
+    doutes = sorted((g for g in groupes if g["a_verifier"]), key=lambda g: g["port"])
+    machines = sorted({m for g in groupes for m in g["machines"]})
+
+    def n_portes(n):
+        return f"{n} porte{'s' if n > 1 else ''} ouverte{'s' if n > 1 else ''}"
+
+    def numeros(liste):
+        return ", ".join(str(g["port"]) for g in liste)
+
+    phrases = []
+    if sures:
+        qui = "Nmap confirme" if nmap["lu"] else "Vigie voit"
+        phrases.append(f"{qui} {n_portes(len(sures))} ({numeros(sures)}) sur "
+                       f"{liste_machines(sorted({m for g in sures for m in g['machines']}), cible)}.")
+    if doutes:
+        outils = sorted({o for g in doutes for o in g["outils"]})
+        debut = (f"{' et '.join(outils)} en voi{'ent' if len(outils) > 1 else 't'} "
+                 f"{len(doutes)} autre{'s' if len(doutes) > 1 else ''}" if sures else
+                 f"{' et '.join(outils)} voi{'ent' if len(outils) > 1 else 't'} "
+                 f"{n_portes(len(doutes))}")
+        m_doutes = sorted({m for g in doutes for m in g["machines"]})
+        m_sures = sorted({m for g in sures for m in g["machines"]})
+        ou = ("sur les mêmes machines" if sures and m_doutes == m_sures
+              else f"sur {liste_machines(m_doutes, cible)}")
+        phrases.append(f"{debut} ({numeros(doutes)}) {ou}"
+                       + (", que Nmap ne confirme pas" if nmap["lu"] else "")
+                       + " : à vérifier.")
+    if len(machines) > 1 and not phrases:
+        return ""
+    return " ".join(phrases)
+
+
 def nom_logiciel(texte):
     """« Apache httpd 2.4.58 », « Apache/2.4.58 (Ubuntu) » -> « apache » : la même clé
     de technologie quel que soit l'outil qui l'a vue (Nmap, SpiderFoot, ZAP, WhatWeb)."""
@@ -596,6 +771,12 @@ def regrouper(liste, cible):
     genres = {}
     for t in vus.values():
         genres.setdefault(t["genre"], []).append(t)
+    nmap = nmap_vu(liste)
+    resume = ""
+    if genres.get("porte"):
+        # Une porte = une ligne (toutes machines), confirmée ou non par Nmap.
+        genres["porte"] = grouper_portes(genres["porte"], cible, nmap)
+        resume = resume_portes(genres["porte"], cible, nmap)
     for genre in genres:
         genres[genre].sort(key=lambda t: (ORDRE[t["niveau"]], -len(t["outils"]), t["texte"]))
     phrases = []
@@ -603,6 +784,8 @@ def regrouper(liste, cible):
         phrases.append(f"{len(liste)} lancement{'s' if len(liste) > 1 else ''} réuni"
                        f"{'s' if len(liste) > 1 else ''}, par {len(outils_vus)} outil"
                        f"{'s' if len(outils_vus) > 1 else ''} : {', '.join(outils_vus)}.")
+    if resume:
+        phrases.append(resume)
     graves = [t for t in genres.get("faille", []) + genres.get("porte", [])
               if t["niveau"] in (CRITIQUE, IMPORTANT)]
     if graves:
@@ -649,13 +832,18 @@ def constats(regroupe):
                 if t["cle"] in (cle_zap, f"zap:{pluginid}") and conseil:
                     correction = conseil
                     break
+            if genre == "porte" and t.get("port") is not None:
+                correction = action_porte([t], cible=t["machines"][0])
             vu = ", ".join(t["outils"])
             explication = f"Vu par : {vu}." + (" Un seul outil l'a vu : à confirmer à la "
                                               "relecture." if len(t["outils"]) == 1
-                                              and t["niveau"] != INFO else "")
+                                              and t["niveau"] != INFO
+                                              and not t.get("a_verifier") else "")
+            # Une porte que Nmap ne confirme pas : affichée, mais hors note.
             sortie.append(Constat(bloc=_BLOC[genre], niveau=t["niveau"], titre=t["texte"],
                                   explication=explication, correction=correction, cle=cle,
-                                  sources=list(t["outils"]), hors_note=t["niveau"] == INFO))
+                                  sources=list(t["outils"]),
+                                  hors_note=t["niveau"] == INFO or bool(t.get("a_verifier"))))
     resumes = {
         "imitation": ("domaines_imitateurs", "domaine{s} qui imite{nt} le vôtre"),
         "sous-domaine": ("sous_domaines", "sous-domaine{s} visible{s} sur Internet"),
