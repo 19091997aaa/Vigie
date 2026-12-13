@@ -1586,10 +1586,13 @@ def _nmap(sortie, cible):
     machines = {qui for qui, _ in portes}
     if len(machines) > 1:
         # Plusieurs machines (combo « Énumération réseau ») : on dit laquelle a quoi.
-        l1 = (f"{_pluriel(len(portes), 'porte ouverte', 'portes ouvertes')} sur "
-              f"{len(machines)} machines : "
-              + ", ".join(f"{qui} ({p['port']})" for qui, p in portes[:8])
-              + (" …" if len(portes) > 8 else "") + ".")
+        # Compté comme la conclusion : une porte = un numéro, quelles que soient les
+        # machines (Anass, 13/12/2026 : « 2 portes » pour la seule porte 80 de 2 machines).
+        numeros = sorted({p["port"] for _, p in portes})
+        l1 = (f"{_pluriel(len(numeros), 'porte ouverte', 'portes ouvertes')} ("
+              + ", ".join(map(str, numeros[:12])) + (" …" if len(numeros) > 12 else "")
+              + f") sur {len(machines)} machines : "
+              + ", ".join(sorted(machines)[:5]) + (" …" if len(machines) > 5 else "") + ".")
     else:
         l1 = (f"{_pluriel(len(portes), 'porte ouverte', 'portes ouvertes')} : "
               + ", ".join(str(p["port"]) for _, p in portes[:10]) + ".")

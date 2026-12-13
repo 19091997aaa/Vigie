@@ -699,6 +699,17 @@ publication GitHub, empreinte vérifiée, modèles sur le disque des outils) + l
 `llama3.2:3b` (`VIGIE_MODELE_IA` pour un autre ; sauté sous 8 Go libres) ; Robin le préfère
 et tourne avec `OLLAMA_NUM_CTX=8192` (32 768 par défaut = trop pour 8 Go de RAM).
 
+**Conclusion du combo réseau (13/12/2026)** : retours d'Anass sur pavillon-noir.tech (résumé
+« 2 portes » mais 10 lignes ; scénario « page d'administration » pour du Telnet ; « Quoi faire »
+sans la porte 23 ni www). Désormais **une porte = une ligne**, toutes machines réunies
+(`bilan.grouper_portes`, clé `porte:<n>`, aussi dans le bilan et le rapport) ; une phrase de
+compte qui colle à la liste (`bilan.resume_portes`, « En bref » de la conclusion). Une porte vue
+par Naabu que **Nmap a retestée sans la voir ouverte** garde sa gravité mais est « à vérifier »
+(hors verdict, hors note du rapport, une phrase « Naabu voit… Nmap ne voit pas »). Actions par
+porte (`bilan.ACTIONS_PORTES` : Telnet → SSH, FTP → SFTP, 110 + 143 = une action), triées par
+gravité. Nouveau scénario `mots_de_passe_en_clair` (21/23/110/143) ; ces portes ne déclenchent
+plus `administration_exposee` ; « Ce qui peut se passer » nomme les portes en clair trouvées.
+
 **Bouton « Installer » dans les combos (13/12/2026)** : retour d'Anass, le combo pseudo
 disait « Consensus n'est pas installé ». L'installeur pose bien Consensus (essayé : `python3 -m
 vigie installer --outil "Consensus"` = prêt), mais il fallait le relancer après la mise à jour.

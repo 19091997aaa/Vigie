@@ -73,9 +73,11 @@ class TestRecoupement(unittest.TestCase):
 
     def test_portes_lues_comme_vues_d_internet(self):
         portes = {t["cle"]: t for t in self.r["genres"]["porte"]}
-        self.assertEqual(portes["exemple.fr:443"]["niveau"], OK)
-        self.assertNotIn("administration", portes["exemple.fr:443"]["texte"])
-        self.assertEqual(portes["exemple.fr:3306"]["niveau"], CRITIQUE)
+        # Une porte = une ligne, toutes machines réunies (13/12/2026).
+        self.assertEqual(portes["porte:443"]["niveau"], OK)
+        self.assertNotIn("administration", portes["porte:443"]["texte"])
+        self.assertEqual(portes["porte:3306"]["niveau"], CRITIQUE)
+        self.assertIn("exemple.fr", portes["porte:3306"]["machines"])
 
     def test_porte_d_une_vm_de_labo_garde_la_lecture_maison(self):
         prive = NMAP.replace("51.15.0.10", "192.168.1.20").replace(
