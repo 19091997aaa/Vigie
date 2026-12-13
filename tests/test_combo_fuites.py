@@ -338,7 +338,7 @@ class Interface(unittest.TestCase):
                 mock.patch.object(darkweb, "tor_disponible", return_value=False):
             page = interface_combos.page()
         carte = page[page.index("id=\"combo-fuites\""):]
-        carte = carte[:carte.index("</form>")]
+        carte = carte[:carte.index("Lancer ce combo")]
         self.assertIn("name='darkweb'", carte)
         self.assertNotIn("checked", carte)
         self.assertIn(darkweb.PHRASE.replace("'", "&#x27;"), carte)

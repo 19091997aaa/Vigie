@@ -162,7 +162,7 @@ class TestCombo(unittest.TestCase):
         with mock.patch.object(interface_combos.presence, "etat", return_value={}):
             page = interface_combos.page()
         carte = page[page.index('id="combo-pseudos"'):]
-        carte = carte[:carte.index("</form>")]
+        carte = carte[:carte.index("Lancer ce combo")]
         self.assertIn("name='forcer' value='Sherlock'", carte)
         self.assertIn("name='forcer' value='Maigret'", carte)
         self.assertNotIn("checked", carte)
