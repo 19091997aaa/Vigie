@@ -487,6 +487,7 @@ def demarrer(nom, cible, cible_vue, propre, journal="journal", resultats=None,
             etat = {"etat": "fini" if compte.get("lance") else "erreur",
                     "outil": titre if variante else compte["outil"], "reussi": reussi,
                     "partiel": bool(compte.get("depasse")),
+                    "pas_verifie": bool(compte.get("pas_verifie")),
                     "explication": compte.get("explication", []),
                     "resultat": compte.get("traduction") if reussi else "",
                     "brut": brut.strip(), "commande": compte.get("commande", "")}
@@ -596,7 +597,7 @@ def page_resultat(ident):
         titre = "En cours…"
     elif etat.get("reussi"):
         titre = "Résultat partiel (temps maximum atteint)" if etat.get("partiel") \
-            else "Terminé"
+            else "Pas pu vérifier" if etat.get("pas_verifie") else "Terminé"
     else:
         titre = "N'a pas marché" if etat["etat"] == "erreur" or etat.get("explication") \
             else "Terminé"

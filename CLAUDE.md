@@ -721,6 +721,8 @@ disque existe), une installation à la fois, jamais un outil payant, inconnu ou 
 Un échec est expliqué (`erreurs.expliquer_installation`) ; besoin des droits administrateur =
 renvoi vers `installer-linux.command`.
 
+**LinkChecker en français et erreur 503 (15/12/2026)** : sur la VM, LinkChecker parle français (« Résultat Erreur: 503… », « Fin. … 1 erreur trouvée.. ») et la lecture ne reconnaissait que l'anglais → « N'a pas marché ». `lectures._linkchecker` lit les deux langues. Page de départ en erreur (503, 403, 429…) = **« Pas pu vérifier »** (`lectures.pas_verifie`, `compte["pas_verifie"]`) : ni une panne de l'outil, ni un lien cassé, aucune clé de constat. Une sous-page en 5xx/429 n'est pas comptée comme cassée. `erreurs.py` traduit le 503 (surchargé, maintenance ou anti-robots, réessayer plus tard).
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section
