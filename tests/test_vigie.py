@@ -560,7 +560,7 @@ class Interface(Base):
                 if etat["etat"] != "en_cours":
                     break
                 time.sleep(0.05)
-            pages = ["/", "/outils-un", "/comparer", "/manuel", suivi[len(base):],
+            pages = ["/", "/outils-un", "/manuel", suivi[len(base):],
                      "/rapport/" + etat["rapport"]]
             for chemin in pages:
                 texte = urllib.request.urlopen(base + chemin).read().decode()
@@ -1243,29 +1243,31 @@ class Duel(unittest.TestCase):
         with self.assertRaises(ValueError):
             duel.comparer("secrets", {"dossier": "/dossier/qui/nexiste/pas"})
 
-    def test_page_comparer(self):
-        from vigie import duel
-        vrai = dict(duel.QUESTIONS)
-        duel.QUESTIONS.clear()
-        duel.QUESTIONS["essai"] = {"titre": "Question d'essai", "besoin": "domaine", "candidats": {
-            "Un": (None, lambda c, d: {"x"}), "Deux": (None, lambda c, d: {"x", "y"})}}
-        self.addCleanup(lambda: (duel.QUESTIONS.clear(), duel.QUESTIONS.update(vrai)))
+    def test_case_email_accueil_et_plus_de_comparer(self):
+        from vigie import combos
+        noms = [nom for nom, _ in combos.PAR_ID["email"]["etapes"]]
+        for outil in ("Holehe", "Blackbird", "GHunt", "Have I Been Pwned (adresse)"):
+            self.assertIn(outil, noms)
         with tempfile.TemporaryDirectory() as d:
             serveur = ThreadingHTTPServer(("127.0.0.1", 0), interface.fabrique(d, ""))
             threading.Thread(target=serveur.serve_forever, daemon=True).start()
             self.addCleanup(serveur.shutdown)
             self.addCleanup(serveur.server_close)
             base = f"http://127.0.0.1:{serveur.server_address[1]}"
-            self.assertIn("Question d&#x27;essai", urllib.request.urlopen(base + "/comparer").read().decode())
-            with self.assertRaises(urllib.error.HTTPError):
-                urllib.request.urlopen(base + "/comparer", data=b"question=essai")  # pas de domaine
-            reponse = urllib.request.urlopen(base + "/comparer", data=b"question=essai&domaine=ex.fr")
-            for _ in range(100):
-                texte = urllib.request.urlopen(reponse.geturl()).read().decode()
-                if "en cours" not in texte:
-                    break
-                time.sleep(0.05)
-            self.assertIn("Garder Deux", texte)
+            accueil = urllib.request.urlopen(base + "/").read().decode()
+            self.assertIn('id="chercher-email"', accueil)
+            self.assertIn('name="combo" value="email"', accueil)
+            self.assertNotIn("Comparer des outils", accueil)
+            with self.assertRaises(urllib.error.HTTPError) as absent:
+                urllib.request.urlopen(base + "/comparer")
+            self.assertEqual(absent.exception.code, 404)
+            # Sans la case d'accord : rien ne part, l'accueil le dit.
+            with self.assertRaises(urllib.error.HTTPError) as refus:
+                urllib.request.urlopen(base + "/combo/lancer", data=(
+                    b"combo=email&depuis=accueil&cible=jean%40exemple.fr"))
+            texte = refus.exception.read().decode()
+            self.assertIn('id="chercher-email"', texte)
+            self.assertIn("accord", texte)
 
     def test_familles_de_secrets_rapprochees(self):
         from vigie import duel
