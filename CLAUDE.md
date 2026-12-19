@@ -723,6 +723,14 @@ renvoi vers `installer-linux.command`.
 
 **LinkChecker en français et erreur 503 (15/12/2026)** : sur la VM, LinkChecker parle français (« Résultat Erreur: 503… », « Fin. … 1 erreur trouvée.. ») et la lecture ne reconnaissait que l'anglais → « N'a pas marché ». `lectures._linkchecker` lit les deux langues. Page de départ en erreur (503, 403, 429…) = **« Pas pu vérifier »** (`lectures.pas_verifie`, `compte["pas_verifie"]`) : ni une panne de l'outil, ni un lien cassé, aucune clé de constat. Une sous-page en 5xx/429 n'est pas comptée comme cassée. `erreurs.py` traduit le 503 (surchargé, maintenance ou anti-robots, réessayer plus tard).
 
+**Case « Chercher une adresse e-mail » (19/12/2026)** : demande d'Anass, sur l'accueil
+(`interface.bloc_email`, lien « Chercher un e-mail » dans la barre du haut) : une adresse + la
+case d'accord écrit → combo `email` (theHarvester, Holehe, Blackbird, **GHunt** ajouté, Have I
+Been Pwned adresse), une seule conclusion. Mêmes garde-fous que le combo (sans accord, rien ne
+part ; GHunt sauté s'il n'est pas relié). Champ caché `depuis=accueil` : un refus s'affiche sur
+l'accueil. **Onglet « Comparer des outils » retiré** (page `/comparer` et `interface_duel.py`
+supprimés ; `duel.py`/`banc.py` restent dans le code).
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section

@@ -5,6 +5,8 @@ Diagnostic de sécurité pour petites entreprises. Version 0.1.0 (socle).
 Vigie lance des contrôles, traduit les résultats en français de patron et
 produit un rapport : une page à imprimer, un texte et un fichier de données.
 
+**➡️ [Mes outils : la liste complète](MES-OUTILS.md)**, avec à quoi sert chacun.
+
 ## Règles d'usage
 
 1. Vigie ne s'utilise que sur la société d'un client qui a donné son accord écrit.
@@ -109,6 +111,7 @@ et Vigie continue de marcher quand l'un d'eux manque.
    et traduit ce que l'outil affiche en constats. Modèle : `modules/pseudos.py`.
 3. Inscrire l'adaptateur dans `vigie/modules/__init__.py`.
 4. Ajouter un essai avec une sortie d'exemple dans `tests/`.
+5. Ajouter sa ligne dans `MES-OUTILS.md`, pour que la liste reste complète.
 
 ## Les étapes
 
