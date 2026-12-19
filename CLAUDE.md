@@ -721,6 +721,14 @@ disque existe), une installation à la fois, jamais un outil payant, inconnu ou 
 Un échec est expliqué (`erreurs.expliquer_installation`) ; besoin des droits administrateur =
 renvoi vers `installer-linux.command`.
 
+**Case « Chercher une adresse e-mail » (19/12/2026)** : demande d'Anass, sur l'accueil
+(`interface.bloc_email`, lien « Chercher un e-mail » dans la barre du haut) : une adresse + la
+case d'accord écrit → combo `email` (theHarvester, Holehe, Blackbird, **GHunt** ajouté, Have I
+Been Pwned adresse), une seule conclusion. Mêmes garde-fous que le combo (sans accord, rien ne
+part ; GHunt sauté s'il n'est pas relié). Champ caché `depuis=accueil` : un refus s'affiche sur
+l'accueil. **Onglet « Comparer des outils » retiré** (page `/comparer` et `interface_duel.py`
+supprimés ; `duel.py`/`banc.py` restent dans le code).
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section

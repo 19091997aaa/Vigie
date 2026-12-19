@@ -20,7 +20,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import (__version__, interface_bilan, interface_collecte, interface_combos,
-               interface_duel, interface_ghunt, interface_graphiques, interface_manuel,
+               interface_ghunt, interface_graphiques, interface_manuel,
                installer_web, interface_outils, rapport)
 from .cli import dossier_rapport, lancer, nettoyer_domaine
 from .modeles import Cible, ControleImpossible
@@ -48,7 +48,7 @@ NAVIGATION = """<nav class="vigie-nav" aria-label="Navigation Vigie">
 <a href="/bilan">Bilan d'une cible</a>
 <a href="/collecte">Collecte manuelle</a>
 <a href="/ouvrir">Ouvrir un outil</a>
-<a href="/comparer">Comparer des outils</a>
+<a href="/#chercher-email">Chercher un e-mail</a>
 <a href="/manuel">Outils manuels</a>
 </nav>
 <style>
@@ -169,7 +169,8 @@ Sans cela, ces recherches ne sont pas faites.</p>
 <p class="aide">Contrôles rapides&nbsp;: {controles}. Tous lisent des informations publiques,
 sans action sur les machines de la société. Vous suivez chaque outil en direct.</p>
 </form>
-<p><a href="/outils-un">Lancer un outil</a> · <a href="/combos">Combos (plusieurs outils d'un coup)</a> · <a href="/bilan">Bilan d'une cible (tous les résultats réunis)</a> · <a href="/collecte">Collecte manuelle (colle les sorties de tes outils, Vigie fait le rapport)</a> · <a href="/ouvrir">Ouvrir un outil (sa propre interface)</a> · <a href="/comparer">Comparer des outils</a> · <a href="/manuel">Outils manuels (contrôles actifs, sur autorisation signée)</a></p>
+{bloc_email}
+<p><a href="/outils-un">Lancer un outil</a> · <a href="/combos">Combos (plusieurs outils d'un coup)</a> · <a href="/bilan">Bilan d'une cible (tous les résultats réunis)</a> · <a href="/collecte">Collecte manuelle (colle les sorties de tes outils, Vigie fait le rapport)</a> · <a href="/ouvrir">Ouvrir un outil (sa propre interface)</a> · <a href="/manuel">Outils manuels (contrôles actifs, sur autorisation signée)</a></p>
 <h2>Rapports déjà produits</h2>
 {rapports}
 </div>
@@ -327,11 +328,35 @@ def _liste_rapports(sortie):
         f"<li><a href='/rapport/{nom}'>{html.escape(nom)}</a></li>" for nom in noms) + "</ul>"
 
 
-def page_accueil(sortie, erreur=""):
+def bloc_email(erreur=""):
+    """La case « Chercher une adresse e-mail » de l'accueil (demande d'Anass, 19/12/2026) :
+    une adresse, un clic, et tous les outils qui cherchent sur une adresse tournent (le
+    combo « Une adresse e-mail » : mêmes garde-fous, même accord écrit obligatoire)."""
+    from . import combos
+    combo = combos.PAR_ID["email"]
+    noms = ", ".join(nom for nom, _ in combo["etapes"])
+    message = f"<p class='erreur'>{html.escape(erreur)}</p>" if erreur else ""
+    return f"""<h2 id="chercher-email">Chercher une adresse e-mail</h2>
+<p class="aide">Tape une adresse : Vigie lance d'un coup tous ses outils qui cherchent
+sur une adresse e-mail ({html.escape(noms)}), puis te donne une seule conclusion.</p>
+{message}<form method="post" action="/combo/lancer">
+<input type="hidden" name="combo" value="email"><input type="hidden" name="depuis" value="accueil">
+<label>Adresse e-mail
+<input name="cible" type="email" placeholder="contact@exemple.fr" required autocapitalize="none" autocomplete="off"></label>
+<label class="choix"><input type="checkbox" name="accord" value="oui">
+<span>{html.escape(combos.accord_de(combo))}</span></label>
+<button type="submit">Chercher cette adresse</button>
+<p class="aide">Sans la case cochée, Vigie ne lance rien (règle CNIL). Les fuites de données
+demandent une clé Have I Been Pwned (sinon « pas vérifié ») ; GHunt part seulement s'il est
+relié à un compte Google (page <a href="/ghunt">GHunt</a>).</p>
+</form>"""
+
+
+def page_accueil(sortie, erreur="", erreur_email=""):
     message = f"<p class='erreur'>{html.escape(erreur)}</p>" if erreur else ""
     controles = ", ".join(MODULES[nom]["nom"].lower() for nom in PAR_DEFAUT)
     return PAGE.format(css=rapport.CSS, cssform=CSS_FORM, logo=rapport.LOGO, message=message,
-                       controles=html.escape(controles),
+                       controles=html.escape(controles), bloc_email=bloc_email(erreur_email),
                        rapports=_liste_rapports(sortie), version=__version__)
 
 
@@ -401,14 +426,6 @@ def fabrique(sortie, code):
                 return
             if adresse.path == "/":
                 self._envoyer(200, page_accueil(sortie))
-                return
-            if adresse.path == "/comparer":
-                self._envoyer(200, interface_duel.page())
-                return
-            banc = re.fullmatch(r"/comparer/([A-Za-z0-9_-]{8,40})", adresse.path)
-            if banc and interface_duel.page_resultat(banc.group(1)):
-                self._envoyer(200, interface_duel.page_resultat(banc.group(1)),
-                              [("Cache-Control", "no-store")])
                 return
             if adresse.path == "/ouvrir":
                 self._envoyer(200, interface_graphiques.page())
@@ -519,16 +536,6 @@ def fabrique(sortie, code):
             origine = self.headers.get("Origin", "")
             if origine and urllib.parse.urlsplit(origine).netloc != self.headers.get("Host", ""):
                 self._envoyer(403, "<p>Formulaire refusé : il ne vient pas de Vigie.</p>")
-                return
-            if self.path == "/comparer":
-                taille = min(int(self.headers.get("Content-Length", "0") or 0), 4096)
-                corps = self.rfile.read(taille).decode("utf-8", "replace")
-                try:
-                    ident = interface_duel.lancer(corps)
-                except ValueError as erreur:
-                    self._envoyer(400, interface_duel.page(str(erreur)))
-                    return
-                self._envoyer(303, "", [("Location", f"/comparer/{ident}")])
                 return
             if self.path == "/ouvrir/lancer":
                 taille = min(int(self.headers.get("Content-Length", "0") or 0), 4096)
@@ -651,7 +658,10 @@ def fabrique(sortie, code):
                                                    sortie)
                     self._envoyer(303, "", [("Location", f"/combo/resultat/{ident}")])
                 except interface_outils.lancer_seul.Refus as erreur:
-                    self._envoyer(400, interface_combos.page(str(erreur)))
+                    if "depuis=accueil" in corps:     # la case e-mail de l'accueil
+                        self._envoyer(400, page_accueil(sortie, erreur_email=str(erreur)))
+                    else:
+                        self._envoyer(400, interface_combos.page(str(erreur)))
                 return
             if self.path == "/outil/lancer":
                 taille = min(int(self.headers.get("Content-Length", "0") or 0), 4096)
