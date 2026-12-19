@@ -142,17 +142,20 @@ COMBOS = [
              "automatiquement Sherlock et Maigret à sa place."},
     {"id": "email", "titre": "Une adresse e-mail", "genre": "personne",
      "cible": "email",
-     "but": "Sur quels sites l'adresse est inscrite (Holehe, Blackbird), ce que Google "
+     "but": "Sur quels sites l'adresse est inscrite (Consensus, Holehe, Blackbird), ce que Google "
             "montre publiquement sur elle (GHunt), si elle apparaît dans une fuite de "
             "données connue (Have I Been Pwned, avec une clé), et combien d'adresses "
             "publiques existent sur son domaine (theHarvester, qui compte sans lister).",
-     "etapes": [("theHarvester", "domaine_email"), ("Holehe", "cible"),
-                ("Blackbird", "cible"), ("GHunt", "cible"),
+     "etapes": [("theHarvester", "domaine_email"), ("Consensus", "cible"),
+                ("Holehe", "cible"), ("Blackbird", "cible"), ("GHunt", "cible"),
                 ("Have I Been Pwned (adresse)", "cible")],
      "accord": "adresse",
      "note": "La recherche de fuites demande une clé Have I Been Pwned (facultative) : "
              "sans clé, elle est notée « pas vérifiée » et le reste tourne normalement. "
              "GHunt ne part que s'il est relié à un compte Google (page GHunt). "
+             "Blackbird ne connaît que ~15 sites pour une adresse (c'est sa liste "
+             "complète) ; Holehe en vérifie ~120 et Consensus réunit les listes de "
+             "plusieurs outils. "
              "Pour une adresse Gmail, Outlook, Orange… theHarvester n'est pas lancé : "
              "fouiller tout le domaine d'un fournisseur ne dit rien sur la personne."},
     {"id": "failles", "titre": "Failles connues", "genre": "actif",

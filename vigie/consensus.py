@@ -135,31 +135,42 @@ def lecture(sortie, cible):
     c = comptes(sortie)
     surs, douteux = c["surs"], c["a_verifier"]
     pluriel = lambda n, mot: f"{n} {mot}{'s' if n > 1 else ''}"   # noqa: E731
+    adresse = "@" in (cible or "")          # Consensus lancé sur une adresse e-mail
+    quoi = "l'adresse" if adresse else "le pseudo"
     if not surs and not douteux:
-        return (f"Consensus ne voit le pseudo « {cible} » sur aucun site.",
+        return (f"Consensus ne voit {quoi} « {cible} » sur aucun site.",
                 "Il a vérifié des milliers de sites d'un coup : personne ne peut "
                 "retrouver de compte public à ce nom. C'est discret.", [], [])
     puces = []
     for nom, url in surs.items():
         n = c["listes"].get(nom) or 0
         recoupe = f" — site connu de {n} des outils réunis" if n > 1 else ""
-        puces.append(f"Ton pseudo est là : {nom} ({url}){recoupe}")
+        puces.append(f"{'Un compte existe' if adresse else 'Ton pseudo est là'} : "
+                     f"{nom} ({url}){recoupe}")
     for nom, url in douteux.items():
         puces.append(f"Peut-être là, à vérifier : {nom} ({url}) — indice faible (la page "
                      "ne prouve pas que c'est ce compte)")
     if surs:
         apercu = ", ".join(list(surs)[:6]) + (" …" if len(surs) > 6 else "")
-        l1 = f"Ton pseudo « {cible} » est visible sur {pluriel(len(surs), 'site')} : {apercu}."
-        l2 = (f"{SOURCE} : un site n'apparaît qu'une fois, même si plusieurs outils le "
-              "connaissent. Attention : un même pseudo peut appartenir à quelqu'un "
-              "d'autre, ouvre chaque lien pour vérifier.")
+        if adresse:
+            l1 = (f"L'adresse « {cible} » a un compte sur {pluriel(len(surs), 'site')} : "
+                  f"{apercu}.")
+            l2 = (f"{SOURCE} : un site n'apparaît qu'une fois, même si plusieurs outils le "
+                  "connaissent. Chaque compte est une porte d'entrée si le même mot de passe "
+                  "sert ailleurs.")
+        else:
+            l1 = (f"Ton pseudo « {cible} » est visible sur {pluriel(len(surs), 'site')} : "
+                  f"{apercu}.")
+            l2 = (f"{SOURCE} : un site n'apparaît qu'une fois, même si plusieurs outils le "
+                  "connaissent. Attention : un même pseudo peut appartenir à quelqu'un "
+                  "d'autre, ouvre chaque lien pour vérifier.")
         if douteux:
             l2 += (f" {pluriel(len(douteux), 'autre site')} à vérifier à la main "
                    "(indice faible).")
-        return l1, l2, puces, ["comptes_pseudo"]
-    return (f"Consensus voit le pseudo « {cible} » peut-être sur "
+        return l1, l2, puces, ["comptes_mail" if adresse else "comptes_pseudo"]
+    return (f"Consensus voit {quoi} « {cible} » peut-être sur "
             f"{pluriel(len(douteux), 'site')}, mais sans preuve solide.",
-            "Ce sont des indices faibles (la page ne cite pas clairement le pseudo) : "
+            f"Ce sont des indices faibles (la page ne cite pas clairement {quoi}) : "
             "ouvre chaque lien pour vérifier avant d'en parler.", puces, [])
 
 
