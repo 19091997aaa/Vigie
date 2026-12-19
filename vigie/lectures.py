@@ -1258,8 +1258,12 @@ def _joli(domaine):
 
 
 def comptes_adresse(sortie):
-    """Les sites où une ADRESSE a un compte (Holehe « [+] site », Blackbird « ✔️ [Site] »),
-    noms jolis (« Spotify »). Jamais l'adresse ni les morceaux de secours."""
+    """Les sites où une ADRESSE a un compte (Holehe « [+] site », Blackbird « ✔️ [Site] »,
+    Consensus : ses comptes sûrs), noms jolis (« Spotify »). Jamais l'adresse ni les
+    morceaux de secours."""
+    from . import consensus
+    if consensus.ressemble(sortie):
+        return list(consensus.comptes_surs(sortie))
     noms = []
     for ligne in _lignes(sortie):
         m = re.match(r"^\[\+\]\s+([a-z0-9.-]+\.[a-z]{2,})\b", ligne, re.I)
@@ -1272,38 +1276,77 @@ def comptes_adresse(sortie):
     return noms
 
 
+_HOLEHE = re.compile(r"^\[([+\-x])\]\s+([a-z0-9.-]+\.[a-z]{2,})\b", re.I)
+_RANG_HOLEHE = {"+": 0, "-": 1, "x": 2}
+
+
+def _holehe_sites(sortie):
+    """{site: signe} d'une sortie Holehe, dans l'ordre (« email » n'est pas un site)."""
+    sites = {}
+    for ligne in _lignes(sortie):
+        m = _HOLEHE.match(ligne)
+        if m and m.group(2).lower() != "email":
+            sites.setdefault(m.group(2).lower(), m.group(1).lower())
+    return sites
+
+
+def holehe_muets(sortie):
+    """Les sites qui n'ont pas répondu à Holehe (« [x] »)."""
+    return [s for s, signe in _holehe_sites(sortie).items() if signe == "x"]
+
+
+def fusionner_holehe(sorties):
+    """Plusieurs passages de Holehe réunis : pour chaque site, la réponse la plus claire
+    (compte trouvé, puis pas de compte, puis muet). Rendu au format de Holehe."""
+    meilleur = {}
+    for sortie in sorties:
+        for site, signe in _holehe_sites(sortie).items():
+            if site not in meilleur or _RANG_HOLEHE[signe] < _RANG_HOLEHE[meilleur[site]]:
+                meilleur[site] = signe
+    if len(sorties) == 1 or not meilleur:
+        return sorties[0] if sorties else ""
+    lignes = [f"[{signe}] {site}" for site, signe in meilleur.items()]
+    lignes.append(f"{len(meilleur)} websites checked ({len(sorties)} passages réunis par "
+                  "Vigie)")
+    return "\n".join(lignes)
+
+
 def _holehe(sortie, cible):
     """Holehe : « [+] site » = un compte existe, « [-] » = pas de compte, « [x] » = le
     site a refusé de répondre. Les morceaux d'adresse ou de téléphone de secours que
-    Holehe ajoute ne sont jamais recopiés."""
-    oui, non, muets = [], 0, 0
-    for ligne in _lignes(sortie):
-        m = re.match(r"^\[([+\-x])\]\s+([a-z0-9.-]+\.[a-z]{2,})\b", ligne, re.I)
-        if not m:
-            continue
-        signe, domaine = m.group(1), m.group(2).lower()
-        if domaine in ("email",):
-            continue
-        if signe == "+":
-            oui.append(domaine)
-        elif signe == "-":
-            non += 1
-        else:
-            muets += 1
+    Holehe ajoute ne sont jamais recopiés. Plusieurs passages (lancer_seul._relancer_holehe)
+    arrivent déjà réunis : un site = une ligne."""
+    sites = _holehe_sites(sortie)
+    oui = [d for d, signe in sites.items() if signe == "+"]
+    non = sum(1 for signe in sites.values() if signe == "-")
+    muets = sum(1 for signe in sites.values() if signe == "x")
     total = re.search(r"(\d+)\s+websites? checked", _propre(sortie))
     if not oui and not non and not total:
         return None
+    puces_muets = []
+    if muets:
+        passages = re.search(r"\((\d+) passages réunis", sortie or "")
+        essais = int(passages.group(1)) - 1 if passages else 0
+        puces_muets.append(
+            f"{_pluriel(muets, 'site')} n'{'ont' if muets > 1 else 'a'} pas voulu répondre "
+            "(trop de questions d'un coup)"
+            + (f", même après {essais} nouvel{'s' if essais > 1 else ''} "
+               f"essai{'s' if essais > 1 else ''} avec une pause" if essais else "")
+            + " : on ne sait pas.")
+    vus = len(sites) or (int(total.group(1)) if total else 0)
     if not oui:
-        return (f"L'adresse {cible} n'a de compte sur aucun des "
-                f"{total.group(1) if total else non} sites vérifiés.",
+        if muets:
+            return (f"L'adresse {cible} n'a de compte sur aucun des {non} sites qui ont "
+                    f"répondu (sur {vus} vérifiés).",
+                    "Les autres n'ont pas répondu : on ne peut rien dire pour eux.",
+                    puces_muets, [])
+        return (f"L'adresse {cible} n'a de compte sur aucun des {vus or non} sites vérifiés.",
                 "Peu de traces en ligne pour cette adresse : c'est discret.", [], [])
     noms = [_joli(d) for d in oui]
     puces = [f"Un compte existe sur : {_joli(d)} ({d})" for d in oui]
     if non:
         puces.append(f"Pas de compte sur {_pluriel(non, 'autre site', 'autres sites')}.")
-    if muets:
-        puces.append(f"{_pluriel(muets, 'site')} n'{'ont' if muets > 1 else 'a'} pas voulu "
-                     "répondre (trop de questions d'un coup) : on ne sait pas.")
+    puces += puces_muets
     return (f"L'adresse {cible} a un compte sur {_pluriel(len(oui), 'site')} : "
             + ", ".join(noms[:6]) + (" …" if len(noms) > 6 else "") + ".",
             (f"Sur {_pluriel(non, 'autre site vérifié', 'autres sites vérifiés')}, elle n'a "
@@ -1334,7 +1377,8 @@ def _blackbird(sortie, cible):
                      "répondu (réseau ou protection anti-robots) : on ne sait pas.")
     if not trouves:
         return (f"Blackbird ne voit l'adresse {cible} sur aucun des {nb} sites vérifiés.",
-                "Peu de traces en ligne pour cette adresse : c'est discret.", puces, [])
+                "Pour une adresse, Blackbird ne connaît qu'une quinzaine de sites (c'est "
+                "toute sa liste) : Holehe et Consensus en vérifient bien plus.", puces, [])
     noms = sorted(trouves, key=str.lower)
     return (f"L'adresse {cible} a un compte sur {_pluriel(len(noms), 'site')} : "
             + ", ".join(noms[:6]) + (" …" if len(noms) > 6 else "") + ".",
@@ -1859,9 +1903,9 @@ RIEN = {
     "httpx": "Le site ne répond pas à cette adresse (éteint, ou bloque les robots). "
              "Vérifie l'adresse dans un navigateur.",
     "dnsx": "Aucun nom de ce domaine ne répond : vérifie l'orthographe du domaine.",
-    "consensus": "Consensus n'a trouvé ce pseudo sur aucun des sites vérifiés (il réunit "
-                 "les listes de 19 outils) : personne ne peut retrouver de compte public à "
-                 "ce nom.",
+    "consensus": "Consensus n'a trouvé ce pseudo ou cette adresse sur aucun des sites "
+                 "vérifiés (il réunit les listes de 19 outils, dont Holehe) : personne ne "
+                 "peut retrouver de compte public.",
     "sherlock": "Ce pseudo n'a été trouvé sur aucun des sites vérifiés.",
     "maigret": "Ce pseudo n'a été trouvé sur aucun des sites vérifiés.",
     "social analyzer": "Ce pseudo n'a été trouvé sur aucun réseau social vérifié.",

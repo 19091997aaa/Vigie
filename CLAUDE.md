@@ -729,6 +729,16 @@ part ; GHunt sauté s'il n'est pas relié). Champ caché `depuis=accueil` : un r
 l'accueil. **Onglet « Comparer des outils » retiré** (page `/comparer` et `interface_duel.py`
 supprimés ; `duel.py`/`banc.py` restent dans le code).
 
+**Recherche e-mail élargie (19/12/2026)** : retour d'Anass (« il regarde que sur 15 sites »,
+« Holehe : 77 n'ont pas voulu répondre »). Blackbird ne connaît que **16 sites pour une adresse**
+(toute sa liste `email-data.json`, 15 sans `--no-nsfw`) : normal, dit dans sa lecture.
+**Consensus** accepte aussi une adresse (fiche cible `pseudo_ou_email`, `email:` au lieu de
+`username:` dans `lancer_seul.ligne_lancement`, toujours `--no-breach`, jamais `--allow-loud`)
+et entre dans le combo `email`. **Holehe** interroge ~120 sites d'un coup sans réglage de
+vitesse : `lancer_seul._relancer_holehe` fait une pause (45 s puis 90 s) et le relance 2 fois
+au plus tant que des sites sont muets ; `lectures.fusionner_holehe` garde pour chaque site la
+réponse la plus claire (trouvé > pas de compte > muet).
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section

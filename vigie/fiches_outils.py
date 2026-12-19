@@ -30,6 +30,7 @@ CIBLES = {
     "pseudo": ("un pseudo", "jean_dupont"),
     "email": ("une adresse e-mail", "contact@exemple.fr"),
     "domaine_ou_email": ("un nom de domaine ou une adresse e-mail", "exemple.fr"),
+    "pseudo_ou_email": ("un pseudo ou une adresse e-mail", "jean_dupont"),
     "telephone": ("un numéro de téléphone", "+33612345678"),
     "fichier": ("un fichier sur cet ordinateur", "/home/moi/photo.jpg"),
     "dossier": ("un dossier sur cet ordinateur", "/home/moi/projet"),
@@ -72,7 +73,8 @@ FICHES = {
     # Jamais --allow-loud (préviendrait la personne), --ai, ni -r (suivrait d'autres gens).
     "consensus": _f("cherche un pseudo sur des milliers de sites en réunissant 19 outils "
                     "(Sherlock, Maigret, WhatsMyName…), sans doublon et en disant si chaque "
-                    "compte est sûr ou à vérifier", "pseudo",
+                    "compte est sûr ou à vérifier (marche aussi sur une adresse e-mail)",
+                    "pseudo_ou_email",
                     ligne=["consensus", "scan", "username:{cible}", "--jsonl", "--no-breach",
                            "--no-extract", "--top", "3000", "--timeout", "15",
                            "--no-update-check", "--no-color", "--no-footer",
@@ -669,6 +671,10 @@ def adapter_cible(nom, cible, fiche_outil):
         if genre == "email":
             return cible.lower(), ""
         attendu = "domaine"            # sinon : mêmes règles qu'un domaine
+    if attendu == "pseudo_ou_email":
+        if genre == "email":
+            return cible.lower(), ""
+        attendu = "pseudo"             # sinon : mêmes règles qu'un pseudo
     if attendu == "domaine":
         if genre == "domaine":
             return cible.lower(), ""

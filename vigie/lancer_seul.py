@@ -15,6 +15,7 @@ import os
 import re
 import urllib.parse
 import shlex
+import time
 
 from . import erreurs, fiches_outils, lanceur, manuel, outils, registre
 
@@ -102,7 +103,11 @@ def ligne_lancement(nom, cible):
     #    catalogue est fausse ou absente.
     ligne_fiche = fiches_outils.fiche(cle).get("ligne")
     if ligne_fiche:
-        return (ligne_fiche[0], [a.replace("{cible}", cible) for a in ligne_fiche[1:]], True)
+        args = ligne_fiche[1:]
+        if "@" in (cible or ""):
+            # Consensus sur une adresse : « email:… » au lieu de « username:… » (19/12/2026).
+            args = [a.replace("username:{cible}", "email:{cible}") for a in args]
+        return (ligne_fiche[0], [a.replace("{cible}", cible) for a in args], True)
     # 4. Ligne devinée depuis l'usage du catalogue.
     fiche = info(nom)
     if fiche:
@@ -399,6 +404,8 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None,
     if vrai_nom.lower() == "user-scanner" and compte.get("lance") \
             and not compte.get("depasse"):
         _relancer_user_scanner(commande, prepa["cible"], compte, delai, options)
+    if vrai_nom.lower() == "holehe" and compte.get("lance") and not compte.get("depasse"):
+        _relancer_holehe(commande, arguments, compte, delai, options)
     compte["outil"] = vrai_nom
     compte["cible"] = prepa["cible"]
     compte["verifiee"] = verifiee
@@ -451,6 +458,30 @@ def _relancer_user_scanner(commande, cible, compte, delai, options):
         compte["sortie"] = (compte.get("sortie") or "") + \
             "\n# 2e essai des sites qui n'avaient pas répondu\n" + second["sortie"]
         compte["relance"] = len(modules)
+
+
+# Holehe : pauses avant chaque nouvel essai des sites qui ont refusé de répondre.
+PAUSES_HOLEHE = (45, 90)
+
+
+def _relancer_holehe(commande, arguments, compte, delai, options, attendre=time.sleep):
+    """Holehe interroge ~120 sites d'un coup, sans réglage de vitesse : sur la VM, 77
+    sites répondaient « trop de questions d'un coup » (Anass, 19/12/2026). Vigie fait une
+    pause puis le relance, 2 fois au plus, tant que des sites n'ont pas répondu, et garde
+    pour chaque site la réponse la plus claire (compte trouvé > pas de compte > muet)."""
+    from . import lectures
+    sorties = [compte.get("sortie") or ""]
+    for pause in PAUSES_HOLEHE:
+        if not lectures.holehe_muets(lectures.fusionner_holehe(sorties)):
+            break
+        attendre(pause)
+        essai = _lancer_commande(commande, arguments, min(delai, 600), **options)
+        if not (essai.get("sortie") or "").strip():
+            break
+        sorties.append(essai["sortie"])
+    if len(sorties) > 1:
+        compte["sortie"] = lectures.fusionner_holehe(sorties)
+        compte["relance"] = len(sorties) - 1
 
 
 def duree(secondes):
