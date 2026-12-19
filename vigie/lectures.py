@@ -1021,18 +1021,109 @@ def _pa11y(sortie, cible):
             "sécurité.", [])
 
 
+# LinkChecker parle la langue de la machine : en anglais « That's it. 3 links in 3 URLs
+# checked. 0 warnings found. 1 error found. », en français (VM d'Anass, 15/12/2026)
+# « Fin. 1 link in 1 URL checked. 0 avertissements trouvées.. 1 erreur trouvée.. ».
+_LC_BILAN = re.compile(r"(\d+) links? in (\d+) URLs?\s+checked\.?.*?(\d+) (?:warnings?|"
+                       r"avertissements?) (?:found|trouv).*?(\d+) (?:errors?|erreurs?) "
+                       r"(?:found|trouv)", re.I | re.S)
+_LC_URL = re.compile(r"^URL\s+`(.*)'\s*$")
+_LC_PARENT = re.compile(r"^(?:Parent URL|URL parente)\s", re.I)
+_LC_ERREUR = re.compile(r"^(?:Result|Résultat)\s+(?:Error|Erreur)\s*:\s*(.*)$", re.I)
+# Ce que le site a répondu, en clair. Les codes « temporaires » ne sont pas des liens
+# cassés : la page existe, le serveur n'a pas voulu ou pas pu répondre à ce moment-là.
+CODES_HTTP = {
+    "503": "« indisponible pour le moment » (erreur 503)",
+    "502": "« passerelle en panne » (erreur 502)",
+    "504": "« serveur trop lent à répondre » (erreur 504)",
+    "500": "« erreur interne du serveur » (erreur 500)",
+    "429": "« trop de demandes, ralentissez » (erreur 429)",
+    "403": "« accès refusé » (erreur 403)",
+    "401": "« identification demandée » (erreur 401)",
+    "404": "« page introuvable » (erreur 404)",
+}
+_LC_TEMPORAIRES = {"429", "500", "502", "503", "504"}
+
+
+def _linkchecker_erreurs(texte):
+    """[(adresse, code ou "", message, page_de_depart)] des liens en erreur."""
+    trouve, url, parent = [], "", False
+    for ligne in texte.splitlines():
+        ligne = ligne.strip()
+        m = _LC_URL.match(ligne)
+        if m:
+            url, parent = m.group(1), False
+            continue
+        if _LC_PARENT.match(ligne):
+            parent = True
+            continue
+        m = _LC_ERREUR.match(ligne)
+        if m and url:
+            message = m.group(1).strip()
+            code = re.match(r"(\d{3})\b", message)
+            trouve.append((url, code.group(1) if code else "", message, not parent))
+    return trouve
+
+
 def _linkchecker(sortie, cible):
-    m = re.search(r"(\d+) links? in (\d+) URLs? checked\.\s*(\d+) warnings? found\.\s*"
-                  r"(\d+) errors? found", _propre(sortie))
+    texte = _propre(sortie)
+    m = _LC_BILAN.search(texte)
     if not m:
         return None
     liens, _, avert, err = (int(x) for x in m.groups())
+    erreurs = _linkchecker_erreurs(texte)
+    depart = next((e for e in erreurs if e[3]), None)
+    if depart:
+        # La page de départ elle-même n'a pas répondu : LinkChecker n'a rien pu vérifier.
+        # Ce n'est ni un lien cassé, ni une panne de l'outil (lamigo.fr, 15/12/2026).
+        _, code, message, _ = depart
+        quoi = CODES_HTTP.get(code) or f"« {message} »"
+        if code == "503":
+            sens = ("Le serveur du site est surchargé, en maintenance, ou une protection "
+                    "anti-robots (pare-feu) bloque l'outil. Ce n'est pas un lien cassé ni une "
+                    "faille : réessaie plus tard. Si le site s'ouvre normalement dans ton "
+                    "navigateur, c'est la protection anti-robots qui a dit non.")
+        elif code in _LC_TEMPORAIRES:
+            sens = ("Le serveur du site n'a pas pu répondre à ce moment-là (surchargé, en "
+                    "panne passagère, ou une protection anti-robots qui freine l'outil). "
+                    "Réessaie plus tard.")
+        elif code in ("401", "403"):
+            sens = ("Le site refuse l'outil : souvent une protection anti-robots, ou un site "
+                    "fermé au public. Si le site s'ouvre dans ton navigateur, c'est la "
+                    "protection anti-robots.")
+        else:
+            sens = ("Vérifie l'adresse tapée et ouvre-la dans ton navigateur : si elle "
+                    "s'affiche, réessaie plus tard.")
+        return (f"Le site a répondu {quoi} dès la page de départ : aucun lien n'a pu être "
+                "vérifié.", sens + " Rien n'est compté comme problème du site.", [], [])
+    temporaires = [e for e in erreurs if e[1] in _LC_TEMPORAIRES]
+    casses = max(err - len(temporaires), 0)
+    puces = []
+    if temporaires:
+        n = len(temporaires)
+        puces.append(f"{_pluriel(n, 'page')} n'{'a' if n == 1 else 'ont'} pas répondu sur "
+                     "le moment (serveur surchargé ou protection anti-robots) : pas "
+                     f"{'comptée comme cassée' if n == 1 else 'comptées comme cassées'}, à "
+                     "revérifier plus tard.")
     return (f"{_pluriel(liens, 'lien')} {'vérifiés' if liens > 1 else 'vérifié'} : "
-            f"{_pluriel(err, 'lien cassé', 'liens cassés')}, {_pluriel(avert, 'avertissement')}.",
+            f"{_pluriel(casses, 'lien cassé', 'liens cassés')}, {_pluriel(avert, 'avertissement')}.",
             ("Des liens cassés donnent une image négligée et peuvent être repris par un "
-             "pirate s'ils pointent vers un site disparu." if err
-             else "Aucun lien cassé : le site est bien entretenu."), [],
-            ["liens_casses"] if err else [])
+             "pirate s'ils pointent vers un site disparu." if casses
+             else "Aucun lien cassé : le site est bien entretenu."), puces,
+            ["liens_casses"] if casses else [])
+
+
+def pas_verifie(nom, sortie):
+    """L'outil a bien tourné, mais la cible ne l'a pas laissé faire sa vérification
+    (LinkChecker : page de départ en 503). La raison en français, ou ""."""
+    if (nom or "").strip().lower() != "linkchecker":
+        return ""
+    depart = next((e for e in _linkchecker_erreurs(_propre(sortie)) if e[3]), None)
+    if not depart:
+        return ""
+    quoi = CODES_HTTP.get(depart[1]) or f"« {depart[2]} »"
+    return (f"LinkChecker a bien tourné, mais le site lui a répondu {quoi} : il n'a pas pu "
+            "vérifier les liens. Ce n'est pas une panne de l'outil ni de Vigie.")
 
 
 def _gowitness(sortie, cible):

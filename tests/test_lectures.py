@@ -189,6 +189,48 @@ class TestRetoursDu30Soir(unittest.TestCase):
         sortie = "That's it. 52 links in 52 URLs checked. 0 warnings found. 1 error found."
         self.assertTrue(lectures.comprend("LinkChecker", sortie, "x"))
 
+    # Sorties réelles de LinkChecker 10.6 en français (VM d'Anass, lamigo.fr, 15/12/2026).
+    LC_503_FR = ("URL                   `https://lamigo.fr/'\n"
+                 "URL Réelle            https://lamigo.fr/\n"
+                 "Temps de vérification 0.005 secondes\n"
+                 "Résultat              Erreur: 503 Service Temporarily Unavailable\n\n"
+                 "Statistiques :\n"
+                 "Fin. 1 link in 1 URL checked. 0 avertissements trouvées.. 1 erreur trouvée..\n")
+    LC_SOUS_PAGES_FR = (
+        "URL                   `/a'\nURL parente           https://x.fr/, ligne 1, col. 13\n"
+        "Résultat              Erreur: 404 Not Found\n\n"
+        "URL                   `/b'\nURL parente           https://x.fr/, ligne 1, col. 31\n"
+        "Résultat              Erreur: 503 Service Temporarily Unavailable\n\n"
+        "Fin. 4 links in 4 URLs checked. 0 avertissements trouvées.. 2 erreurs trouvées..\n")
+
+    def test_linkchecker_503_des_le_depart_pas_verifie(self):
+        sortie = self.LC_503_FR
+        self.assertTrue(lectures.comprend("LinkChecker", sortie, "lamigo.fr"))
+        self.assertIn("503", lectures.pas_verifie("LinkChecker", sortie))
+        texte = lectures.resumer("LinkChecker", sortie, "lamigo.fr")
+        self.assertIn("indisponible pour le moment", texte)
+        self.assertIn("anti-robots", texte)
+        self.assertNotIn("liens vérifiés", texte)
+        self.assertNotIn("Service Temporarily", texte)
+        # Version anglaise (machine en anglais) : même lecture.
+        anglais = sortie.replace("Résultat  ", "Result    ").replace("Erreur", "Error") \
+            .replace("0 avertissements trouvées.. 1 erreur trouvée..",
+                     "0 warnings found. 1 error found.")
+        self.assertIn("503", lectures.pas_verifie("LinkChecker", anglais))
+
+    def test_linkchecker_503_sur_une_sous_page_pas_un_lien_casse(self):
+        texte = lectures.resumer("LinkChecker", self.LC_SOUS_PAGES_FR, "x.fr")
+        self.assertIn("4 liens vérifiés : 1 lien cassé", texte)
+        self.assertIn("1 page n'a pas répondu sur le moment", texte)
+        self.assertEqual(lectures.pas_verifie("LinkChecker", self.LC_SOUS_PAGES_FR), "")
+
+    def test_erreur_503_traduite(self):
+        from vigie import erreurs
+        texte = erreurs.expliquer("Résultat Erreur: 503 Service Temporarily Unavailable")
+        self.assertEqual(len(texte), 1)
+        self.assertIn("indisponible pour le moment", texte[0])
+        self.assertIn("réessaie plus tard", texte[0])
+
     def test_ce_qui_peut_se_passer_vient_des_consequences(self):
         from vigie import consequences
         donnees = {"domain": "x.fr", "spf": {"record": "v=spf1 ~all", "valid": True},
