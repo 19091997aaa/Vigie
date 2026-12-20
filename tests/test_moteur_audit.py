@@ -5,8 +5,8 @@ import os
 import tempfile
 import unittest
 
-from vigie import (approvals, bench_logger, cles_ia, essai_moteur, graph, guard,
-                   retention, session)
+from vigie import (approvals, bench_logger, cles_ia, decepticon, essai_moteur, graph,
+                   guard, retention, session)
 
 
 class MemoireGraphe(unittest.TestCase):
@@ -227,6 +227,78 @@ class Budget2(unittest.TestCase):
                     cles_ia.enregistrer_budget("beaucoup")
             finally:
                 del os.environ["XDG_CONFIG_HOME"]
+
+
+class BrancherDecepticon(unittest.TestCase):
+    EXEMPLE = ("ANTHROPIC_API_KEY=your-anthropic-key-here\n"
+               "# OLLAMA_API_BASE=http://host.docker.internal:11434\n"
+               "OLLAMA_MODEL=qwen3-coder:30b\n"
+               "DECEPTICON_MODEL_PROFILE=max\n"
+               "DECEPTICON_AUTH_PRIORITY=\n")
+
+    def test_env_local_uniquement_via_proxy(self):
+        corps = decepticon.composer_env(self.EXEMPLE, "llama3.2:3b", via_proxy=True)
+        # Priorité : le proxy de Vigie d'abord, Ollama en repli.
+        self.assertIn("DECEPTICON_AUTH_PRIORITY=custom_openai_api,ollama_local", corps)
+        self.assertIn("CUSTOM_OPENAI_API_BASE=http://host.docker.internal:8790/v1", corps)
+        self.assertIn("OLLAMA_MODEL=llama3.2:3b", corps)
+        self.assertIn("DECEPTICON_MODEL_PROFILE=eco", corps)
+        # La clé en ligne garde sa valeur d'exemple (Decepticon l'ignore) : jamais activée.
+        self.assertIn("ANTHROPIC_API_KEY=your-anthropic-key-here", corps)
+        # Pas de doublon de réglage.
+        self.assertEqual(corps.count("DECEPTICON_AUTH_PRIORITY="), 1)
+        self.assertEqual(corps.count("OLLAMA_MODEL="), 1)
+        self.assertEqual(corps.count("DECEPTICON_MODEL_PROFILE="), 1)
+
+    def test_env_sans_proxy_ollama_direct(self):
+        corps = decepticon.composer_env(self.EXEMPLE, "m", via_proxy=False)
+        self.assertIn("DECEPTICON_AUTH_PRIORITY=ollama_local", corps)
+        self.assertNotIn("CUSTOM_OPENAI", corps)
+
+    def test_env_sans_exemple_a_un_entete(self):
+        corps = decepticon.composer_env("", "m", via_proxy=True)
+        self.assertIn("IA LOCALE UNIQUEMENT", corps)
+        self.assertIn("CUSTOM_OPENAI_MODEL=m", corps)
+
+    def test_ecrire_env_ne_touche_pas_un_existant(self):
+        with tempfile.TemporaryDirectory() as d:
+            ancien_fichier, ancien_dossier = decepticon.FICHIER_ENV, decepticon.DOSSIER_REGLAGES
+            decepticon.DOSSIER_REGLAGES = d
+            decepticon.FICHIER_ENV = os.path.join(d, ".env")
+            try:
+                with open(decepticon.FICHIER_ENV, "w") as f:
+                    f.write("DEJA=1\n")
+                ecrit, _ = decepticon.ecrire_env(modele_ollama="m")
+                self.assertFalse(ecrit)
+                self.assertEqual(open(decepticon.FICHIER_ENV).read(), "DEJA=1\n")
+                # forcer=True : écrit nos réglages locaux.
+                ecrit, _ = decepticon.ecrire_env(modele_ollama="m", forcer=True)
+                self.assertTrue(ecrit)
+                self.assertIn("CUSTOM_OPENAI_MODEL=m", open(decepticon.FICHIER_ENV).read())
+                self.assertEqual(oct(os.stat(decepticon.FICHIER_ENV).st_mode & 0o777), oct(0o600))
+            finally:
+                decepticon.FICHIER_ENV, decepticon.DOSSIER_REGLAGES = ancien_fichier, ancien_dossier
+
+    def test_depot_officiel_pas_un_fork(self):
+        self.assertEqual(decepticon.DEPOT, "https://github.com/BitterSecurity/Decepticon")
+
+
+class ProxyEcouteDocker(unittest.TestCase):
+    def test_filtre_prive_vs_public(self):
+        for local in ("127.0.0.1", "localhost", "172.17.0.1", "10.1.2.3", "192.168.1.5"):
+            self.assertTrue(bench_logger._est_prive(local), local)
+        for dehors in ("8.8.8.8", "1.1.1.1", ""):
+            self.assertFalse(bench_logger._est_prive(dehors), dehors)
+
+    def test_config_loopback_par_defaut(self):
+        with self.assertRaises(bench_logger.ConfigRefusee):
+            bench_logger.verifier_config(hote="0.0.0.0")
+        # Mode Docker : permis (le filtre ferme la porte au reste du réseau).
+        bench_logger.verifier_config(hote="0.0.0.0", ecoute_docker=True)
+
+    def test_ia_distante_toujours_refusee(self):
+        with self.assertRaises(bench_logger.ConfigRefusee):
+            bench_logger.verifier_config(amont="http://8.8.8.8:11434/v1")
 
 
 if __name__ == "__main__":

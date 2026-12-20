@@ -335,6 +335,16 @@ def main(arguments=None):
                                     "(tokens, budget, accords)")
     prx.add_argument("--port", type=int, default=None)
     prx.add_argument("--amont", default=None, help="l'IA à mesurer (défaut : Ollama local)")
+    prx.add_argument("--ecoute-docker", action="store_true",
+                     help="joignable par Decepticon (conteneurs Docker de cette machine), "
+                          "fermé au reste du réseau")
+
+    bdc = commandes.add_parser("brancher-decepticon",
+                               help="copier Decepticon (dépôt officiel) et le régler pour "
+                                    "l'IA locale (RGPD)")
+    bdc.add_argument("--dest", default=None, help="dossier des outils (ex. /opt/vigie-outils)")
+    bdc.add_argument("--sans-proxy", action="store_true",
+                     help="Ollama direct, sans le proxy-ia de Vigie (jetons/budget/accords)")
 
     commandes.add_parser("essai-moteur",
                          help="jouer le test des 3 runs (rappel/précision/variance, simulé)")
@@ -676,12 +686,20 @@ def main(arguments=None):
     if args.commande == "proxy-ia":
         from . import bench_logger
         try:
-            bench_logger.lancer(port=args.port or bench_logger.PORT, amont=args.amont)
+            bench_logger.lancer(port=args.port or bench_logger.PORT, amont=args.amont,
+                                ecoute_docker=getattr(args, "ecoute_docker", False))
         except bench_logger.ConfigRefusee as refus:
             raise SystemExit(str(refus))
         except ModuleNotFoundError:
             raise SystemExit("Il manque fastapi et uvicorn. Installe-les : "
                              "pip install fastapi uvicorn")
+        return
+
+    if args.commande == "brancher-decepticon":
+        from . import decepticon
+        for ligne in decepticon.brancher(dossier_outils=args.dest,
+                                          via_proxy=not args.sans_proxy):
+            print(ligne)
         return
 
     if args.commande == "essai-moteur":
