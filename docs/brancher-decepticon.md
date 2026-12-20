@@ -8,6 +8,45 @@ machine d'Anass. Aucune donnée de client ne sort de la machine.
 Tout se fait **sans toucher au code de Decepticon** : Vigie se met **entre** Decepticon et
 l'IA (un proxy), et lit le résultat. On reste donc compatible Apache-2.0 (code original).
 
+Decepticon reste un outil **GATE** (offensif) : jamais dans un diagnostic, jamais dans un
+enchaînement automatique. On le lance **à la main**, sur une **cible autorisée**.
+
+---
+
+## 0. Ce que l'installeur fait désormais tout seul (20/12/2026)
+
+L'installeur Linux (`installer-linux.command`) prépare Decepticon **sans aucune étape à
+taper** :
+
+1. il pose `fastapi` + `uvicorn` (les dépendances du proxy-ia) ;
+2. il copie le **dépôt officiel** de Decepticon (`BitterSecurity/Decepticon`, Apache-2.0,
+   **aucun fork**) dans le dossier des outils ;
+3. il écrit d'avance les réglages de Decepticon (`~/.decepticon/.env`) pour qu'il
+   n'utilise **que l'IA locale** : il essaie d'abord le proxy-ia de Vigie, et bascule tout
+   seul sur l'Ollama local si le proxy n'est pas lancé. **Aucune clé d'IA en ligne** : rien
+   ne sort de la machine (RGPD). Il ne touche **jamais** un `.env` déjà présent.
+
+À faire pour le même résultat hors installeur (ou pour réparer) :
+
+```
+python3 -m vigie brancher-decepticon            # copie + réglages IA locale
+python3 -m vigie brancher-decepticon --sans-proxy   # Ollama direct, sans le compteur Vigie
+```
+
+Les réglages imposés dans `~/.decepticon/.env` :
+
+| Réglage | Valeur | Pourquoi |
+|---|---|---|
+| `DECEPTICON_AUTH_PRIORITY` | `custom_openai_api,ollama_local` | proxy-ia d'abord, Ollama en repli — **toujours local** |
+| `CUSTOM_OPENAI_API_BASE` | `http://host.docker.internal:8790/v1` | le proxy-ia de Vigie, vu depuis le conteneur Docker |
+| `OLLAMA_API_BASE` / `OLLAMA_MODEL` | Ollama local + le modèle posé par Vigie | le repli |
+| `DECEPTICON_MODEL_PROFILE` | `eco` | petits modèles, adaptés à une VM sans carte graphique |
+
+Decepticon est maintenant une **pile Docker** (passerelle LiteLLM, PostgreSQL, Neo4j, bac à
+sable Kali). Vigie **ne la construit pas** : la commande `decepticon` de l'outil la
+construit au 1er lancement (plusieurs Go, une fois). Anass n'a plus qu'à lancer le proxy,
+puis Decepticon, et faire ses 3 runs.
+
 ---
 
 ## 1. Le proxy de mesure (tokens + budget + accords)
@@ -15,42 +54,42 @@ l'IA (un proxy), et lit le résultat. On reste donc compatible Apache-2.0 (code 
 Decepticon parle à une IA « compatible OpenAI ». On le fait parler au proxy de Vigie, qui
 transmet à Ollama et note tout au passage.
 
-**Lancer le proxy** (garde ce terminal ouvert, les demandes d'accord s'y affichent) :
+**Lancer le proxy** — double-clique sur `lancer-proxy-ia.command`, ou :
 
 ```
-python3 -m vigie proxy-ia
+python3 -m vigie proxy-ia --ecoute-docker
 ```
 
-Il écoute sur `http://127.0.0.1:8790/v1` et transmet à Ollama (`127.0.0.1:11434`).
+Garde ce terminal ouvert : les demandes d'accord s'y affichent.
 
-**Côté Decepticon / LiteLLM**, mettre comme base d'API le proxy, et ajouter deux en-têtes
-pour que chaque appel soit rangé par run et par outil :
+Le proxy transmet à Ollama (`127.0.0.1:11434`). Decepticon tournant **dans Docker**, le
+proxy écoute avec `--ecoute-docker` pour que les conteneurs de **cette** machine puissent
+l'atteindre (adresse `host.docker.internal`). Un filtre **refuse toute adresse qui n'est
+pas locale ou privée** : le reste du réseau ne peut pas s'en servir. Sans
+`--ecoute-docker`, il n'écoute que `127.0.0.1` (pour un Decepticon lancé hors Docker).
+
+> **À confirmer sur la VM** (non testable hors d'elle) : qu'un conteneur Decepticon joint
+> bien le proxy via `host.docker.internal:8790`. Si ce n'est pas le cas, Decepticon
+> bascule tout seul sur l'Ollama local (toujours RGPD) ; le compteur de jetons/budget de
+> Vigie n'est alors pas dans la boucle. Dans ce cas, voir la note Docker ci-dessous.
+
+Si on branche Decepticon **à la main** (par ex. hors Docker), mettre le proxy comme base
+d'API et ajouter deux en-têtes pour ranger chaque appel par run et par outil :
 
 | En-tête        | À quoi ça sert                               | Exemple           |
 |----------------|----------------------------------------------|-------------------|
 | `x-run-id`     | le numéro du run (pour la mémoire + le budget) | `run-2026-12-10-1` |
 | `x-tool-name`  | l'outil/agent qui appelle (pour le journal)   | `recon-agent`     |
 
-Exemple de réglage LiteLLM (`config.yaml`) :
-
-```yaml
-model_list:
-  - model_name: qwen2.5-coder:7b
-    litellm_params:
-      model: openai/qwen2.5-coder:7b
-      api_base: http://127.0.0.1:8790/v1
-      api_key: "pas-de-cle-en-local"
-      extra_headers:
-        x-run-id: "run-2026-12-10-1"
-        x-tool-name: "decepticon-eco"
-```
-
-Ou, plus simplement, en variables d'environnement avant de lancer Decepticon :
-
 ```
 export OPENAI_BASE_URL=http://127.0.0.1:8790/v1
 export OPENAI_API_KEY=pas-de-cle-en-local
 ```
+
+**Note Docker (RGPD / confinement)** : le proxy n'écoute que sur le local et les adresses
+privées. Il parle à Ollama sur `127.0.0.1:11434` depuis l'hôte (pas de changement de
+l'écoute d'Ollama). Si le conteneur ne joint pas le proxy, c'est un réglage réseau de
+Docker à ajuster sur la VM, pas un défaut de Vigie.
 
 Ce que fait le proxy à chaque appel :
 

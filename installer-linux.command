@@ -160,6 +160,16 @@ titre "Vigie"
 if [ -d "$racine/vigie" ]; then echo "  [ok] Vigie présent"
 else echo "  [!] dossier vigie introuvable à côté de ce script"; exit 1; fi
 
+# fastapi + uvicorn : le proxy-ia de Vigie (compteur de jetons + budget + accords, posé
+# devant l'IA pour le moteur d'audit Decepticon). Rien d'autre comme dépendance.
+if python3 -c "import fastapi, uvicorn" >/dev/null 2>&1; then
+  echo "  [ok] fastapi + uvicorn (pour le proxy-ia) déjà là"
+else
+  python3 -m pip install --user fastapi uvicorn >/dev/null 2>&1 \
+    && echo "  [ok] fastapi + uvicorn posés (pour le proxy-ia)" \
+    || echo "  [!] fastapi/uvicorn non posés : le proxy-ia dira comment faire"
+fi
+
 titre "Installation de TOUS les outils non payants (ça peut prendre un moment)"
 # L'install dure longtemps : sans ça, les droits « sudo » expirent au bout de ~15 min
 # et les outils apt installés ensuite (nmap, clamav…) échouent. On garde sudo actif.
@@ -242,6 +252,26 @@ else
       ollama pull "$MODELE_IA" && echo "  [ok] Modèle $MODELE_IA prêt" \
         || echo "  [!] Le modèle n'a pas pu être téléchargé : relance ce script plus tard"
     fi
+  fi
+fi
+
+titre "Decepticon (moteur d'audit) : copie + réglage pour l'IA locale"
+# Demande d'Anass (20/12/2026) : que le branchement de Decepticon soit automatique.
+# Vigie copie le dépôt OFFICIEL (Apache-2.0, aucun fork) et écrit ses réglages pour qu'il
+# n'utilise QUE l'IA locale (Ollama) et le proxy-ia de Vigie — rien ne sort de la machine.
+# On ne construit PAS sa pile Docker ici (lourde, plusieurs Go) : la commande « decepticon »
+# la construit au 1er lancement. Decepticon reste un outil offensif (GATE) : jamais dans un
+# diagnostic ni en automatique ; Anass le lance lui-même, sur une cible autorisée.
+place_dec="$(df -Pm "${dest:-$HOME}" 2>/dev/null | awk 'NR==2{print int($4/1024)}')"
+if ! command -v git >/dev/null 2>&1; then
+  echo "  [!] git manque : je ne peux pas copier Decepticon (il est pourtant dans la base)."
+elif [ -n "$place_dec" ] && [ "$place_dec" -lt 3 ]; then
+  echo "  [!] Moins de 3 Go libres : je saute Decepticon. Fais de la place puis relance."
+else
+  (cd "$racine" && python3 -m vigie brancher-decepticon $dest_arg) \
+    || echo "  [!] Decepticon n'a pas pu être branché : relance plus tard."
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "  [!] Rappel : Decepticon a besoin de Docker pour tourner (installé plus haut)."
   fi
 fi
 

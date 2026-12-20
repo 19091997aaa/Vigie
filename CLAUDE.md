@@ -741,6 +741,24 @@ vitesse : `lancer_seul._relancer_holehe` fait une pause (45 s puis 90 s) et le r
 au plus tant que des sites sont muets ; `lectures.fusionner_holehe` garde pour chaque site la
 réponse la plus claire (trouvé > pas de compte > muet).
 
+**Decepticon branché tout seul (20/12/2026)** : demande d'Anass (« que ce soit automatique »).
+L'installeur Linux pose `fastapi`+`uvicorn`, copie le dépôt OFFICIEL de Decepticon
+(`BitterSecurity/Decepticon`, Apache-2.0, aucun fork) et écrit d'avance `~/.decepticon/.env`
+pour l'**IA locale uniquement** (jamais une clé en ligne, RGPD) : `vigie/decepticon.py`
+(`composer_env`/`ecrire_env`/`brancher`, ne touche jamais un `.env` existant), commande
+`python3 -m vigie brancher-decepticon [--dest …] [--sans-proxy]`. Réglages imposés :
+`DECEPTICON_AUTH_PRIORITY=custom_openai_api,ollama_local` (proxy-ia de Vigie d'abord, Ollama
+local en repli — toujours local), `CUSTOM_OPENAI_API_BASE=http://host.docker.internal:8790/v1`,
+`DECEPTICON_MODEL_PROFILE=eco`. Decepticon est devenu une **pile Docker** (LiteLLM, PostgreSQL,
+Neo4j, bac à sable Kali) ; Vigie ne la construit PAS (la commande `decepticon` le fait au 1er
+lancement). GATE inchangé : jamais en diag ni en automatique. Le proxy tournant en local et
+Decepticon dans Docker, `bench_logger.lancer(ecoute_docker=True)` (CLI `proxy-ia
+--ecoute-docker`, double-clic `lancer-proxy-ia.command`) écoute pour les conteneurs de la
+machine avec un filtre qui refuse toute adresse non locale/privée ; Ollama reste sur 127.0.0.1
+(on NE change PAS son écoute). **À confirmer sur la VM** : qu'un conteneur joint le proxy via
+`host.docker.internal` ; sinon Decepticon bascule tout seul sur Ollama (RGPD ok, mais le
+compteur de Vigie n'est pas dans la boucle). Détail : `docs/brancher-decepticon.md` §0.
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section

@@ -141,9 +141,41 @@ def _est_locale(hote):
         return False
 
 
-def verifier_config(hote=HOTE, amont=AMONT, locale_seulement=None):
-    """Refuse d'écouter hors de la machine, et (par défaut) une IA hors de la machine."""
-    if not _est_locale(hote):
+def _est_prive(hote):
+    """Loopback OU adresse privée (RFC 1918 / 172.16-31 : le pont Docker). JAMAIS une
+    adresse publique : un voisin du réseau ne doit pas pouvoir s'en servir."""
+    hote = (hote or "").strip("[]").lower()
+    if hote == "localhost":
+        return True
+    try:
+        adresse = ipaddress.ip_address(hote)
+    except ValueError:
+        return False
+    return adresse.is_loopback or adresse.is_private
+
+
+def adresse_pont_docker():
+    """L'adresse de l'hôte vue depuis un conteneur Docker (passerelle du pont docker0),
+    pour le message d'aide. "" si on ne la trouve pas."""
+    try:
+        with open("/proc/net/route", encoding="ascii") as fichier:
+            for ligne in fichier.read().splitlines()[1:]:
+                champs = ligne.split()
+                if len(champs) > 2 and champs[0].startswith("docker") and champs[1] == "00000000":
+                    octets = bytes.fromhex(champs[2])
+                    return ".".join(str(o) for o in reversed(octets))
+    except (OSError, ValueError):
+        pass
+    return ""
+
+
+def verifier_config(hote=HOTE, amont=AMONT, locale_seulement=None, ecoute_docker=False):
+    """Refuse d'écouter hors de la machine, et (par défaut) une IA hors de la machine.
+
+    ecoute_docker=True : le proxy écoute aussi pour les conteneurs Docker de CETTE
+    machine (Decepticon tourne dans Docker). Il reste fermé au reste du réseau : un
+    filtre (voir creer_app) refuse toute adresse qui n'est pas locale ou privée."""
+    if not ecoute_docker and not _est_locale(hote):
         raise ConfigRefusee(f"Le proxy n'écoute que sur 127.0.0.1 (demandé : {hote}). "
                             "Confinement : personne d'autre sur le réseau ne doit l'utiliser.")
     if locale_seulement is None:
@@ -255,13 +287,27 @@ def traiter(corps, entetes, budget, envoyer=envoyer_amont, approuver=None, csv_c
 
 # ---------------------------------------------------------------------------
 # Le serveur
-def creer_app(budget=None, amont=None, csv_chemin=None):
-    """L'application FastAPI (importée ici seulement : les tests du cœur s'en passent)."""
+def creer_app(budget=None, amont=None, csv_chemin=None, pour_docker=False):
+    """L'application FastAPI (importée ici seulement : les tests du cœur s'en passent).
+
+    pour_docker=True : on ajoute un filtre qui refuse toute requête venue d'ailleurs que
+    de la machine ou d'une adresse privée (les conteneurs Docker locaux). Le reste du
+    réseau ne peut pas s'en servir, même si le proxy écoute sur toutes les interfaces."""
     from fastapi import FastAPI, Request
     from fastapi.responses import JSONResponse, StreamingResponse
 
     budget = budget or Budget(depart=tokens_par_run(csv_chemin))
     app = FastAPI(title="Vigie — proxy de mesure IA")
+
+    if pour_docker:
+        @app.middleware("http")
+        async def _seulement_local(requete: Request, suite):
+            client = requete.client.host if requete.client else ""
+            if not _est_prive(client):
+                return JSONResponse(status_code=403, content={"error": {
+                    "message": "Proxy réservé à cette machine (adresse refusée).",
+                    "type": "hors_machine"}})
+            return await suite(requete)
 
     def _envoyer(chemin, corps):
         return envoyer_amont(chemin, corps, amont)
@@ -295,13 +341,22 @@ def creer_app(budget=None, amont=None, csv_chemin=None):
     return app
 
 
-def lancer(hote=HOTE, port=PORT, amont=None):
-    verifier_config(hote, amont or AMONT)
+def lancer(hote=HOTE, port=PORT, amont=None, ecoute_docker=False):
+    """Lance le proxy. ecoute_docker=True : joignable par les conteneurs Docker de cette
+    machine (pour Decepticon), fermé au reste du réseau (filtre dans creer_app)."""
+    if ecoute_docker and hote == HOTE:
+        hote = "0.0.0.0"   # écoute partout, mais le filtre ne laisse passer que le local
+    verifier_config(hote, amont or AMONT, ecoute_docker=ecoute_docker)
     import uvicorn
-    print(f"Proxy de mesure prêt : http://{hote}:{port}/v1  ->  IA : {amont or AMONT}")
+    affichage = "127.0.0.1" if not ecoute_docker else (adresse_pont_docker() or hote)
+    print(f"Proxy de mesure prêt : http://{affichage}:{port}/v1  ->  IA : {amont or AMONT}")
     print(f"Plafond par run : {MAX_TOKENS_PAR_RUN:,} tokens. Journal : {CSV}".replace(",", " "))
+    if ecoute_docker:
+        print("Mode Docker : joignable par Decepticon (conteneurs de cette machine), "
+              "fermé au reste du réseau.")
     print("Garde ce terminal ouvert : les demandes d'accord s'afficheront ici.")
-    uvicorn.run(creer_app(amont=amont), host=hote, port=port, log_level="warning")
+    uvicorn.run(creer_app(amont=amont, pour_docker=ecoute_docker),
+                host=hote, port=port, log_level="warning")
 
 
 if __name__ == "__main__":
