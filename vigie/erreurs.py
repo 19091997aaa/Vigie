@@ -174,8 +174,14 @@ MOTIFS = [
     (r"ProxyError|proxy error|Unable to connect to proxy|Tunnel connection failed",
      "La connexion passe par un relais (proxy) qui a refusé ou qui ne répond pas. "
      "Vérifie les réglages réseau de la machine."),
-    (r"HTTP Error 5\d\d|\b5\d\d (?:Internal Server Error|Bad Gateway|Service "
-     r"Unavailable|Gateway Time-?out)",
+    (r"HTTP Error 503|\b503 Service (?:Temporarily )?Unavailable|(?:Error|Erreur)\s*:\s*503\b",
+     "Le site a répondu « indisponible pour le moment » (erreur 503) : son serveur est "
+     "surchargé, en maintenance, ou une protection anti-robots (pare-feu) bloque l'outil. "
+     "Ce n'est pas une panne de Vigie ni de l'outil : réessaie plus tard. Si le site "
+     "s'ouvre normalement dans ton navigateur, c'est la protection anti-robots qui a dit "
+     "non."),
+    (r"HTTP Error 5(?!03)\d\d|\b5\d\d (?:Internal Server Error|Bad Gateway|"
+     r"Gateway Time-?out)",
      "Le site ou le service interrogé est en panne de son côté (erreur 500). Rien à "
      "corriger chez toi : réessaie plus tard."),
     (r"HTTP Error 404|\b404 Not Found",

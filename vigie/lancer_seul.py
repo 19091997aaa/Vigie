@@ -431,6 +431,12 @@ def lancer(nom, cible, delai=None, propre_ok=False, suivi=None, variante=None,
         if compte.get("code") and not compte.get("depasse") and \
                 lectures.comprend(vrai_nom, compte.get("sortie", ""), prepa["cible"]):
             compte["code_outil"], compte["code"] = compte["code"], 0
+        # Lu, mais la cible n'a pas laissé l'outil travailler (LinkChecker : le site répond
+        # 503 dès la page de départ) : ni une panne, ni « tout va bien » (15/12/2026).
+        if compte.get("lance") and not compte.get("depasse"):
+            raison = lectures.pas_verifie(vrai_nom, compte.get("sortie", ""))
+            if raison:
+                compte["pas_verifie"] = raison
         # D'autres répondent « fini » (code 0) sans avoir rien pu tester : Nikto qui ne
         # joint pas le site, en 0 s (VM, 30/11/2026). Ce n'est pas « a bien tourné ».
         if compte.get("lance") and not compte.get("code") and not compte.get("depasse"):
@@ -524,6 +530,8 @@ def expliquer(nom, compte):
         return phrases
     if compte.get("panne"):
         return [f"{nom} s'est arrêté en erreur.", compte["panne"]]
+    if compte.get("pas_verifie") and not compte.get("code"):
+        return [compte["pas_verifie"]]
     if compte.get("depasse"):
         temps = duree(compte.get("delai")) or "?"
         if (compte.get("sortie") or "").strip():
