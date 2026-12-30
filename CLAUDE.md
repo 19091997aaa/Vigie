@@ -771,6 +771,13 @@ LiteLLM, BHCE…) → `docker compose` refusait de démarrer (`${VAR:?}`) ; `dec
 les tire au hasard comme `decepticon onboard` (vérifié : `docker compose config` passe). La clé
 `CUSTOM_OPENAI_API_KEY` passe de « pas-de-cle-en-local » (trop courte, Decepticon l'ignorait et
 parlait à Ollama en direct) à `decepticon.CLE_PROXY` (≥ 24 car.), pour que le proxy reste dans la boucle.
+Même jour (après PR #96) : `decepticon` restait « commande introuvable » dans un **nouveau**
+terminal. Cause : l'installeur de Vigie met `~/.local/bin` dans le PATH le temps de son travail, ce
+qui fait croire au `scripts/install.sh` officiel que le PATH est déjà réglé → il n'écrit rien dans le
+`.bashrc`. `decepticon.assurer_path_local()` écrit la ligne elle-même (idempotent, `~/.bashrc` créé,
+`~/.profile` seulement s'il existe) ; le bilan dit « ferme et rouvre ton terminal ». Dépannage immédiat
+sans relancer l'installeur : `export PATH="$HOME/.local/bin:$PATH" && decepticon`. ATTENTION disque :
+la pile Docker de Decepticon pèse plusieurs Go — sur la VM (~5 Go libres) prévoir `liberer-place.command`.
 
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue

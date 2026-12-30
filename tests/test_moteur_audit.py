@@ -327,6 +327,28 @@ class BrancherDecepticon(unittest.TestCase):
         self.assertEqual(appels["ligne"][0], "bash")
         self.assertEqual(appels["env"]["SKIP_PULL"], "true")   # pas de pull (plusieurs Go)
 
+    def test_assurer_path_local_ajoute_au_bashrc(self):
+        with tempfile.TemporaryDirectory() as d:
+            bashrc = os.path.join(d, ".bashrc")
+            open(bashrc, "w").write("# mon bashrc\n")
+            touches = decepticon.assurer_path_local(profils=(bashrc,))
+            self.assertEqual(touches, [bashrc])
+            self.assertIn(".local/bin", open(bashrc).read())
+
+    def test_assurer_path_local_idempotent(self):
+        with tempfile.TemporaryDirectory() as d:
+            bashrc = os.path.join(d, ".bashrc")
+            open(bashrc, "w").write('export PATH="$HOME/.local/bin:$PATH"\n')
+            self.assertEqual(decepticon.assurer_path_local(profils=(bashrc,)), [])
+
+    def test_assurer_path_local_ne_cree_pas_profile_absent(self):
+        with tempfile.TemporaryDirectory() as d:
+            bashrc = os.path.join(d, ".bashrc")
+            profile = os.path.join(d, ".profile")   # absent : ne doit pas être créé
+            decepticon.assurer_path_local(profils=(bashrc, profile))
+            self.assertTrue(os.path.exists(bashrc))
+            self.assertFalse(os.path.exists(profile))
+
     def test_installer_lanceur_dit_pourquoi_si_rate(self):
         def executer(ligne, env=None, **_):
             return mock.Mock(returncode=1, stdout="", stderr="no container runtime found")
