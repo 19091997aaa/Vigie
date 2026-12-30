@@ -779,6 +779,17 @@ qui fait croire au `scripts/install.sh` officiel que le PATH est déjà réglé 
 sans relancer l'installeur : `export PATH="$HOME/.local/bin:$PATH" && decepticon`. ATTENTION disque :
 la pile Docker de Decepticon pèse plusieurs Go — sur la VM (~5 Go libres) prévoir `liberer-place.command`.
 
+**Retirer un outil pour de bon (30/12/2026)** : demande d'Anass (« Nebula, garak me servent à
+rien, comment je les supprime ? », ~6 Go chacun). Pour **récupérer la place tout de suite** :
+double-clic `liberer-place.command` (il désinstalle déjà garak et Nebula par pipx et vide les
+caches). Pour qu'ils **ne reviennent pas** : `registre.RETIRES` (le même garde-fou qu'AdGuard
+Home) contient maintenant `garak` et `nebula` → ni listés, ni lançables, ni ouvrables, **ni
+réinstallés**. L'installeur (`cli.py`, commande `installer`) écarte désormais ces outils de
+`--tous`/`--famille`/`--categorie` et refuse `--outil "garak"`/`"Nebula"` avec un message clair.
+Enlever un autre outil = l'ajouter à `registre.RETIRES` (puis `liberer-place.command` s'il est
+déjà posé). Tests : `test_outil_retire_ne_sinstalle_plus`, `test_tous_ecarte_les_outils_retires`,
+comptes du registre mis à jour (220 outils, gate 65).
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section

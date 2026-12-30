@@ -67,10 +67,13 @@ ORDRE = ["diag", "audit", "secu", "gate"]
 # Outils payants ou à compte/jeton payant : connus de Vigie mais NON installés ni lancés.
 PAYANTS = {"uncover", "robin", "snyk", "pentagi"}
 
-# Outils retirés de Vigie : ni listés, ni lancés, ni ouverts, ni installés.
+# Outils retirés de Vigie : ni listés, ni lancés, ni ouverts, ni installés
+# (l'installeur les écarte aussi, voir cli.py : ils ne reviennent pas à la relance).
 # AdGuard Home (Anass, 30/11/2026) : filtre DNS permanent pour un réseau, il n'a pas sa
 # place dans un outil de diagnostic et d'audit (et « Ouvrir » tombait en erreur).
-RETIRES = {"adguard home"}
+# garak et Nebula (Anass, 30/12/2026) : chacun ~6 Go (bibliothèque d'IA torch + CUDA),
+# ils saturaient le disque de la VM. Anass n'en a pas l'usage → retirés.
+RETIRES = {"adguard home", "garak", "nebula"}
 
 # Outils de la famille « diag » (OSINT passif) qui ne font PAS partie du diagnostic gratuit
 # à froid : ils cherchent sur une PERSONNE et ne tournent que dans un combo, avec la case

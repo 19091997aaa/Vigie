@@ -1,32 +1,24 @@
 {
   "resume": {
-    "total": 2,
+    "total": 1,
     "installes": 0,
     "prets": 0,
     "coquilles": 0,
-    "echecs": 2,
+    "echecs": 1,
     "a_la_main": 0,
     "pas_ici": 0,
     "a_poser": 0,
-    "vrais_echecs": 2,
+    "vrais_echecs": 1,
     "par_methode": {}
   },
   "details": [
     {
-      "nom": "Semgrep",
+      "nom": "Sherlock",
       "installe": false,
       "repond": false,
       "binaire": "",
-      "methode": "brew (documenté)",
-      "raison": "à blanc : brew install semgrep"
-    },
-    {
-      "nom": "Lynis",
-      "installe": false,
-      "repond": false,
-      "binaire": "",
-      "methode": "brew (documenté)",
-      "raison": "à blanc : brew install lynis"
+      "methode": "pipx (documenté)",
+      "raison": "à blanc : pipx install sherlock-project"
     }
   ]
 }

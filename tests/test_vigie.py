@@ -1590,9 +1590,12 @@ class TestRegistre(unittest.TestCase):
         from vigie import registre
         tout = registre.charger()
         # 222 - 2 introuvables - AdGuard Home + Blackbird (01/12/2026) + Darkdump (07/12)
-        # + Consensus (07/12)
-        self.assertEqual(len(tout), 222)
+        # + Consensus (07/12), puis - garak et Nebula retirés par Anass (30/12/2026).
+        self.assertEqual(len(tout), 220)
         self.assertTrue(all("famille" in o for o in tout))
+        noms = {o["nom"].lower() for o in tout}
+        self.assertNotIn("garak", noms)
+        self.assertNotIn("nebula", noms)
 
     def test_familles_bien_reparties(self):
         from vigie import registre
@@ -1602,7 +1605,8 @@ class TestRegistre(unittest.TestCase):
         # 07/12/2026 (dark web, hors diagnostic gratuit lui aussi), Consensus aussi (07/12,
         # pseudo d'une personne : combo avec accord).
         self.assertEqual(len(g["diag"]), 44)
-        self.assertEqual(len(g["gate"]), 66)
+        # garak et Nebula (famille gate) retirés par Anass le 30/12/2026 : 66 -> 65.
+        self.assertEqual(len(g["gate"]), 65)
 
     def test_outils_offensifs_exigent_autorisation(self):
         from vigie import registre
@@ -1739,8 +1743,8 @@ class TestInterfaceOutils(unittest.TestCase):
         with mock.patch.object(presence, "etat", return_value={"Sherlock": True}):
             p = interface_outils.page()
         self.assertIn("m-installe'>installé", p)
-        # + Darkdump, + Consensus (07/12)
-        self.assertIn("<b>1</b> outil sur\n218 est installé", p)
+        # + Darkdump, + Consensus (07/12), puis - garak et Nebula (30/12 : 218 -> 216)
+        self.assertIn("<b>1</b> outil sur\n216 est installé", p)
         self.assertIn("— 1 installé</h2>", p)
         self.assertIn("✓ Sherlock", p)
         premier = re.search(r"<optgroup label='Diagnostic[^']*'><option value='([^']+)'", p)
@@ -2057,6 +2061,22 @@ class TestInstallerParFamille(unittest.TestCase):
         texte = tampon.getvalue()
         self.assertIn("à blanc", texte)
         self.assertIn("payants écartés", texte)
+
+    def test_outil_retire_ne_sinstalle_plus(self):
+        # garak et Nebula ont été retirés par Anass (registre.RETIRES) : l'installeur
+        # refuse de les reposer, même avec --outil, pour qu'ils ne reviennent pas.
+        for nom in ("garak", "Nebula"):
+            with self.assertRaises(SystemExit) as capt:
+                cli.main(["installer", "--outil", nom])
+            self.assertIn("retiré", str(capt.exception))
+
+    def test_tous_ecarte_les_outils_retires(self):
+        import io
+        from contextlib import redirect_stdout
+        tampon = io.StringIO()
+        with redirect_stdout(tampon):
+            cli.main(["installer", "--tous", "--a-blanc", "--limite", "1"])
+        self.assertIn("outils retirés écartés", tampon.getvalue())
 
 
 class TestExplicationsEnFrancais(unittest.TestCase):

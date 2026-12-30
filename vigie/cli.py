@@ -482,7 +482,13 @@ def main(arguments=None):
                                       key=lambda couple: -couple[1]):
                 print(f"  {nombre:4}  {nom}")
             return
+        # Outils retirés par Anass (registre.RETIRES) : jamais réinstallés, même à la
+        # relance de l'installeur. C'est ainsi qu'on enlève un outil pour de bon.
+        retires = {n.lower() for n in registre.RETIRES}
         if args.outil:
+            if args.outil.strip().lower() in retires:
+                raise SystemExit(f"« {args.outil} » a été retiré de Vigie : il ne "
+                                 "s'installe plus. (Pour le remettre, demande-le à Vigie.)")
             choisis = [o for o in outils_catalogue
                        if o["nom"].lower() == args.outil.strip().lower()]
             if not choisis:
@@ -502,6 +508,11 @@ def main(arguments=None):
         choisis = [o for o in choisis if o["nom"].lower() not in payants]
         if avant - len(choisis):
             print(f"({avant - len(choisis)} outils payants écartés)")
+        # Outils retirés : écartés de toutes les familles/catégories/--tous aussi.
+        avant_retires = len(choisis)
+        choisis = [o for o in choisis if o["nom"].lower() not in retires]
+        if avant_retires - len(choisis):
+            print(f"({avant_retires - len(choisis)} outils retirés écartés)")
         if not choisis:
             raise SystemExit(f"Aucun outil pour : {args.outil or args.famille or args.categorie}"
                              + (" (outil payant : Vigie ne l'installe pas)" if args.outil else ""))
