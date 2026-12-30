@@ -217,6 +217,38 @@ def commande_lanceur():
     return par_defaut if os.path.exists(par_defaut) else ""
 
 
+DOSSIER_LANCEUR = os.path.join("~", ".local", "bin")
+_LIGNE_PATH = 'export PATH="$HOME/.local/bin:$PATH"'
+
+
+def assurer_path_local(profils=("~/.bashrc", "~/.profile")):
+    """Met `~/.local/bin` dans le PATH du terminal d'Anass (c'est là que vit le programme
+    « decepticon »). Rend la liste des fichiers modifiés.
+
+    Pourquoi : l'installeur de Vigie met `~/.local/bin` dans le PATH le temps de son
+    propre travail, ce qui fait croire au script officiel de Decepticon que le PATH est
+    déjà réglé → il n'écrit rien dans le .bashrc, et dans un NOUVEAU terminal « decepticon »
+    reste introuvable. On écrit donc la ligne nous-mêmes, une seule fois par fichier."""
+    touches = []
+    for i, nom in enumerate(profils):
+        chemin = os.path.expanduser(nom)
+        existe = os.path.exists(chemin)
+        # ~/.profile n'est créé que s'il existe déjà ; ~/.bashrc (le 1er), on le crée.
+        if not existe and i != 0:
+            continue
+        try:
+            texte = open(chemin, encoding="utf-8", errors="replace").read() if existe else ""
+            if "/.local/bin" in texte:      # déjà présent (par nous, pipx ou le script)
+                continue
+            with open(chemin, "a", encoding="utf-8") as fichier:
+                fichier.write("\n# Ajouté par Vigie : le programme « decepticon » est dans "
+                              "~/.local/bin\n" + _LIGNE_PATH + "\n")
+            touches.append(chemin)
+        except OSError:
+            continue
+    return touches
+
+
 def installer_lanceur(dossier_depot, executer=subprocess.run):
     """Installe le PROGRAMME « decepticon » (le lanceur officiel) à partir du script du
     dépôt. Sans lui, Anass tape « decepticon » et reçoit « commande introuvable » : Vigie
@@ -270,9 +302,16 @@ def brancher(dossier_outils=None, via_proxy=True):
     if not pose:
         bilan.append("      Tu pourras l'installer plus tard : bash « %s »"
                      % os.path.join(cible, "scripts", "install.sh"))
+    # 2b. S'assurer que ~/.local/bin est dans le PATH du terminal (sinon « commande
+    #     introuvable » même après installation, dans un nouveau terminal).
+    touches = assurer_path_local()
+    if touches:
+        bilan.append("  [ok] « decepticon » ajouté au PATH de ton terminal "
+                     "(ferme et rouvre ton terminal avant de le taper).")
     # 3. Les réglages « IA locale » + mots de passe d'installation (démarrage sans onboard).
     ecrit, message = ecrire_env(dossier_depot=cible, via_proxy=via_proxy)
     bilan.append("  " + ("[ok] " if ecrit else "[=] ") + message)
-    bilan.append("  Pour lancer Decepticon : garde le proxy ouvert, puis tape « decepticon »")
-    bilan.append("  (il construit sa pile Docker au 1er lancement, plusieurs Go).")
+    bilan.append("  Pour lancer Decepticon : FERME ET ROUVRE ton terminal, garde le proxy")
+    bilan.append("  ouvert, puis tape « decepticon » (il construit sa pile Docker au 1er")
+    bilan.append("  lancement, plusieurs Go — fais de la place s'il reste peu de disque).")
     return bilan

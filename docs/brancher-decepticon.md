@@ -24,7 +24,11 @@ taper** :
 3. il installe le **programme `decepticon`** (le lanceur officiel, via le `scripts/install.sh`
    du dépôt, `SKIP_PULL=true` : le lanceur et ses réglages, **pas** les images Docker, qui
    se construisent au 1er lancement). Sans cette étape, taper `decepticon` répondait
-   « commande introuvable » (Vigie ne faisait que copier le dépôt) ;
+   « commande introuvable » (Vigie ne faisait que copier le dépôt). Vigie s'assure aussi que
+   `~/.local/bin` est dans le PATH du terminal (`assurer_path_local`), car l'installeur l'y
+   met le temps de son travail, ce qui empêchait le script officiel d'écrire la ligne dans le
+   `.bashrc` → il faut **fermer et rouvrir le terminal** après l'installation. Dépannage
+   immédiat : `export PATH="$HOME/.local/bin:$PATH" && decepticon` ;
 4. il écrit d'avance les réglages de Decepticon (`~/.decepticon/.env`) pour qu'il
    n'utilise **que l'IA locale** : il essaie d'abord le proxy-ia de Vigie, et bascule tout
    seul sur l'Ollama local si le proxy n'est pas lancé. **Aucune clé d'IA en ligne** : rien
