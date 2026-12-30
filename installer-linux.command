@@ -165,9 +165,10 @@ else echo "  [!] dossier vigie introuvable à côté de ce script"; exit 1; fi
 if python3 -c "import fastapi, uvicorn" >/dev/null 2>&1; then
   echo "  [ok] fastapi + uvicorn (pour le proxy-ia) déjà là"
 else
-  python3 -m pip install --user fastapi uvicorn >/dev/null 2>&1 \
+  # Python à part : Ubuntu refuse « pip install --user » (externally-managed-environment).
+  (cd "$racine" && python3 -c "from vigie import bench_logger; bench_logger.preparer_a_part()") >/dev/null 2>&1 \
     && echo "  [ok] fastapi + uvicorn posés (pour le proxy-ia)" \
-    || echo "  [!] fastapi/uvicorn non posés : le proxy-ia dira comment faire"
+    || echo "  [!] fastapi/uvicorn non posés : le proxy-ia réessaiera à son lancement"
 fi
 
 titre "Installation de TOUS les outils non payants (ça peut prendre un moment)"

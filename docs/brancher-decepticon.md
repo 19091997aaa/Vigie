@@ -21,10 +21,18 @@ taper** :
 1. il pose `fastapi` + `uvicorn` (les dépendances du proxy-ia) ;
 2. il copie le **dépôt officiel** de Decepticon (`BitterSecurity/Decepticon`, Apache-2.0,
    **aucun fork**) dans le dossier des outils ;
-3. il écrit d'avance les réglages de Decepticon (`~/.decepticon/.env`) pour qu'il
+3. il installe le **programme `decepticon`** (le lanceur officiel, via le `scripts/install.sh`
+   du dépôt, `SKIP_PULL=true` : le lanceur et ses réglages, **pas** les images Docker, qui
+   se construisent au 1er lancement). Sans cette étape, taper `decepticon` répondait
+   « commande introuvable » (Vigie ne faisait que copier le dépôt) ;
+4. il écrit d'avance les réglages de Decepticon (`~/.decepticon/.env`) pour qu'il
    n'utilise **que l'IA locale** : il essaie d'abord le proxy-ia de Vigie, et bascule tout
    seul sur l'Ollama local si le proxy n'est pas lancé. **Aucune clé d'IA en ligne** : rien
-   ne sort de la machine (RGPD). Il ne touche **jamais** un `.env` déjà présent.
+   ne sort de la machine (RGPD). Ce `.env` contient aussi les **mots de passe
+   d'installation** (base PostgreSQL, Neo4j, passerelle LiteLLM…), tirés au hasard par Vigie
+   comme le fait `decepticon onboard` : sans eux, Docker refuse de démarrer (chaque
+   `${VAR:?...}` du `docker-compose.yml` est exigé). Il ne touche **jamais** un `.env` déjà
+   présent.
 
 À faire pour le même résultat hors installeur (ou pour réparer) :
 
@@ -39,6 +47,7 @@ Les réglages imposés dans `~/.decepticon/.env` :
 |---|---|---|
 | `DECEPTICON_AUTH_PRIORITY` | `custom_openai_api,ollama_local` | proxy-ia d'abord, Ollama en repli — **toujours local** |
 | `CUSTOM_OPENAI_API_BASE` | `http://host.docker.internal:8790/v1` | le proxy-ia de Vigie, vu depuis le conteneur Docker |
+| `CUSTOM_OPENAI_API_KEY` | une vraie longueur, sans mot « bidon » | le proxy l'ignore, mais Decepticon **rejette** une clé trop courte et parlerait à Ollama en direct (hors du compteur de Vigie) |
 | `OLLAMA_API_BASE` / `OLLAMA_MODEL` | Ollama local + le modèle posé par Vigie | le repli |
 | `DECEPTICON_MODEL_PROFILE` | `eco` | petits modèles, adaptés à une VM sans carte graphique |
 

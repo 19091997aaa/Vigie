@@ -759,6 +759,19 @@ machine avec un filtre qui refuse toute adresse non locale/privée ; Ollama rest
 `host.docker.internal` ; sinon Decepticon bascule tout seul sur Ollama (RGPD ok, mais le
 compteur de Vigie n'est pas dans la boucle). Détail : `docs/brancher-decepticon.md` §0.
 
+**Modules du proxy-ia (30/12/2026)** : `pip install --user` est refusé par Ubuntu et Homebrew
+(externally-managed-environment). Si fastapi/uvicorn manquent, `proxy-ia` les pose lui-même dans
+un Python à part (`~/.local/share/vigie/proxy-ia`, `bench_logger.preparer_a_part`) et se relance.
+Option `--ecoute-docker` « inconnue » sur la VM = Vigie pas à jour (`git pull`).
+Même jour, retours VM sur Decepticon : taper `decepticon` répondait « commande introuvable »
+(Vigie copiait le dépôt mais n'installait **pas le programme**) → `decepticon.installer_lanceur`
+lance le `scripts/install.sh` du dépôt avec `SKIP_PULL=true` (le lanceur seul, pas les images).
+Et le `.env` écrit par Vigie n'avait **aucun mot de passe d'installation** (POSTGRES, Neo4j,
+LiteLLM, BHCE…) → `docker compose` refusait de démarrer (`${VAR:?}`) ; `decepticon.secrets_installation`
+les tire au hasard comme `decepticon onboard` (vérifié : `docker compose config` passe). La clé
+`CUSTOM_OPENAI_API_KEY` passe de « pas-de-cle-en-local » (trop courte, Decepticon l'ignorait et
+parlait à Ollama en direct) à `decepticon.CLE_PROXY` (≥ 24 car.), pour que le proxy reste dans la boucle.
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section

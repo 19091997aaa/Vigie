@@ -691,8 +691,17 @@ def main(arguments=None):
         except bench_logger.ConfigRefusee as refus:
             raise SystemExit(str(refus))
         except ModuleNotFoundError:
-            raise SystemExit("Il manque fastapi et uvicorn. Installe-les : "
-                             "pip install fastapi uvicorn")
+            arguments = ["proxy-ia"]
+            if args.port:
+                arguments += ["--port", str(args.port)]
+            if args.amont:
+                arguments += ["--amont", args.amont]
+            if args.ecoute_docker:
+                arguments.append("--ecoute-docker")
+            try:
+                bench_logger.relancer_a_part(arguments)
+            except bench_logger.ConfigRefusee as refus:
+                raise SystemExit(str(refus))
         return
 
     if args.commande == "brancher-decepticon":
