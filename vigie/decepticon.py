@@ -1,7 +1,7 @@
 """Brancher Decepticon (le moteur d'audit payant) tout seul, en local.
 
 Demande d'Anass (20/12/2026) : « que ce soit automatique ». Jusqu'ici il fallait, à la
-main sur la VM : `pip install fastapi uvicorn`, lancer `python3 -m vigie proxy-ia`, puis
+main sur la VM : lancer `python3 -m vigie proxy-ia`, puis
 faire pointer Decepticon vers le proxy. Ce module fait tout ça pour l'installeur :
 
   1. il copie le dépôt OFFICIEL de Decepticon (BitterSecurity/Decepticon, Apache-2.0,
@@ -21,6 +21,8 @@ PostgreSQL, Neo4j, bac à sable Kali). Vigie ne la construit pas : la commande
 dépôt et les réglages, pour qu'Anass n'ait plus qu'à lancer et faire ses 3 runs.
 """
 import os
+import secrets as _alea
+import subprocess
 
 # Dépôt officiel (Apache-2.0). Le README renvoie LICENSE et les publications à
 # BitterSecurity/Decepticon : c'est la source, pas un fork.
@@ -41,6 +43,43 @@ PORT_PROXY = 8790
 BASE_PROXY = "http://host.docker.internal:%d/v1" % PORT_PROXY
 BASE_OLLAMA = "http://host.docker.internal:11434"
 MODELE_DEFAUT = "llama3.2:3b"
+
+# La clé que Vigie met à Decepticon pour parler au proxy. Le proxy ne la vérifie pas,
+# mais Decepticon REFUSE une clé trop courte ou « bidon » (il croirait le proxy mal réglé
+# et parlerait à Ollama en direct, hors du compteur de Vigie). D'où une vraie longueur,
+# sans mot interdit (your-…, placeholder, dummy…). Jamais une clé d'IA en ligne.
+CLE_PROXY = "vigie-proxy-ia-local-rgpd-sans-cle-en-ligne"
+
+
+def _hexa(octets):
+    return _alea.token_hex(octets)
+
+
+# Decepticon refuse de démarrer tant que ces secrets d'installation sont vides : son
+# fichier docker-compose.yml exige chaque valeur (${VAR:?...}). D'habitude c'est
+# « decepticon onboard » qui les tire au hasard ; mais Vigie écrit le .env d'avance (pour
+# ne RIEN avoir à taper), donc onboard ne tourne jamais. Vigie les tire donc lui-même,
+# EXACTEMENT comme Decepticon (voir clients/launcher/internal/config/secrets.go). Rien
+# d'une IA, rien de secret pour Vigie : juste des mots de passe locaux pour sa base et sa
+# passerelle, posés une seule fois dans le .env (jamais réécrits).
+def secrets_installation():
+    """Tire les mots de passe d'installation de Decepticon (base, passerelle), au hasard,
+    au format qu'il attend. Rien ne sort de la machine."""
+    return {
+        "LITELLM_MASTER_KEY": "sk-" + _hexa(32),
+        "LITELLM_SALT_KEY": "sk-" + _hexa(32),
+        "DECEPTICON_QUANTUM_API_TOKEN": _hexa(32),
+        "QUANTUM_ASSISTANT_JOURNAL_KEY_HEX": _hexa(32),
+        "QUANTUM_STORE_JOURNAL_KEY_HEX": _hexa(32),
+        "QUANTUM_CRON_AUTH_KEY_HEX": _hexa(32),
+        "POSTGRES_PASSWORD": _hexa(24),
+        "NEO4J_PASSWORD": _hexa(32),
+        "BHCE_POSTGRES_PASSWORD": _hexa(24),
+        "BHCE_NEO4J_PASSWORD": _hexa(32),
+        # Classes mélangées + symbole : la politique de mot de passe de BHCE l'exige.
+        "BHCE_DEFAULT_ADMIN_PASSWORD": "Bhce-" + _hexa(16) + "-9!",
+        "BHCE_JWT_SIGNING_KEY": _hexa(32),
+    }
 
 
 def _racines():
@@ -100,7 +139,7 @@ def reglages_locaux(modele_ollama, via_proxy=True):
         # Ollama : dans les deux cas l'IA reste locale.
         reglages["DECEPTICON_AUTH_PRIORITY"] = "custom_openai_api,ollama_local"
         reglages["CUSTOM_OPENAI_API_BASE"] = BASE_PROXY
-        reglages["CUSTOM_OPENAI_API_KEY"] = "pas-de-cle-en-local"
+        reglages["CUSTOM_OPENAI_API_KEY"] = CLE_PROXY
         reglages["CUSTOM_OPENAI_MODEL"] = modele_ollama
     else:
         reglages["DECEPTICON_AUTH_PRIORITY"] = "ollama_local"
@@ -113,10 +152,12 @@ _ENTETE = """# Réglages de Decepticon écrits par Vigie (brancher-decepticon).
 """
 
 
-def composer_env(texte_exemple, modele_ollama, via_proxy=True):
+def composer_env(texte_exemple, modele_ollama, via_proxy=True, secrets=None):
     """Construit le contenu du .env de Decepticon à partir de son .env.example (ou d'un
-    gabarit minimal si on ne l'a pas), en imposant nos lignes « IA locale »."""
-    reglages = reglages_locaux(modele_ollama, via_proxy=via_proxy)
+    gabarit minimal si on ne l'a pas), en imposant nos lignes « IA locale » ET les mots de
+    passe d'installation (sinon Decepticon refuse de démarrer, voir secrets_installation)."""
+    reglages = dict(reglages_locaux(modele_ollama, via_proxy=via_proxy))
+    reglages.update(secrets if secrets is not None else secrets_installation())
     restantes = dict(reglages)
     lignes_sorties = []
     for ligne in (texte_exemple or "").splitlines():
@@ -133,7 +174,7 @@ def composer_env(texte_exemple, modele_ollama, via_proxy=True):
     # Les réglages que l'exemple ne contenait pas (ou pas d'exemple du tout) : ajoutés.
     if restantes:
         lignes_sorties.append("")
-        lignes_sorties.append("# --- Vigie : IA locale uniquement ---")
+        lignes_sorties.append("# --- Vigie : IA locale + mots de passe d'installation ---")
         for cle, valeur in restantes.items():
             lignes_sorties.append("%s=%s" % (cle, valeur))
     corps = "\n".join(lignes_sorties).rstrip("\n") + "\n"
@@ -166,6 +207,40 @@ def ecrire_env(dossier_depot=None, modele_ollama=None, via_proxy=True, forcer=Fa
     return True, "Réglages de Decepticon écrits (IA locale « %s », RGPD)." % modele_ollama
 
 
+def commande_lanceur():
+    """Le programme « decepticon » est-il installé ? Rend son chemin, ou ""."""
+    import shutil
+    chemin = shutil.which("decepticon")
+    if chemin:
+        return chemin
+    par_defaut = os.path.expanduser("~/.local/bin/decepticon")
+    return par_defaut if os.path.exists(par_defaut) else ""
+
+
+def installer_lanceur(dossier_depot, executer=subprocess.run):
+    """Installe le PROGRAMME « decepticon » (le lanceur officiel) à partir du script du
+    dépôt. Sans lui, Anass tape « decepticon » et reçoit « commande introuvable » : Vigie
+    ne faisait que copier le dépôt, pas installer le programme. Rend (ok?, message).
+
+    SKIP_PULL=true : on pose seulement le lanceur et ses réglages, PAS les images Docker
+    (plusieurs Go) — elles se construisent au 1er « decepticon »."""
+    if commande_lanceur():
+        return True, "Le programme « decepticon » est déjà là."
+    script = os.path.join(dossier_depot, "scripts", "install.sh")
+    if not os.path.isfile(script):
+        return False, "Script d'installation de Decepticon introuvable dans le dépôt."
+    env = dict(os.environ, SKIP_PULL="true")
+    # Le lanceur se pose dans ~/.local/bin : il doit être dans le PATH pour qu'Anass tape
+    # « decepticon ». Le script l'ajoute à son .bashrc, mais on le dit aussi dans le bilan.
+    fait = executer(["bash", script], env=env, capture_output=True, text=True,
+                    timeout=1200)
+    if fait.returncode == 0 and commande_lanceur():
+        return True, "Programme « decepticon » installé."
+    detail = ((fait.stderr or "") + (fait.stdout or "")).strip().splitlines()
+    pourquoi = detail[-1] if detail else "raison inconnue"
+    return False, "Le programme « decepticon » n'a pas pu être installé (" + pourquoi + ")."
+
+
 def brancher(dossier_outils=None, via_proxy=True):
     """Copie le dépôt officiel de Decepticon et écrit ses réglages locaux. Appelé par
     l'installeur. Renvoie un bilan en français (liste de lignes)."""
@@ -189,9 +264,15 @@ def brancher(dossier_outils=None, via_proxy=True):
             bilan.append("      Relance plus tard, ou copie-le à la main : git clone " + DEPOT)
             return bilan
         bilan.append("  [ok] Decepticon copié (dépôt officiel, Apache-2.0)")
-    # 2. Les réglages « IA locale uniquement ».
+    # 2. Le PROGRAMME « decepticon » (sinon « commande introuvable » quand Anass le tape).
+    pose, message = installer_lanceur(cible)
+    bilan.append("  " + ("[ok] " if pose else "[!] ") + message)
+    if not pose:
+        bilan.append("      Tu pourras l'installer plus tard : bash « %s »"
+                     % os.path.join(cible, "scripts", "install.sh"))
+    # 3. Les réglages « IA locale » + mots de passe d'installation (démarrage sans onboard).
     ecrit, message = ecrire_env(dossier_depot=cible, via_proxy=via_proxy)
     bilan.append("  " + ("[ok] " if ecrit else "[=] ") + message)
-    bilan.append("  Pour lancer Decepticon : va dans « %s » et suis son README" % cible)
-    bilan.append("  (commande « decepticon » ; il construit sa pile Docker au 1er lancement).")
+    bilan.append("  Pour lancer Decepticon : garde le proxy ouvert, puis tape « decepticon »")
+    bilan.append("  (il construit sa pile Docker au 1er lancement, plusieurs Go).")
     return bilan

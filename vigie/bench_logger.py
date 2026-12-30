@@ -21,12 +21,15 @@ Ajouts du 10/12/2026 :
 
 Lancement : `python3 -m vigie proxy-ia` (ou le double-clic `lancer-proxy-ia.command`).
 Dépendances : fastapi + uvicorn (rien d'autre ; l'appel vers Ollama passe par urllib).
+S'ils manquent, Vigie les pose dans un Python à part (voir relancer_a_part).
 """
 import csv
 import datetime
 import ipaddress
 import json
 import os
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -341,12 +344,51 @@ def creer_app(budget=None, amont=None, csv_chemin=None, pour_docker=False):
     return app
 
 
+MODULES = ("fastapi", "uvicorn")
+DOSSIER_A_PART = os.path.join("~", ".local", "share", "vigie", "proxy-ia")
+
+
+def preparer_a_part(executer=subprocess.run):
+    """Pose fastapi et uvicorn dans un Python à part, rend le chemin de ce Python.
+
+    Pourquoi à part : Ubuntu et Homebrew refusent « pip install --user »
+    (externally-managed-environment). Aucun mot de passe à taper."""
+    dossier = os.path.expanduser(DOSSIER_A_PART)
+    python = os.path.join(dossier, "bin", "python")
+    essai = [python, "-c", "import " + ", ".join(MODULES)]
+    if os.path.exists(python) and executer(essai, capture_output=True).returncode == 0:
+        return python
+    print("Il manque deux petits modules (fastapi et uvicorn). Je les pose, une minute…",
+          flush=True)
+    for ligne in ([sys.executable, "-m", "venv", "--clear", dossier],
+                  [python, "-m", "pip", "install", "--quiet",
+                   "--disable-pip-version-check", *MODULES]):
+        fait = executer(ligne, capture_output=True, text=True)
+        if fait.returncode:
+            detail = ((fait.stderr or "") + (fait.stdout or "")).strip()[-600:]
+            raise ConfigRefusee("Les modules du proxy n'ont pas pu être posés. Vérifie "
+                                "internet, puis relance.\nDétail technique : " + detail)
+    return python
+
+
+def relancer_a_part(arguments):
+    """Relance la même commande avec le Python à part (celui-ci n'a pas les modules)."""
+    if os.environ.get("VIGIE_PROXY_A_PART"):   # déjà relancé : ne jamais tourner en rond
+        raise ConfigRefusee("Le proxy n'a pas démarré : ses modules restent introuvables.")
+    python = preparer_a_part()
+    racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    chemins = [racine] + [c for c in [os.environ.get("PYTHONPATH")] if c]
+    os.execve(python, [python, "-m", "vigie", *arguments],
+              dict(os.environ, VIGIE_PROXY_A_PART="1", PYTHONPATH=os.pathsep.join(chemins)))
+
+
 def lancer(hote=HOTE, port=PORT, amont=None, ecoute_docker=False):
     """Lance le proxy. ecoute_docker=True : joignable par les conteneurs Docker de cette
     machine (pour Decepticon), fermé au reste du réseau (filtre dans creer_app)."""
     if ecoute_docker and hote == HOTE:
         hote = "0.0.0.0"   # écoute partout, mais le filtre ne laisse passer que le local
     verifier_config(hote, amont or AMONT, ecoute_docker=ecoute_docker)
+    import fastapi  # noqa: F401 - absent : on le sait AVANT d'annoncer « prêt »
     import uvicorn
     affichage = "127.0.0.1" if not ecoute_docker else (adresse_pont_docker() or hote)
     print(f"Proxy de mesure prêt : http://{affichage}:{port}/v1  ->  IA : {amont or AMONT}")

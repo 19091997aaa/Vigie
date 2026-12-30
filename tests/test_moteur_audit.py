@@ -4,6 +4,7 @@ essai_moteur). Tout tourne hors ligne (aucune IA, aucun réseau)."""
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from vigie import (approvals, bench_logger, cles_ia, decepticon, essai_moteur, graph,
                    guard, retention, session)
@@ -282,6 +283,61 @@ class BrancherDecepticon(unittest.TestCase):
     def test_depot_officiel_pas_un_fork(self):
         self.assertEqual(decepticon.DEPOT, "https://github.com/BitterSecurity/Decepticon")
 
+    # 30/12/2026 : le .env de Vigie doit contenir les mots de passe d'installation, sinon
+    # Decepticon refuse de démarrer (docker-compose.yml exige chaque ${VAR:?...}).
+    SECRETS_EXIGES = ("LITELLM_MASTER_KEY", "LITELLM_SALT_KEY", "POSTGRES_PASSWORD",
+                      "NEO4J_PASSWORD", "BHCE_POSTGRES_PASSWORD", "BHCE_NEO4J_PASSWORD",
+                      "BHCE_DEFAULT_ADMIN_PASSWORD", "BHCE_JWT_SIGNING_KEY",
+                      "QUANTUM_ASSISTANT_JOURNAL_KEY_HEX", "QUANTUM_CRON_AUTH_KEY_HEX")
+
+    def test_env_contient_les_mots_de_passe_dinstallation(self):
+        corps = decepticon.composer_env(self.EXEMPLE, "m", via_proxy=True)
+        valeurs = dict(l.split("=", 1) for l in corps.splitlines()
+                       if l and not l.startswith("#") and "=" in l)
+        for cle in self.SECRETS_EXIGES:
+            self.assertIn(cle, valeurs, cle + " manquant")
+            self.assertTrue(valeurs[cle].strip(), cle + " vide")
+
+    def test_secrets_dinstallation_au_hasard(self):
+        a, b = decepticon.secrets_installation(), decepticon.secrets_installation()
+        self.assertNotEqual(a["POSTGRES_PASSWORD"], b["POSTGRES_PASSWORD"])
+        self.assertTrue(a["LITELLM_MASTER_KEY"].startswith("sk-"))
+        self.assertTrue(a["BHCE_DEFAULT_ADMIN_PASSWORD"].endswith("-9!"))
+
+    def test_cle_proxy_acceptable_par_decepticon(self):
+        # Decepticon rejette une clé < 24 car. ou « bidon » et parlerait à Ollama en direct.
+        cle = decepticon.CLE_PROXY
+        self.assertGreaterEqual(len(cle), 24)
+        for interdit in ("your-", "-here", "placeholder", "dummy", "not-used"):
+            self.assertNotIn(interdit, cle.lower())
+
+    def test_installer_lanceur_pose_le_programme_sans_images(self):
+        appels = {}
+
+        def executer(ligne, env=None, **_):
+            appels["ligne"], appels["env"] = ligne, env
+            return mock.Mock(returncode=0, stdout="", stderr="")
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "scripts"))
+            open(os.path.join(d, "scripts", "install.sh"), "w").write("#!/bin/bash\n")
+            with mock.patch.object(decepticon, "commande_lanceur",
+                                   side_effect=["", "/root/.local/bin/decepticon"]):
+                ok, _ = decepticon.installer_lanceur(d, executer=executer)
+        self.assertTrue(ok)
+        self.assertEqual(appels["ligne"][0], "bash")
+        self.assertEqual(appels["env"]["SKIP_PULL"], "true")   # pas de pull (plusieurs Go)
+
+    def test_installer_lanceur_dit_pourquoi_si_rate(self):
+        def executer(ligne, env=None, **_):
+            return mock.Mock(returncode=1, stdout="", stderr="no container runtime found")
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "scripts"))
+            open(os.path.join(d, "scripts", "install.sh"), "w").write("#!/bin/bash\n")
+            with mock.patch.object(decepticon, "commande_lanceur", return_value=""):
+                ok, message = decepticon.installer_lanceur(d, executer=executer)
+        self.assertFalse(ok)
+        self.assertIn("runtime", message)
+
 
 class ProxyEcouteDocker(unittest.TestCase):
     def test_filtre_prive_vs_public(self):
@@ -299,6 +355,48 @@ class ProxyEcouteDocker(unittest.TestCase):
     def test_ia_distante_toujours_refusee(self):
         with self.assertRaises(bench_logger.ConfigRefusee):
             bench_logger.verifier_config(amont="http://8.8.8.8:11434/v1")
+
+
+class ModulesDuProxy(unittest.TestCase):
+    """30/12/2026 : Ubuntu refuse « pip install --user » → Python à part."""
+
+    def _preparer(self, codes):
+        lignes = []
+
+        def executer(ligne, **_):
+            lignes.append(ligne)
+            return mock.Mock(returncode=codes[len(lignes) - 1], stderr="panne", stdout="")
+        with tempfile.TemporaryDirectory() as dossier, \
+                mock.patch.object(bench_logger, "DOSSIER_A_PART", dossier + "/proxy"), \
+                mock.patch("builtins.print"):
+            return bench_logger.preparer_a_part(executer), lignes
+
+    def test_pose_dans_un_python_a_part(self):
+        python, lignes = self._preparer([0, 0])
+        self.assertIn("venv", lignes[0])
+        self.assertEqual(lignes[1][0], python)
+        self.assertIn("fastapi", lignes[1])
+        self.assertNotIn("--user", lignes[1])
+
+    def test_echec_dit_en_francais(self):
+        with self.assertRaises(bench_logger.ConfigRefusee) as refus:
+            self._preparer([0, 1])
+        self.assertIn("n'ont pas pu être posés", str(refus.exception))
+
+    def test_ne_tourne_pas_en_rond(self):
+        with mock.patch.object(bench_logger, "preparer_a_part", return_value="/x"), \
+                mock.patch.dict("os.environ", {"VIGIE_PROXY_A_PART": "1"}), \
+                mock.patch("os.execve") as relance:
+            with self.assertRaises(bench_logger.ConfigRefusee):
+                bench_logger.relancer_a_part(["proxy-ia"])
+            relance.assert_not_called()
+
+    def test_option_docker_gardee_a_la_relance(self):
+        from vigie import cli
+        with mock.patch.object(bench_logger, "lancer", side_effect=ModuleNotFoundError), \
+                mock.patch.object(bench_logger, "relancer_a_part") as relance:
+            cli.main(["proxy-ia", "--ecoute-docker", "--port", "8791"])
+        relance.assert_called_once_with(["proxy-ia", "--port", "8791", "--ecoute-docker"])
 
 
 if __name__ == "__main__":

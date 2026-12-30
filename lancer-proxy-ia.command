@@ -13,11 +13,6 @@ set -u
 racine="$(cd "$(dirname "$0")" && pwd)"
 export PATH="$HOME/.local/bin:$PATH"
 
-if ! python3 -c "import fastapi, uvicorn" >/dev/null 2>&1; then
-  echo "Il manque fastapi et uvicorn. Je les pose…"
-  python3 -m pip install --user fastapi uvicorn || {
-    echo "Échec. Lance à la main :  python3 -m pip install --user fastapi uvicorn"; exit 1; }
-fi
-
+# S'il manque fastapi et uvicorn, Vigie les pose lui-même dans un Python à part.
 echo "Démarrage du proxy-ia (Ctrl+C pour arrêter)…"
 cd "$racine" && exec python3 -m vigie proxy-ia --ecoute-docker
