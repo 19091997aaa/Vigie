@@ -19,8 +19,8 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (__version__, interface_bilan, interface_collecte, interface_combos,
-               interface_ghunt, interface_graphiques, interface_manuel,
+from . import (__version__, interface_ai_je_fuite, interface_bilan, interface_collecte,
+               interface_combos, interface_ghunt, interface_graphiques, interface_manuel,
                installer_web, interface_outils, rapport)
 from .cli import dossier_rapport, lancer, nettoyer_domaine
 from .modeles import Cible, ControleImpossible
@@ -49,6 +49,7 @@ NAVIGATION = """<nav class="vigie-nav" aria-label="Navigation Vigie">
 <a href="/collecte">Collecte manuelle</a>
 <a href="/ouvrir">Ouvrir un outil</a>
 <a href="/#chercher-email">Chercher un e-mail</a>
+<a href="/ai-je-fuite">Ai-je fuité ?</a>
 <a href="/manuel">Outils manuels</a>
 </nav>
 <style>
@@ -170,7 +171,7 @@ Sans cela, ces recherches ne sont pas faites.</p>
 sans action sur les machines de la société. Vous suivez chaque outil en direct.</p>
 </form>
 {bloc_email}
-<p><a href="/outils-un">Lancer un outil</a> · <a href="/combos">Combos (plusieurs outils d'un coup)</a> · <a href="/bilan">Bilan d'une cible (tous les résultats réunis)</a> · <a href="/collecte">Collecte manuelle (colle les sorties de tes outils, Vigie fait le rapport)</a> · <a href="/ouvrir">Ouvrir un outil (sa propre interface)</a> · <a href="/manuel">Outils manuels (contrôles actifs, sur autorisation signée)</a></p>
+<p><a href="/ai-je-fuite">Ai-je fuité ? (mon mot de passe, mon adresse)</a> · <a href="/outils-un">Lancer un outil</a> · <a href="/combos">Combos (plusieurs outils d'un coup)</a> · <a href="/bilan">Bilan d'une cible (tous les résultats réunis)</a> · <a href="/collecte">Collecte manuelle (colle les sorties de tes outils, Vigie fait le rapport)</a> · <a href="/ouvrir">Ouvrir un outil (sa propre interface)</a> · <a href="/manuel">Outils manuels (contrôles actifs, sur autorisation signée)</a></p>
 <h2>Rapports déjà produits</h2>
 {rapports}
 </div>
@@ -473,6 +474,9 @@ def fabrique(sortie, code):
             if adresse.path == "/outils-un":
                 self._envoyer(200, interface_outils.page())
                 return
+            if adresse.path == "/ai-je-fuite":
+                self._envoyer(200, interface_ai_je_fuite.page(), [("Cache-Control", "no-store")])
+                return
             if adresse.path == "/ghunt":
                 demande = urllib.parse.parse_qs(adresse.query).get("adresse", [""])[0][:200]
                 self._envoyer(200, interface_ghunt.page(adresse=demande),
@@ -637,6 +641,19 @@ def fabrique(sortie, code):
                 except Exception as erreur:  # noqa: BLE001 — jamais de page blanche
                     self._envoyer(500, interface_collecte.page(
                         RESULTATS, interface_bilan.panne(erreur)))
+                return
+            if self.path in ("/ai-je-fuite/mot-de-passe", "/ai-je-fuite/adresse"):
+                # Un mot de passe ne doit jamais passer en clair sur le Wi-Fi.
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    self._envoyer(403, "<p>Cette vérification se fait depuis l'ordinateur où "
+                                       "tourne Vigie, pas depuis le téléphone.</p>")
+                    return
+                taille = min(int(self.headers.get("Content-Length", "0") or 0), 8192)
+                corps = self.rfile.read(taille).decode("utf-8", "replace")
+                verifier = (interface_ai_je_fuite.verifier_mot_de_passe
+                            if self.path.endswith("mot-de-passe")
+                            else interface_ai_je_fuite.verifier_adresse)
+                self._envoyer(200, verifier(corps), [("Cache-Control", "no-store")])
                 return
             if self.path == "/combos/cle-hibp":
                 # La clé Have I Been Pwned se saisit depuis la machine elle-même seulement.

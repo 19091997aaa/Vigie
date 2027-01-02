@@ -27,6 +27,7 @@ Garde-fous (CLAUDE.md, MARCHE.md §2) :
 
 Le mot de passe (Pwned Passwords) n'est pas dans ce combo : il faudrait taper un mot de
 passe dans Vigie, ce qui n'a rien à faire dans un diagnostic des e-mails d'un domaine.
+Il a sa propre page depuis le 02/01/2027 : « Ai-je fuité ? » (vigie/ai_je_fuite.py).
 
     python3 -m vigie fuites pavillon-noir.tech        # JSON (lu par lectures._hibp)
     python3 -m vigie fuites contact@pavillon-noir.tech
