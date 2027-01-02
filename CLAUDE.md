@@ -790,6 +790,16 @@ Enlever un autre outil = l'ajouter à `registre.RETIRES` (puis `liberer-place.co
 déjà posé). Tests : `test_outil_retire_ne_sinstalle_plus`, `test_tous_ecarte_les_outils_retires`,
 comptes du registre mis à jour (220 outils, gate 65).
 
+**Page « Ai-je fuité ? » (02/01/2027)** : demande d'Anass (« la même chose que Have I Been Pwned,
+sans compte pro »). `/ai-je-fuite` (`vigie/ai_je_fuite.py` + `vigie/interface_ai_je_fuite.py`,
+lien dans la barre du haut, depuis la machine seulement). **Mot de passe** : Pwned Passwords,
+gratuit sans clé ; seuls 5 caractères de l'empreinte partent, mot de passe jamais gardé, noté ni
+réaffiché. **Adresse** : HIBP si une clé est rangée, sinon XposedOrNot (gratuit, sans clé, 25/h et
+100/jour). XposedOrNot gratuit = **usage personnel** : SA propre adresse seulement (case
+obligatoire), **jamais** dans un combo, un diagnostic ou un rapport client sans offre payante.
+Réponse pas claire = « Pas pu vérifier », jamais « aucune fuite ». À confirmer sur la machine
+d'Anass : les vraies réponses des deux sites (bloqués dans le cloud de Claude).
+
 Principe : **Vigie ne copie le code d'aucun outil**. Il appelle les outils installés
 sur la machine (chaque outil garde sa licence, se met à jour seul, et Vigie continue
 de marcher si l'un manque). Pour brancher un nouvel outil GitHub : voir la section
